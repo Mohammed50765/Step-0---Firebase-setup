@@ -154,7 +154,9 @@ export const STAT6_KEYS = ['PAC', 'SHO', 'PAS', 'DRI', 'DEF', 'PHY'] as const;
 export type Stat6Key = (typeof STAT6_KEYS)[number];
 export type Stats6Map = Record<Stat6Key, number>;
 
-const VALID_ROLE_OVERRIDES = new Set(['', 'ST', 'CAM_WINGER', 'CM', 'DEF_CB', 'GK']);
+const VALID_ROLE_OVERRIDES = new Set(['', 'ST', 'CAM', 'WINGER', 'CAM_WINGER', 'CM', 'DEF_CB', 'GK']);
+const VALID_POS6V6 = new Set(['', 'GK', 'DEF', 'DM', 'CM', 'CAM', 'LW', 'RW', 'ST']);
+const VALID_ROLE_AT_MATCH = new Set(['', 'GK', 'DEF_CB', 'CM', 'CAM', 'WINGER', 'ST']);
 const VALID_MATCH_RESULTS = new Set(['فوز', 'تعادل', 'خسارة']);
 
 export function sanitizeStats6(raw: unknown): Stats6Map | null {
@@ -191,6 +193,30 @@ export function stats6ToLegacySkills(s6: Stats6Map): SkillsMap {
 export function sanitizeRoleOverride(raw: unknown): string {
   const s = String(raw ?? '').trim();
   return VALID_ROLE_OVERRIDES.has(s) ? s : '';
+}
+
+export function sanitizePosition6v6(raw: unknown): string {
+  const s = String(raw ?? '').trim().toUpperCase();
+  return VALID_POS6V6.has(s) ? s : '';
+}
+
+export function sanitizeTacticalRoleId(raw: unknown): string {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return '';
+  return /^[a-z0-9_]{2,40}$/.test(s) ? s : '';
+}
+
+export function sanitizeRoleAtMatch(raw: unknown): string {
+  const s = String(raw ?? '').trim().toUpperCase();
+  if (VALID_ROLE_AT_MATCH.has(s)) return s;
+  const lower = String(raw ?? '').trim().toLowerCase();
+  if (lower.includes('حارس') || lower === 'gk') return 'GK';
+  if (lower.includes('مدافع') || lower.includes('ظهير') || lower === 'def' || lower === 'cb') return 'DEF_CB';
+  if (lower.includes('مهاجم') || lower === 'st' || lower === 'cf') return 'ST';
+  if (lower.includes('صانع') || lower === 'cam') return 'CAM';
+  if (lower.includes('جناح') || lower === 'rw' || lower === 'lw' || lower === 'winger') return 'WINGER';
+  if (lower.includes('وسط') || lower === 'cm' || lower === 'dm') return 'CM';
+  return '';
 }
 
 export function sanitizePitchMode(raw: unknown): '5v5' | '6v6' | '7v7' | '11v11' {

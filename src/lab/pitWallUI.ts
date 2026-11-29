@@ -42,6 +42,8 @@ export interface PitWallControllerOptions {
   getPlayers: () => MinimalPlayer[];
   getReadiness: () => MinimalReadinessLog[];
   getStartersCount: () => number;
+  /** Optional live tactical lineup & bench from Tactical Studio so Pit-Wall stays 100% unified */
+  getActiveLineup?: () => { starterIds: string[]; benchIds: string[] };
   toast: (msg: string, isErr?: boolean) => void;
   onTimerDisplaySync?: (formattedClock: string, isRunning: boolean) => void;
 }
@@ -258,11 +260,38 @@ export class PitWallRotationController {
     return map;
   }
 
+  private syncWarningAr: string | null = null;
+
+  private pruneInvalidManualPairings(players: MinimalPlayer[]): boolean {
+    const availIds = new Set(
+      players.filter((p) => p && p.id && p.availableStatus !== 'unavailable').map((p) => p.id)
+    );
+    let pruned = false;
+    for (const [min, pair] of Array.from(this.customManualPairings.entries())) {
+      if (
+        !pair ||
+        pair.inPlayerId === pair.outPlayerId ||
+        !availIds.has(pair.inPlayerId) ||
+        !availIds.has(pair.outPlayerId)
+      ) {
+        this.customManualPairings.delete(min);
+        pruned = true;
+      }
+    }
+    return pruned;
+  }
+
   private ensurePlan(forceRegenerate = false): PitWallRotationPlan {
     const players = this.opts.getPlayers() || [];
     const startersCount = this.opts.getStartersCount();
     const matchMinutes = this.timerState.matchDurationMinutes;
     const scheduleMinutes = this.timerState.slots.map((s) => s.originalMinute);
+    const activeLineup = this.opts.getActiveLineup ? this.opts.getActiveLineup() : null;
+    const prunedInvalid = this.pruneInvalidManualPairings(players);
+    if (prunedInvalid) {
+      this.syncWarningAr =
+        'تمت إعادة التحقق من جدول التبديلات وتحديث الأزواج غير المتاحة تلقائياً لتتوافق مع التشكيلة والدكة الحالية.';
+    }
 
     if (
       forceRegenerate ||
@@ -277,8 +306,14 @@ export class PitWallRotationController {
         style: this.style,
         readinessLogs: this.opts.getReadiness(),
         customScheduleMinutes: scheduleMinutes,
+        explicitStarterIds: activeLineup?.starterIds,
+        explicitBenchIds: activeLineup?.benchIds,
       });
-      if (this.plan.fatigueTracks.length && !this.selectedTrackPlayerId) {
+      if (
+        this.plan.fatigueTracks.length &&
+        (!this.selectedTrackPlayerId ||
+          !this.plan.fatigueTracks.some((t) => t.playerId === this.selectedTrackPlayerId))
+      ) {
         const firstOut =
           this.plan.fatigueTracks.find((t) => !t.isGk) || this.plan.fatigueTracks[0];
         this.selectedTrackPlayerId = firstOut.playerId;
@@ -302,7 +337,18 @@ export class PitWallRotationController {
   }
 
   public syncRoster(): void {
+    const players = this.opts.getPlayers() || [];
+    const pruned = this.pruneInvalidManualPairings(players);
+    if (pruned) {
+      this.syncWarningAr =
+        'تمت مزامنة التشكيلة والدكة مع غرفة التدوير واستبعاد التبديلات غير المتاحة تلقائياً.';
+    } else {
+      this.syncWarningAr = null;
+    }
     this.plan = null;
+    if (this.mountContainers.size > 0) {
+      this.renderAllMounts();
+    }
   }
 
   public dispose(): void {
@@ -1069,8 +1115,14 @@ export class PitWallRotationController {
                 .join('، ')}</div>`
             : ''
         }
+        ${
+          this.syncWarningAr
+            ? `<div class="muted" style="font-size:0.72rem;color:#fde68a;margin-bottom:6px;padding:6px 8px;border-radius:8px;background:rgba(250,204,21,0.08);border:1px solid rgba(250,204,21,0.24);">🔄 ${escapeHtml(this.syncWarningAr)}</div>`
+            : ''
+        }
         ${this.buildFatigueSvg(plan)}
         <div class="muted" style="font-size:0.69rem;margin-top:6px;line-height:1.45;">ℹ️ ${escapeHtml(plan.disclaimerAr)}</div>
+        <div class="muted" style="font-size:0.68rem;margin-top:4px;line-height:1.45;color:#cbd5e1;">📋 تنبيهات التدوير في Pit-Wall مخصّصة لتنظيم التبديلات أثناء المباراة فقط ولا تُعدّل سجل المسيرة أو التقارير الرسمية المعتمدة للاعبين.</div>
       </div>
     `;
 
@@ -1287,6 +1339,14 @@ export class PitWallRotationController {
 
         const updatedMinute = Number(newMinRaw);
         this.timerState = editRes.state;
+
+        // Guard against self-substitution (in === out)
+        if (inId && outId && inId === outId) {
+          this.validationErrorAr = 'لا يمكن اختيار نفس اللاعب للدخول والخروج في نفس التبديل.';
+          this.opts.toast(this.validationErrorAr, true);
+          this.renderAllMounts();
+          return;
+        }
 
         // Also update player pairing if selected
         if (this.plan && inId && outId && inId !== outId) {

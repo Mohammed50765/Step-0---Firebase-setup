@@ -1,7 +1,8 @@
 {
   "firestore": {
     "database": "ai-studio-maydan6v6-1ffadd67-9231-48e6-8c5b-bf975f936810",
-    "rules": "firestore.rules"
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
   },
   "hosting": {
     "public": "dist",

@@ -89,3 +89,38 @@ test('applyManualRotationEdit updates schedule and recalculates minutes cleanly'
   assert.ok(next);
   assert.equal(next.event.id, edited.events[0].id);
 });
+
+test('generatePitWallPlan honors explicitStarterIds and explicitBenchIds from Tactical Studio', () => {
+  const roster = makeRoster();
+  // Explicitly place p7 and p8 in starters and p5, p6 on bench
+  const plan = generatePitWallPlan(roster, {
+    matchMinutes: 60,
+    startersCount: 6,
+    style: 'balanced',
+    explicitStarterIds: ['p1', 'p2', 'p3', 'p4', 'p7', 'p8'],
+    explicitBenchIds: ['p6', 'p5'],
+  });
+
+  assert.deepEqual(
+    plan.starters.map((s) => s.id),
+    ['p1', 'p2', 'p3', 'p4', 'p7', 'p8']
+  );
+  assert.deepEqual(
+    plan.bench.map((b) => b.id),
+    ['p6', 'p5']
+  );
+  // First scheduled sub should bring on a bench player (p6 or p5), never an unavailable player
+  assert.ok(plan.events.length > 0);
+  assert.ok(['p6', 'p5'].includes(plan.events[0].inPlayerId));
+
+  // Self-substitution guard: setting out === in must keep original pairing intact
+  const origOut = plan.events[0].outPlayerId;
+  const origIn = plan.events[0].inPlayerId;
+  const blocked = applyManualRotationEdit(plan, plan.events[0].id, {
+    outPlayerId: origOut,
+    inPlayerId: origOut,
+  });
+  assert.equal(blocked.events[0].outPlayerId, origOut);
+  assert.equal(blocked.events[0].inPlayerId, origIn);
+});
+

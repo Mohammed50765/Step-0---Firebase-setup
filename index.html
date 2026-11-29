@@ -6640,6 +6640,729 @@
     .tac-lab-dock-btn.active span {
       color: #fef08a;
     }
+
+    /* ==================== FEATURE A: PLAYER CAREER & TEAM LEADERBOARD ==================== */
+    .card-first-hero-side {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+    .career-summary-card {
+      margin: 0;
+      padding: 14px 15px;
+      background: linear-gradient(160deg, rgba(16, 18, 26, 0.96), rgba(10, 11, 16, 0.98));
+      border: 1px solid rgba(232, 198, 107, 0.28);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+    }
+    .career-summary-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 11px;
+    }
+    .career-kicker {
+      font-size: 0.65rem;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: #E8C66B;
+      text-transform: uppercase;
+    }
+    .career-title {
+      margin: 2px 0 0;
+      font-size: 0.94rem;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+    .career-open-btn {
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(232, 198, 107, 0.42);
+      background: rgba(232, 198, 107, 0.1);
+      color: #F5E0A0;
+      font-size: 0.74rem;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+    .career-open-btn:hover {
+      background: rgba(232, 198, 107, 0.2);
+      border-color: rgba(250, 204, 21, 0.72);
+    }
+    .career-metrics-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding: 0;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      text-align: center;
+    }
+    .career-metric-cell {
+      padding: 10px 6px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transition: border-color 0.16s ease, background 0.16s ease;
+    }
+    .career-metrics-grid:hover .career-metric-cell {
+      border-color: rgba(232, 198, 107, 0.36);
+      background: rgba(232, 198, 107, 0.06);
+    }
+    .career-metric-val {
+      font-size: 1.24rem;
+      font-weight: 900;
+      line-height: 1.1;
+      color: #f8fafc;
+      font-variant-numeric: tabular-nums;
+    }
+    .career-metric-gold {
+      color: #FACC15;
+    }
+    .career-metric-lbl {
+      font-size: 0.68rem;
+      color: #a1a1aa;
+      font-weight: 700;
+    }
+    .career-rates-strip {
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 0.72rem;
+      color: #a1a1aa;
+      font-variant-numeric: tabular-nums;
+    }
+    .career-rates-strip strong {
+      color: #e2e8f0;
+    }
+    .career-empty-hint,
+    .career-partial-note {
+      margin-top: 8px;
+      font-size: 0.72rem;
+      color: #a1a1aa;
+      text-align: center;
+      line-height: 1.45;
+    }
+    .career-partial-note {
+      color: #fde68a;
+    }
+    .career-lb-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .career-lb-tab {
+      min-height: 40px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.03);
+      color: #cbd5e1;
+      font-size: 0.76rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .career-lb-tab.active {
+      border-color: rgba(250, 204, 21, 0.7);
+      background: linear-gradient(145deg, rgba(250, 204, 21, 0.2), rgba(161, 98, 7, 0.16));
+      color: #fef08a;
+    }
+    .career-lb-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .career-lb-row {
+      width: 100%;
+      min-height: 46px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(255, 255, 255, 0.025);
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      text-align: start;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .career-lb-row:hover {
+      border-color: rgba(232, 198, 107, 0.45);
+      background: rgba(232, 198, 107, 0.07);
+    }
+    .career-lb-rank {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.76rem;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      background: rgba(255, 255, 255, 0.06);
+      color: #cbd5e1;
+      flex-shrink: 0;
+    }
+    .career-lb-rank.rank-1 {
+      background: rgba(250, 204, 21, 0.22);
+      color: #fde047;
+      border: 1px solid rgba(250, 204, 21, 0.48);
+    }
+    .career-lb-rank.rank-2 {
+      background: rgba(226, 232, 240, 0.16);
+      color: #f1f5f9;
+    }
+    .career-lb-rank.rank-3 {
+      background: rgba(217, 119, 6, 0.2);
+      color: #fdba74;
+    }
+    .career-lb-player {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .career-lb-name {
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: #f8fafc;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .career-lb-meta {
+      font-size: 0.7rem;
+      color: #94a3b8;
+    }
+    .career-lb-stat {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .career-lb-val {
+      font-size: 1rem;
+      font-weight: 900;
+      color: #FACC15;
+      line-height: 1.1;
+    }
+    .career-lb-sub {
+      font-size: 0.64rem;
+      color: #94a3b8;
+    }
+    .career-lb-empty {
+      padding: 14px 10px;
+      text-align: center;
+      font-size: 0.76rem;
+      color: #94a3b8;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px dashed rgba(255, 255, 255, 0.1);
+    }
+    .career-partial-bar {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(250, 204, 21, 0.08);
+      border: 1px solid rgba(250, 204, 21, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.72rem;
+      color: #fde68a;
+    }
+    .career-loadmore-btn {
+      min-height: 34px;
+      padding: 4px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(250, 204, 21, 0.55);
+      background: rgba(250, 204, 21, 0.18);
+      color: #fef08a;
+      font-size: 0.72rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .career-modal-box {
+      width: min(560px, 96vw);
+      max-width: 560px;
+      max-height: 88vh;
+      overflow-y: auto;
+      padding: 18px;
+      border-radius: 18px;
+      background: linear-gradient(170deg, #12151f, #090b10);
+      border: 1px solid rgba(232, 198, 107, 0.36);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+    }
+    .career-modal-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .career-modal-name {
+      margin: 2px 0 2px;
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: #fff;
+    }
+    .career-modal-jersey {
+      color: #FACC15;
+      font-size: 0.94rem;
+      font-weight: 900;
+    }
+    .career-scope-note {
+      font-size: 0.72rem;
+      color: #94a3b8;
+      margin-bottom: 10px;
+    }
+    .career-season-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .career-season-select {
+      max-width: 220px;
+      min-height: 38px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+    }
+    .career-modal-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .career-kpi-box {
+      padding: 10px 6px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      text-align: center;
+    }
+    .career-kpi-num {
+      font-size: 1.28rem;
+      font-weight: 900;
+      color: #f8fafc;
+      font-variant-numeric: tabular-nums;
+    }
+    .career-kpi-lbl {
+      font-size: 0.68rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .career-rates-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .career-rate-card {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.74rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .career-section-block {
+      margin-top: 12px;
+    }
+    .career-section-title {
+      font-size: 0.8rem;
+      font-weight: 900;
+      color: #E8C66B;
+      margin-bottom: 6px;
+    }
+    .career-recent-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+      gap: 6px;
+    }
+    .career-recent-chip {
+      padding: 7px 8px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 0.7rem;
+    }
+    .career-recent-opp {
+      font-weight: 800;
+      color: #f1f5f9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 3px;
+    }
+    .career-recent-meta {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      color: #94a3b8;
+      font-variant-numeric: tabular-nums;
+    }
+    .career-hist-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .career-hist-row {
+      padding: 9px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .career-hist-main {
+      min-width: 0;
+      flex: 1;
+    }
+    .career-hist-opp {
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .career-hist-sub {
+      font-size: 0.7rem;
+      color: #94a3b8;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .career-hist-stats {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      font-size: 0.78rem;
+      color: #e2e8f0;
+      font-variant-numeric: tabular-nums;
+    }
+    .career-hist-rating {
+      color: #FACC15;
+      font-weight: 800;
+      font-size: 0.75rem;
+    }
+    .career-pagination {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .career-page-btn {
+      min-height: 36px;
+      padding: 4px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: #f8fafc;
+      font-size: 0.74rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .career-page-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* ==================== FEATURE B: INTEGRATED TACTICAL SUBSTITUTE BENCH ==================== */
+    .tac-bench-panel {
+      margin: 10px 0 12px;
+      padding: 11px 12px;
+      border-radius: 14px;
+      background: linear-gradient(160deg, rgba(13, 16, 24, 0.96), rgba(9, 11, 16, 0.98));
+      border: 1px solid rgba(232, 198, 107, 0.28);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .tac-bench-panel.is-drop-target,
+    .tac-pitch-stage.is-drop-target,
+    .poster-node.is-drop-target,
+    .mini-fifa-card.is-drop-target {
+      outline: 2px dashed #FACC15 !important;
+      outline-offset: 2px;
+      box-shadow: 0 0 22px rgba(250, 204, 21, 0.34) !important;
+    }
+    .tac-bench-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tac-bench-head-main {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tac-bench-title {
+      font-size: 0.84rem;
+      font-weight: 900;
+      color: #E8C66B;
+    }
+    .tac-bench-stats {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #cbd5e1;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 8px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .tac-bench-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tac-bench-action-btn,
+    .tac-bench-toggle-btn {
+      min-height: 34px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(232, 198, 107, 0.3);
+      background: rgba(232, 198, 107, 0.09);
+      color: #F5E0A0;
+      font-size: 0.72rem;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tac-bench-toggle-btn {
+      border-color: rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      color: #cbd5e1;
+    }
+    .tac-bench-body {
+      margin-top: 9px;
+    }
+    .tac-bench-hint {
+      font-size: 0.71rem;
+      color: #94a3b8;
+      margin-bottom: 8px;
+      line-height: 1.4;
+    }
+    .tac-bench-selection-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      margin-bottom: 8px;
+      border-radius: 10px;
+      background: rgba(250, 204, 21, 0.14);
+      border: 1px solid rgba(250, 204, 21, 0.55);
+      color: #fef08a;
+      font-size: 0.75rem;
+      font-weight: 800;
+    }
+    .tac-bench-cancel-btn {
+      min-height: 32px;
+      padding: 3px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(0, 0, 0, 0.35);
+      color: #fff;
+      font-size: 0.71rem;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .tac-bench-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .tac-bench-chip {
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 11px;
+      border: 1px solid rgba(232, 198, 107, 0.24);
+      background: linear-gradient(150deg, rgba(255, 255, 255, 0.045), rgba(15, 18, 28, 0.85));
+      color: #f8fafc;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: grab;
+      transition: border-color 0.15s ease, transform 0.14s ease, box-shadow 0.15s ease;
+      max-width: 100%;
+    }
+    .tac-bench-chip:hover {
+      border-color: rgba(250, 204, 21, 0.6);
+      transform: translateY(-1px);
+    }
+    .tac-bench-chip.is-selected {
+      border-color: #FACC15;
+      background: linear-gradient(150deg, rgba(250, 204, 21, 0.24), rgba(161, 98, 7, 0.2));
+      box-shadow: 0 0 16px rgba(250, 204, 21, 0.28);
+    }
+    .tac-bench-jersey {
+      min-width: 26px;
+      height: 26px;
+      padding: 0 5px;
+      border-radius: 7px;
+      background: rgba(232, 198, 107, 0.14);
+      border: 1px solid rgba(232, 198, 107, 0.3);
+      color: #FDE047;
+      font-size: 0.72rem;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .tac-bench-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      min-width: 0;
+      line-height: 1.2;
+    }
+    .tac-bench-name {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 128px;
+    }
+    .tac-bench-role-mark {
+      font-size: 0.7rem;
+      color: #FACC15;
+    }
+    .tac-bench-sub {
+      font-size: 0.64rem;
+      font-weight: 800;
+      color: #94a3b8;
+      letter-spacing: 0.04em;
+    }
+    .tac-bench-ovr {
+      font-size: 0.78rem;
+      font-weight: 900;
+      color: #FACC15;
+      font-variant-numeric: tabular-nums;
+      padding-inline-start: 4px;
+      border-inline-start: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .tac-bench-empty {
+      font-size: 0.74rem;
+      color: #94a3b8;
+      padding: 6px 2px;
+    }
+    .tac-bench-warnings {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .tac-bench-warn-row {
+      padding: 6px 9px;
+      border-radius: 9px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.34);
+      color: #fde68a;
+      font-size: 0.71rem;
+      line-height: 1.4;
+    }
+    .tac-bench-unavail-row {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.7rem;
+      color: #fda4af;
+    }
+    .tac-bench-unavail-lbl {
+      font-weight: 800;
+    }
+    .tac-bench-unavail-item {
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(244, 63, 94, 0.1);
+      border: 1px solid rgba(244, 63, 94, 0.24);
+      color: #fecdd3;
+    }
+    .tac-bench-plans-bar {
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .tac-bench-plans-lbl {
+      font-size: 0.7rem;
+      font-weight: 800;
+      color: #94a3b8;
+    }
+    .tac-bench-plan-btn {
+      min-height: 32px;
+      padding: 3px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: #e2e8f0;
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tac-bench-plan-btn.active {
+      border-color: rgba(250, 204, 21, 0.65);
+      background: rgba(250, 204, 21, 0.14);
+      color: #fef08a;
+    }
+    @media (max-width: 480px) {
+      .career-metrics-grid,
+      .career-modal-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .tac-bench-chip {
+        flex: 1 1 calc(50% - 6px);
+      }
+    }
   </style>
 </head>
 <body>
@@ -7103,6 +7826,8 @@
           <div id="teamPendingRequestsList"></div>
         </div>
 
+        <div id="teamCareerLeaderboardCard" class="card" role="region" aria-label="صدارة مسيرة الفريق"></div>
+
         <div class="card">
           <div class="row between" style="margin-bottom:10px;">
             <h3 style="margin:0;">📋 أعضاء الفريق المباشرون</h3>
@@ -7236,49 +7961,57 @@
             </div>
           </div>
 
-          <!-- 2. Player DNA Summary + 3. Tactical Role + 4. Top 3 PlayStyles + 5. Main Strength + 6. Main Weakness -->
-          <div class="card" id="playerDnaCard" style="margin:0;">
-            <div class="dna-discover-cta" style="margin-bottom:12px;">
-              <div style="flex:1 1 220px;">
-                <div class="dna-discover-kicker">MAYDAN PLAYER DNA • SCOUTING DRAFT</div>
-                <div class="dna-discover-title">اكتشف أو حدّث حمضك الكروي ودورك التكتيكي</div>
-                <div class="dna-discover-sub">اختر مركزك في 6v6 ودورك التكتيكي، وأجب عن 9 مواقف كروية لمعاينة هويتك قبل اعتمادها (360 نقطة).</div>
-              </div>
-              <button id="btnOpenScoutDraft" type="button" class="dna-discover-btn">🧬 DISCOVER MY PLAYER DNA</button>
-            </div>
+          <!-- Side Column: Compact Clickable PLAYER CAREER Summary + Player DNA Summary -->
+          <div class="card-first-hero-side">
+            <div id="playerCareerSummaryCard" class="card career-summary-card" role="region" aria-label="إحصائيات مسيرة اللاعب"></div>
 
-            <div class="row between" style="margin-bottom:8px;">
-              <h2>🧬 الهوية الكروية والدور التكتيكي (Player DNA)</h2>
-              <span class="badge">بطاقتك التكتيكية</span>
+            <!-- 2. Player DNA Summary + 3. Tactical Role + 4. Top 3 PlayStyles + 5. Main Strength + 6. Main Weakness -->
+            <div class="card" id="playerDnaCard" style="margin:0;">
+              <div class="dna-discover-cta" style="margin-bottom:12px;">
+                <div style="flex:1 1 220px;">
+                  <div class="dna-discover-kicker">MAYDAN PLAYER DNA • SCOUTING DRAFT</div>
+                  <div class="dna-discover-title">اكتشف أو حدّث حمضك الكروي ودورك التكتيكي</div>
+                  <div class="dna-discover-sub">اختر مركزك في 6v6 ودورك التكتيكي، وأجب عن 9 مواقف كروية لمعاينة هويتك قبل اعتمادها (360 نقطة).</div>
+                </div>
+                <button id="btnOpenScoutDraft" type="button" class="dna-discover-btn">🧬 DISCOVER MY PLAYER DNA</button>
+              </div>
+
+              <div class="row between" style="margin-bottom:8px;">
+                <h2>🧬 الهوية الكروية والدور التكتيكي (Player DNA)</h2>
+                <span class="badge">بطاقتك التكتيكية</span>
+              </div>
+              <div id="playerDnaBody"></div>
             </div>
-            <div id="playerDnaBody"></div>
           </div>
         </div>
 
-        <!-- 7. EVIDENCE LEVEL & 3-LAYER RATING TRANSPARENCY -->
+        <!-- 7. EVIDENCE LEVEL, CONFIDENCE % & 4-LAYER RATING TRANSPARENCY -->
         <div class="card" id="ratingLayersCard" style="margin-top:12px;">
-          <div class="row between" style="margin-bottom:8px;">
+          <div class="row between" style="margin-bottom:8px;gap:8px;flex-wrap:wrap;">
             <div>
-              <h2>📐 مستوى الإثبات وشفافية تقييم البطاقة (3 طبقات)</h2>
-              <p class="muted" style="font-size:0.74rem;">فصل واضح بين التقييم الذاتي الأولي والأداء الميداني وتقييم البطاقة الحالي</p>
+              <h2>📐 مستوى الإثبات والثقة وشفافية التقييم (4 مفاهيم منفصلة)</h2>
+              <p class="muted" style="font-size:0.74rem;">فصل تام بين القدرة الأساسية، تقييم المباراة، الفورمة الحديثة، وتطور اللاعب طويل المدى</p>
             </div>
-            <span id="ratingMaturityBadge" class="badge">تقييم أولي</span>
+            <div class="row" style="gap:6px;flex-wrap:wrap;">
+              <span id="ratingConfidenceBadge" class="badge" style="background:rgba(250,204,21,0.14);color:#fde68a;border:1px solid rgba(250,204,21,0.3);">ثقة 25% • أولي</span>
+              <span id="ratingMaturityBadge" class="badge">تقييم أولي</span>
+            </div>
           </div>
           <div class="layers-grid">
             <div class="layer-tile">
               <div id="layerSelfVal" class="layer-val">—</div>
-              <div class="layer-lbl">1. الذاتي الأساسي</div>
-              <div class="layer-sub">نقطة بداية (360)</div>
+              <div class="layer-lbl">1. القدرة الأساسية</div>
+              <div class="layer-sub">ميزانية البداية (360)</div>
             </div>
             <div class="layer-tile">
               <div id="layerPerfVal" class="layer-val">—</div>
               <div class="layer-lbl">2. الأداء الميداني</div>
-              <div id="layerPerfSub" class="layer-sub">مباريات + زملاء + كابتن</div>
+              <div id="layerPerfSub" class="layer-sub">مباريات موثّقة + زملاء + كابتن</div>
             </div>
             <div class="layer-tile layer-final">
               <div id="layerCardVal" class="layer-val">—</div>
-              <div class="layer-lbl">3. البطاقة الحالية</div>
-              <div id="layerCardSub" class="layer-sub">محمي من القفزات المفاجئة</div>
+              <div class="layer-lbl">3. البطاقة الفعلية</div>
+              <div id="layerCardSub" class="layer-sub">محمي من التضخم والقفزات</div>
             </div>
           </div>
           <div id="ratingReasonsList" style="display:flex;flex-direction:column;gap:5px;margin-bottom:8px;"></div>
@@ -7289,6 +8022,9 @@
             <div id="ratingHistoryList" style="margin-top:8px;display:flex;flex-direction:column;gap:5px;"></div>
           </details>
         </div>
+
+        <!-- MAYDAN PLAYER EVOLUTION SYSTEM MOUNT -->
+        <div id="playerEvolutionMount"></div>
 
         <!-- SKILLS RADAR + 30 GLOBAL STARS TWIN & ROLE MODEL -->
         <div class="split-eq" style="margin-top:12px;">
@@ -7456,17 +8192,25 @@
         <div class="card">
           <h2>تقرير ما بعد المباراة (دقيقتين فقط)</h2>
           <form id="reportForm" style="display:flex;flex-direction:column;gap:10px;">
+            <div>
+              <label for="rpMatchSession" class="muted">ربط بجلسة مباراة رسمية موثّقة (مطلوب لاستلام XP التطور)</label>
+              <select id="rpMatchSession">
+                <option value="">تقرير ودي (غير مرتبط بجلسة مباراة رسمية)</option>
+              </select>
+            </div>
             <input id="rpOpponent" type="text" required placeholder="اسم الفريق الخصم" />
             <div class="grid-3">
               <div>
-                <label class="muted">نمط الملعب</label>
-                <select id="rpPitchMode" dir="ltr" title="في 11v11 يعادل الهدف أو التمريرة 2.2x مقارنة بـ 6v6">
-                  <option value="6v6">6v6</option>
+                <label for="rpPitchMode" class="muted">نمط الملعب</label>
+                <select id="rpPitchMode" dir="ltr" title="معايرة الأهداف والتمريرات: 5v5 ×0.85 • 6v6 ×1.0 • 7v7 ×1.25 • 11v11 ×2.2">
+                  <option value="5v5">5v5 ×0.85</option>
+                  <option value="6v6" selected>6v6 ×1.0</option>
+                  <option value="7v7">7v7 ×1.25</option>
                   <option value="11v11">11v11 ×2.2</option>
                 </select>
               </div>
               <div>
-                <label class="muted">نتيجة المباراة</label>
+                <label for="rpMatchResult" class="muted">نتيجة المباراة</label>
                 <select id="rpMatchResult">
                   <option value="فوز">فوز</option>
                   <option value="تعادل">تعادل</option>
@@ -7474,7 +8218,7 @@
                 </select>
               </div>
               <div>
-                <label class="muted">أهداف استقبلناها</label>
+                <label for="rpConceded" class="muted">أهداف استقبلناها</label>
                 <input id="rpConceded" type="number" min="0" max="30" value="0" />
               </div>
             </div>
@@ -7494,8 +8238,8 @@
               <input id="rpBest" type="text" placeholder="أفضل لحظة بالمباراة" />
               <input id="rpWorst" type="text" placeholder="أسوأ لحظة نتعلم منها" />
             </div>
-            <div class="muted" style="font-size:0.72rem;">🛡️ حماية نزاهة النقاط: يُسمح بتقرير واحد كل 45 دقيقة (حد أقصى 12 هدفاً و12 تمريرة)، ويمكن لزملائك توثيقه بضغطة زر.</div>
-            <button id="btnSubmitReport" type="submit" class="btn-primary">إرسال التقرير (+20 XP)</button>
+            <div class="muted" style="font-size:0.72rem;">🛡️ حماية النزاهة: لا تُحتسب التقارير غير الموثّقة في التقييم أو التطور. اربط التقرير بجلسة مباراة موثّقة وفور توثيقه من زميلك يمكنك استلام 40–100 XP للتطور من تبويب «بطاقتي».</div>
+            <button id="btnSubmitReport" type="submit" class="btn-primary">إرسال التقرير (بانتظار توثيق الفريق)</button>
           </form>
         </div>
 
@@ -7678,6 +8422,9 @@
               <!-- Feature 01: Dominance X-Ray Evaluation & Passing Lanes Readout (hidden when X-Ray is off) -->
               <div id="tacXrayHud" class="xray-hud-panel hidden" role="region" aria-label="تحليل أشعة X التكتيكي"></div>
             </div>
+
+            <!-- INTEGRATED TACTICAL SUBSTITUTE BENCH (Drag-and-Drop + Tap-to-Swap + Pit-Wall Sync) -->
+            <div id="tacBenchPanel" class="tac-bench-panel" role="region" aria-label="دكة البدلاء التكتيكية"></div>
 
             <!-- TIMELINE DOCK (OVERLAPPING PITCH BOTTOM) + GOLDEN SCRUBBER + 2-COL YOUR ROLE CARD -->
             <div id="tacTimelineWrap">
@@ -9614,6 +10361,11 @@
     </div>
   </div>
 
+  <!-- Detailed Player Career History Modal -->
+  <div id="playerCareerModal" class="modal-bg hidden" role="dialog" aria-modal="true" aria-label="سجل مسيرة اللاعب">
+    <div id="playerCareerModalBody" class="card modal-box career-modal-box"></div>
+  </div>
+
   <!-- Toast with Undo -->
   <div id="toast" class="toast hidden">
     <span id="toastMsg"></span>
@@ -9622,8 +10374,12 @@
 
   <script type="module" src="/src/quotaMonitor.ts"></script>
   <script type="module" src="/src/ratingEngine.ts"></script>
+  <script type="module" src="/src/evolutionEngine.ts"></script>
+  <script type="module" src="/src/evolutionUi.ts"></script>
   <script type="module" src="/src/playerDnaScout.ts"></script>
   <script type="module" src="/src/demoShowcase.ts"></script>
+  <script type="module" src="/src/careerEngine.ts"></script>
+  <script type="module" src="/src/careerUi.ts"></script>
   <script type="module" src="/src/royalCrystalShield.ts"></script>
   <script type="module" src="/src/scoutDraftUi.ts"></script>
   <script type="module" src="/src/authFlow.ts"></script>
@@ -9894,6 +10650,7 @@
           lineupVotes: {},
           suggestions: [],
           matchSessions: [], matchVoteTallies: [], matchVoteBallots: [], missionClaims: [],
+          evolutionProfiles: {}, evolutionLedger: [],
           pitchSession: {
             teamId: 'main',
             title: 'مباراة السداسي الأسبوعية',
@@ -9953,6 +10710,8 @@
             matchVoteTallies: [],
             matchVoteBallots: [],
             missionClaims: demo.missionClaims,
+            evolutionProfiles: {},
+            evolutionLedger: [],
             pitchSession: demo.pitchSession,
             pitchPayments: []
           };
@@ -10023,6 +10782,8 @@
         if (!Array.isArray(data.matchVoteTallies)) data.matchVoteTallies = [];
         if (!Array.isArray(data.matchVoteBallots)) data.matchVoteBallots = [];
         if (!Array.isArray(data.missionClaims)) data.missionClaims = [];
+        if (!data.evolutionProfiles || typeof data.evolutionProfiles !== 'object') data.evolutionProfiles = {};
+        if (!Array.isArray(data.evolutionLedger)) data.evolutionLedger = [];
         if (data.settings.themeVersion !== 'royal_v2') {
           const isOldDefault = (!data.settings.primaryColor || data.settings.primaryColor.toLowerCase() === '#10b981');
           if (isOldDefault) {
@@ -10576,6 +11337,11 @@
         } catch {}
         syncLoginCopy();
         window.dispatchEvent(new CustomEvent('maydan:langChanged', { detail: { lang: loginLang } }));
+        if (db && user) {
+          renderTeamCareerLeaderboard();
+          renderActivePlayerCareerSummary();
+          if (window.MaydanCareerUi) window.MaydanCareerUi.refreshPlayerCareerModal(loginLang === 'en' ? 'en' : 'ar');
+        }
       }
 
       function setLoginAuthTab(tab) {
@@ -11224,7 +11990,113 @@
             pendListEl.innerHTML = '';
           }
         }
+        renderTeamCareerLeaderboard();
       }
+
+      // ==================== FEATURE A: PLAYER CAREER & TEAM LEADERBOARD BRIDGE ====================
+      let activeTeamLeaderboardTab = 'scorers';
+
+      function getCareerComputeOptions(seasonId) {
+        const isPureDemo = !isFirebaseMode && !isGoogleStandardMode;
+        const hasMoreReports = Boolean(isFirebaseMode && window.MaydanBackend && window.MaydanBackend.reportsHasMore);
+        const hasMoreMatches = Boolean(isFirebaseMode && window.MaydanBackend && window.MaydanBackend.matchesHasMore);
+        return {
+          activeTeamId: isFirebaseMode && activeTeamId ? activeTeamId : undefined,
+          isDemoMode: isPureDemo,
+          seasonId: seasonId || 'all',
+          hasMoreReports,
+          hasMoreMatches,
+        };
+      }
+
+      function getPlayerCareerSummaryFor(playerId, seasonId) {
+        if (!window.MaydanCareer || !db) return null;
+        const target = (db.players || []).find(pl => pl && pl.id === playerId);
+        if (!target) return null;
+        return window.MaydanCareer.computePlayerCareer({
+          player: target,
+          reports: db.reports || [],
+          matchSessions: db.matchSessions || [],
+          matches: db.matches || [],
+          options: getCareerComputeOptions(seasonId),
+        });
+      }
+
+      async function loadMoreCareerHistoryRecords() {
+        if (!isFirebaseMode || !window.MaydanBackend) return;
+        if (window.MaydanBackend.reportsHasMore && typeof window.MaydanBackend.loadMoreReports === 'function') {
+          await window.MaydanBackend.loadMoreReports();
+        }
+        if (window.MaydanBackend.matchesHasMore && typeof window.MaydanBackend.loadMoreMatches === 'function') {
+          await window.MaydanBackend.loadMoreMatches();
+        }
+        renderTeamCareerLeaderboard();
+        renderActivePlayerCareerSummary();
+        renderTeamReportsFeed();
+        renderStatsAndCompare();
+      }
+
+      function openPlayerCareerModalFor(playerId) {
+        if (!window.MaydanCareerUi || !window.MaydanCareer) return;
+        window.MaydanCareerUi.openPlayerCareerModal({
+          playerId,
+          lang: loginLang === 'en' ? 'en' : 'ar',
+          getSummary: (pid, seasonId) => getPlayerCareerSummaryFor(pid, seasonId),
+          onLoadMoreHistory: isFirebaseMode ? loadMoreCareerHistoryRecords : undefined,
+        });
+      }
+
+      function renderActivePlayerCareerSummary() {
+        const host = document.getElementById('playerCareerSummaryCard');
+        if (!host || !window.MaydanCareerUi || !window.MaydanCareer || !user || !db) return;
+        const summary = getPlayerCareerSummaryFor(user.id, 'all');
+        window.MaydanCareerUi.renderPlayerCareerSummaryCard(
+          host,
+          summary,
+          loginLang === 'en' ? 'en' : 'ar',
+          (pid) => openPlayerCareerModalFor(pid)
+        );
+      }
+
+      function renderTeamCareerLeaderboard() {
+        const host = document.getElementById('teamCareerLeaderboardCard');
+        if (!host || !window.MaydanCareerUi || !window.MaydanCareer || !db) return;
+        const board = window.MaydanCareer.computeTeamCareerLeaderboard({
+          players: db.players || [],
+          reports: db.reports || [],
+          matchSessions: db.matchSessions || [],
+          matches: db.matches || [],
+          options: getCareerComputeOptions('all'),
+        });
+        window.MaydanCareerUi.renderTeamCareerLeaderboardCard(
+          host,
+          board,
+          activeTeamLeaderboardTab,
+          loginLang === 'en' ? 'en' : 'ar',
+          {
+            onTabChange: (tab) => {
+              activeTeamLeaderboardTab = tab;
+              renderTeamCareerLeaderboard();
+            },
+            onSelectPlayer: (pid) => openPlayerCareerModalFor(pid),
+            onLoadMore: isFirebaseMode ? loadMoreCareerHistoryRecords : undefined,
+          }
+        );
+      }
+
+      const careerModalOverlay = document.getElementById('playerCareerModal');
+      if (careerModalOverlay) {
+        careerModalOverlay.addEventListener('click', (e) => {
+          if (e.target === careerModalOverlay && window.MaydanCareerUi) {
+            window.MaydanCareerUi.closePlayerCareerModal();
+          }
+        });
+      }
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && careerModalOverlay && !careerModalOverlay.classList.contains('hidden') && window.MaydanCareerUi) {
+          window.MaydanCareerUi.closePlayerCareerModal();
+        }
+      });
 
       let chronoPublishSliderInstance = null;
       function ensureChronoPublishSlider() {
@@ -11291,6 +12163,8 @@
         }
       }
 
+      let pendingDeleteReportId = '';
+
       function renderTeamReportsFeed() {
         const el = document.getElementById('teamReportsFeed');
         const moreBtn = document.getElementById('btnLoadMoreReports');
@@ -11300,6 +12174,7 @@
         }
         if (!el || !db || !user) return;
         const myUid = getCurrentUid();
+        const isCapOrFounder = isVerifiedCaptain();
         const reps = (Array.isArray(db.reports) ? db.reports : []).slice().sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
         if (!reps.length) {
           el.innerHTML = `<div class="item-box" style="text-align:center;padding:12px;">
@@ -11314,25 +12189,34 @@
           const confirmedBy = Array.isArray(r.confirmedByUids)
             ? r.confirmedByUids
             : (Array.isArray(r.confirmedBy) ? r.confirmedBy : []);
-          const isVerified = Boolean(r.verified || confirmedBy.length >= 1);
+          const isVerified = r.verified === true;
           const isOwn = (r.ownerUid && r.ownerUid === myUid) || (r.playerId && r.playerId === user.id);
           const alreadyConfirmed = confirmedBy.includes(myUid);
           const badgeHtml = isVerified
             ? `<span class="verified-pill">✓ موثّق${confirmedBy.length ? ` (${confirmedBy.length})` : ''}</span>`
             : `<span class="badge" style="font-size:0.68rem;">بانتظار توثيق زميل</span>`;
+          const sessionBadge = r.matchSessionId
+            ? `<span class="badge" style="font-size:0.66rem;background:rgba(250,204,21,0.14);color:#fde68a;">🔗 رسمية</span>`
+            : '';
           const confirmBtn = (!isOwn && !alreadyConfirmed)
             ? `<button type="button" data-confirm-report="${esc(repId)}" class="btn-emerald" style="min-height:30px;padding:3px 10px;font-size:0.73rem;">تأكيد 👍</button>`
             : '';
+          const deleteBtn = (isCapOrFounder && !isActiveDemoShowcasePlayer(user))
+            ? `<button type="button" data-delete-report="${esc(repId)}" aria-label="حذف تقرير ${esc(liveName)}" class="btn-rose" style="min-height:30px;padding:3px 9px;font-size:0.71rem;">${pendingDeleteReportId === repId ? 'تأكيد الحذف وسحب XP؟' : '🗑️ حذف'}</button>`
+            : '';
           return `
             <div class="report-feed-item">
-              <div class="row between" style="gap:8px;margin-bottom:5px;">
-                <div class="row" style="gap:6px;">
+              <div class="row between" style="gap:8px;margin-bottom:5px;flex-wrap:wrap;">
+                <div class="row" style="gap:6px;flex-wrap:wrap;">
                   <strong style="font-size:0.85rem;color:#FEF08A;">${esc(liveName)}</strong>
                   <span class="muted" style="font-size:0.74rem;">ضد ${esc(r.opponent || 'خصم')}</span>
+                  ${r.pitchMode ? `<span class="badge" style="font-size:0.66rem;" dir="ltr">${esc(r.pitchMode)}</span>` : ''}
+                  ${sessionBadge}
                 </div>
-                <div class="row" style="gap:6px;">
+                <div class="row" style="gap:6px;flex-wrap:wrap;">
                   ${badgeHtml}
                   ${confirmBtn}
+                  ${deleteBtn}
                 </div>
               </div>
               <div class="muted" style="font-size:0.75rem;">
@@ -11372,10 +12256,55 @@
                 targetRep.verified = check.verified;
                 saveLocal(db);
                 renderTeamReportsFeed();
+                renderTeamCareerLeaderboard();
                 renderFifaAndProfile();
                 renderStatsAndCompare();
                 toast('تم توثيق تقرير زميلك بنجاح ✓');
               }
+            }
+          });
+        });
+
+        el.querySelectorAll('[data-delete-report]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const reportId = btn.dataset.deleteReport;
+            if (!reportId || !db) return;
+            if (pendingDeleteReportId !== reportId) {
+              pendingDeleteReportId = reportId;
+              renderTeamReportsFeed();
+              return;
+            }
+            pendingDeleteReportId = '';
+            const targetRep = (db.reports || []).find(x => x && x.id === reportId);
+            if (isFirebaseMode) {
+              const res = await persistActionChecked('deleteReport', { reportId });
+              if (res.ok) {
+                toast('تم حذف التقرير وسحب أي XP مرتبط به ذرياً ✓');
+                renderTeamReportsFeed();
+                renderFifaAndProfile();
+                renderStatsAndCompare();
+              }
+            } else {
+              if (targetRep && targetRep.matchSessionId && window.MaydanEvolution) {
+                const lid = window.MaydanEvolution.buildEvolutionLedgerId(targetRep.matchSessionId, targetRep.playerId);
+                const led = (db.evolutionLedger || []).find(e => e && e.id === lid && e.status === 'active');
+                if (led) {
+                  led.status = 'revoked';
+                  const prof = (db.evolutionProfiles || {})[targetRep.playerId];
+                  const pl = (db.players || []).find(x => x && x.id === targetRep.playerId);
+                  if (prof && pl) {
+                    const base6 = pl.stats6 || (window.MaydanRating ? window.MaydanRating.normalizeStats6ToBudget(window.MaydanRating.deriveStats6FromLegacySkills(pl.skills || {})) : { PAC: 60, SHO: 60, PAS: 60, DRI: 60, DEF: 60, PHY: 60 });
+                    db.evolutionProfiles[targetRep.playerId] = window.MaydanEvolution.applyRevocationToProfile(prof, base6, Number(led.xpAwarded || 0), Date.now()).nextProfile;
+                  }
+                }
+              }
+              db.reports = (db.reports || []).filter(x => x && x.id !== reportId);
+              saveLocal(db);
+              renderTeamReportsFeed();
+              renderTeamCareerLeaderboard();
+              renderFifaAndProfile();
+              renderStatsAndCompare();
+              toast('تم حذف التقرير محلياً وتحديث رصيد التطور ✓');
             }
           });
         });
@@ -11513,6 +12442,7 @@
             peerRatings: [], peerRatingStats: {}, adminRatings: [],
             tactics: { formation: '2-2-1', slots: {} }, lineupVotes: {}, suggestions: [],
             matchSessions: [], matchVoteTallies: [], matchVoteBallots: [], missionClaims: [],
+            evolutionProfiles: {}, evolutionLedger: [],
             footballLibrary: [],
             pitchSession: null, pitchPayments: []
           };
@@ -11894,9 +12824,15 @@
         return Boolean(!isFirebaseMode && !isGoogleStandardMode && p && p.isDemoShowcase);
       }
 
-      // Compute Earned Bonus Points & Card Tier from Verified Performance (Missions grant XP only, never OVR)
+      // Compute Earned Bonus Points & Card Tier from STRICTLY Verified Performance (Missions grant XP only, never Evolution AP or OVR)
       function getPlayerProgress(p) {
-        const myReps = (db.reports || []).filter(r => r.playerId === p.id);
+        const myReps = (db.reports || []).filter(r => {
+          if (!r || r.playerId !== p.id) return false;
+          if (r.verified !== true) return false;
+          const st = String(r.status || '').toLowerCase();
+          if (st === 'draft' || st === 'pending' || st === 'rejected' || st === 'cancelled' || st === 'deleted') return false;
+          return true;
+        });
         const g = myReps.reduce((s, r) => s + Number(r.goals || 0), 0);
         const a = myReps.reduce((s, r) => s + Number(r.assists || 0), 0);
         const agg = getPeerAggregateFor(p.id);
@@ -11946,11 +12882,11 @@
             }
           : null;
         const scoutProf = (playerMeta && playerMeta.scoutProfile) ? playerMeta.scoutProfile : demoScoutProf;
-        const pos6v6 = (playerMeta && playerMeta.position6v6)
-          || (isActiveDemoShowcasePlayer(user) && user.position6v6)
+        const pos6v6 = (user && user.position6v6)
+          || (playerMeta && playerMeta.position6v6)
           || (scout ? scout.legacyPosToPosition6v6(pos, user && user.roleOverride) : 'CM');
-        const tacRoleId = (playerMeta && playerMeta.tacticalRoleId)
-          || (isActiveDemoShowcasePlayer(user) && user.tacticalRoleId)
+        const tacRoleId = (user && user.tacticalRoleId)
+          || (playerMeta && playerMeta.tacticalRoleId)
           || '';
         const tacRole = (scout && tacRoleId)
           ? scout.getTacticalRoleById(tacRoleId)
@@ -12201,10 +13137,10 @@
           const teammates = ((db && db.players) || []).map(pl => {
             const pr = getRealisticRatingForPlayer(pl);
             const pm = rat ? rat.getPlayerRatingMeta(pl.id) : null;
-            const pPos6 = (pm && pm.position6v6)
-              || (isActiveDemoShowcasePlayer(pl) && pl.position6v6)
+            const pPos6 = (pl && pl.position6v6)
+              || (pm && pm.position6v6)
               || (scout ? scout.legacyPosToPosition6v6(pl.primaryPos, pl.roleOverride) : 'CM');
-            const pTacRole = (pm && pm.tacticalRoleId) || (isActiveDemoShowcasePlayer(pl) && pl.tacticalRoleId) || undefined;
+            const pTacRole = (pl && pl.tacticalRoleId) || (pm && pm.tacticalRoleId) || undefined;
             return {
               id: pl.id,
               name: pl.name || 'لاعب',
@@ -12410,30 +13346,59 @@
         return null;
       }
 
+      function getTrimmedVoteScoreForSession(playerId, sessionId) {
+        const ve = window.MaydanVoting;
+        if (!ve || !sessionId || !Array.isArray(db.matchSessions)) return null;
+        const sess = db.matchSessions.find(s => s && String(s.id || '') === String(sessionId) && s.status === 'verified');
+        if (!sess) return null;
+        const tallies = isFirebaseMode
+          ? (db.matchVoteTallies || []).filter(t => String(t.sessionId || '') === String(sess.id || ''))
+          : ve.buildTalliesFromBallots(sess.id, (sess.participantIds || []).length, db.matchVoteBallots || []);
+        const agg = ve.aggregateSessionVoting(sess, tallies);
+        if (!agg.unlocked) return null;
+        const found = agg.results.find(r => r.targetId === playerId);
+        return found ? found.trimmedMean : null;
+      }
+
       function buildVerifiedMatchesForPlayer(p) {
         const rat = window.MaydanRating;
         const agg = getPeerAggregateFor(p.id);
-        const trimmedVote = getLatestTrimmedVoteScore(p.id);
-        const defaultPeerScore = trimmedVote !== null
-          ? trimmedVote
-          : (agg && Number.isFinite(Number(agg.avg)) ? Number(agg.avg) : null);
+        const aggregatePeerScore = agg && Number.isFinite(Number(agg.avg)) ? Number(agg.avg) : null;
+        const sessionById = new Map((db.matchSessions || []).filter(Boolean).map(s => [String(s.id || ''), s]));
         return (db.reports || [])
-          .filter(r => r && r.playerId === p.id)
+          .filter(r => {
+            if (!r || r.playerId !== p.id) return false;
+            if (r.verified !== true) return false;
+            const st = String(r.status || '').toLowerCase();
+            if (st === 'draft' || st === 'pending' || st === 'rejected' || st === 'cancelled' || st === 'deleted') return false;
+            if (r.matchSessionId) {
+              const linked = sessionById.get(String(r.matchSessionId));
+              if (linked && linked.status !== 'verified') return false;
+            }
+            return true;
+          })
           .map(r => {
             const sidecar = rat ? rat.getReportRatingMeta(r) : null;
+            const rawMinutes = r.minutes !== undefined && r.minutes !== null ? Number(r.minutes) : NaN;
+            const honestMinutes = Number.isFinite(rawMinutes) && rawMinutes > 0 ? rawMinutes : null;
+            const sessionVoteScore = r.matchSessionId ? getTrimmedVoteScoreForSession(p.id, r.matchSessionId) : null;
+            const resolvedPeerScore = r.peerVoteScore !== undefined && r.peerVoteScore !== null
+              ? Number(r.peerVoteScore)
+              : (r.matchSessionId ? sessionVoteScore : aggregatePeerScore);
             return {
               id: r.id,
               goals: Number(r.goals || 0),
               assists: Number(r.assists || 0),
               interceptions: Number(r.interceptions || 0),
               turnovers: Number(r.turnovers || 0),
-              minutes: Number(r.minutes || 50),
+              minutes: honestMinutes,
               pitchMode: r.pitchMode || (sidecar && sidecar.pitchMode) || '6v6',
               matchResult: r.matchResult || (sidecar && sidecar.matchResult) || 'تعادل',
               goalsConceded: r.goalsConceded !== undefined ? r.goalsConceded : (sidecar ? sidecar.goalsConceded : null),
-              peerVoteScore: r.peerVoteScore !== undefined ? r.peerVoteScore : defaultPeerScore,
-              verified: r.verified !== false,
-              status: r.status || 'verified'
+              peerVoteScore: resolvedPeerScore,
+              roleAtMatch: r.roleAtMatch || '',
+              verified: true,
+              status: 'verified'
             };
           });
       }
@@ -12458,9 +13423,15 @@
         const effectiveRole = overrideRoleOverride !== undefined
           ? overrideRoleOverride
           : (p.roleOverride || (meta && meta.roleOverride) || '');
-        const effectiveTacticalRoleId = (meta && meta.tacticalRoleId) || '';
+        const effectiveTacticalRoleId = (p && p.tacticalRoleId) || (meta && meta.tacticalRoleId) || '';
         const admEntry = (db && db.adminRatings || []).find(r => r && r.targetId === p.id);
         const captainRatingScore = admEntry && Number.isFinite(Number(admEntry.score)) ? Number(admEntry.score) : null;
+        const evoProf = (!isActiveDemoShowcasePlayer(p) && db && db.evolutionProfiles)
+          ? db.evolutionProfiles[p.id] || null
+          : null;
+        const evolutionGrowth = (evoProf && evoProf.growthStats && typeof evoProf.growthStats === 'object')
+          ? evoProf.growthStats
+          : null;
         return rat.computeRealisticCardRating({
           stats6: effectiveStats6,
           legacySkills: p.skills || null,
@@ -12468,7 +13439,8 @@
           roleOverride: effectivePos === 'لاعب وسط' ? effectiveRole : '',
           tacticalRoleId: effectiveTacticalRoleId || null,
           verifiedMatches,
-          captainRatingScore
+          captainRatingScore,
+          evolutionGrowth
         });
       }
 
@@ -12492,11 +13464,11 @@
         const rat = window.MaydanRating;
         const scout = window.MaydanScout;
         const meta = (rat && user) ? rat.getPlayerRatingMeta(user.id) : null;
-        const pos6v6 = (meta && meta.position6v6)
-          || (isActiveDemoShowcasePlayer(user) && user.position6v6)
+        const pos6v6 = (user && user.position6v6)
+          || (meta && meta.position6v6)
           || (scout ? scout.legacyPosToPosition6v6(livePos, liveRoleOverride || (user && user.roleOverride)) : '');
-        const tacRoleId = (meta && meta.tacticalRoleId)
-          || (isActiveDemoShowcasePlayer(user) && user.tacticalRoleId)
+        const tacRoleId = (user && user.tacticalRoleId)
+          || (meta && meta.tacticalRoleId)
           || '';
         const tacRole = (scout && tacRoleId)
           ? scout.getTacticalRoleById(tacRoleId)
@@ -12525,8 +13497,8 @@
           formEl.title = `مؤشر الفورمة لآخر مباراتين (${ratingRes.formDelta >= 0 ? '+' : ''}${ratingRes.formDelta}) — منفصل تماماً عن OVR الأساسي (${ratingRes.baseOvr})`;
         }
 
-        // Classic 6 Core Stats (PAC, DRI, SHO, DEF, PAS, PHY)
-        const s6 = ratingRes ? ratingRes.stats6 : null;
+        // Classic 6 Core Stats (PAC, DRI, SHO, DEF, PAS, PHY — displays evolved effectiveStats6 when active)
+        const s6 = ratingRes ? (ratingRes.effectiveStats6 || ratingRes.stats6) : null;
         const six = s6 ? [
           { lbl: 'سرعة PAC', val: s6.PAC },
           { lbl: 'مراوغة DRI', val: s6.DRI },
@@ -12554,16 +13526,24 @@
         const metaLineEl = document.getElementById('pfRatingMetaLine');
         if (metaLineEl && ratingRes) {
           const declineTxt = ratingRes.declineApplied ? ' • ⚠️ تراجع واقعي (-1 لآخر 3 مباريات ضعيفة)' : '';
-          const matchDeltaTxt = ratingRes.deltaFromMatches !== 0
-            ? ` (${ratingRes.deltaFromMatches > 0 ? '+' : ''}${ratingRes.deltaFromMatches} من آخر ${ratingRes.windowMatchesUsed} مباريات)`
-            : '';
+          const evoTxt = ratingRes.usedEvolutionLayer && ratingRes.evolutionDelta > 0
+            ? ` (+${ratingRes.evolutionDelta} تطور طويل المدى)`
+            : (ratingRes.deltaFromMatches !== 0
+              ? ` (${ratingRes.deltaFromMatches > 0 ? '+' : ''}${ratingRes.deltaFromMatches} من آخر ${ratingRes.windowMatchesUsed} مباريات)`
+              : '');
           metaLineEl.innerHTML =
-            `<div><strong style="color:#fef08a;">⚖️ OVR موزون بالمركز (${esc(ratingRes.positionRoleInfo.code)}):</strong> الأساسي <strong>${ratingRes.baseOvr}</strong> ← الرسمي <strong>${ratingRes.finalOvr}</strong>${esc(matchDeltaTxt)}${esc(declineTxt)} • النافذة المتحرّكة: ${ratingRes.windowMatchesUsed}/8 مباريات موثّقة (${esc(ratingRes.diminishingBracket)})</div>` +
+            `<div><strong style="color:#fef08a;">⚖️ OVR موزون بالمركز (${esc(ratingRes.positionRoleInfo.code)}):</strong> الأساسي <strong>${ratingRes.baseOvr}</strong> ← الفعلي <strong>${ratingRes.finalOvr}</strong>${esc(evoTxt)}${esc(declineTxt)} • النافذة المتحرّكة: ${ratingRes.windowMatchesUsed}/8 مباريات موثّقة (${esc(ratingRes.diminishingBracket)})</div>` +
             `<div class="muted" style="font-size:0.68rem;margin-top:3px;">🛡️ ${esc(ratingRes.trainingNote)}</div>`;
         }
 
-        // Update 3-Layer Rating Transparency & Lightweight History Card
+        // Update 4-Layer Rating Transparency, Confidence % & Lightweight History Card
         if (ratingRes) {
+          const confEl = document.getElementById('ratingConfidenceBadge');
+          if (confEl) {
+            const pct = typeof ratingRes.confidencePct === 'number' ? ratingRes.confidencePct : 25;
+            const lbl = ratingRes.confidenceLabelAr || 'أولي';
+            confEl.textContent = `ثقة ${pct}% • ${lbl}`;
+          }
           const matEl = document.getElementById('ratingMaturityBadge');
           if (matEl) matEl.textContent = ratingRes.sampleMaturityLabel || 'تقييم أولي';
           const lSelf = document.getElementById('layerSelfVal');
@@ -12579,8 +13559,12 @@
           }
           if (lCard) lCard.textContent = String(ratingRes.finalOvr);
           if (lCardSub) {
-            const d = ratingRes.deltaFromMatches;
-            lCardSub.textContent = d === 0 ? 'مطابق للأساسي حالياً' : `تغيّر ميداني: ${d > 0 ? '+' : ''}${d}`;
+            if (ratingRes.usedEvolutionLayer && ratingRes.evolutionDelta > 0) {
+              lCardSub.textContent = `تطور دائم: +${ratingRes.evolutionDelta} OVR`;
+            } else {
+              const d = ratingRes.deltaFromMatches;
+              lCardSub.textContent = d === 0 ? 'مطابق للأساسي حالياً' : `تغيّر ميداني: ${d > 0 ? '+' : ''}${d}`;
+            }
           }
           const reasonsEl = document.getElementById('ratingReasonsList');
           if (reasonsEl) {
@@ -12657,10 +13641,12 @@
         document.getElementById('fifaJersey').textContent = '#' + (user.jersey || '10');
         document.getElementById('fifaName').textContent = user.name;
         document.getElementById('fifaLevel').textContent = `المستوى ${prog.lvl} • ${prog.xp} XP`;
-        document.getElementById('fifaGoals').textContent = prog.g;
-        document.getElementById('fifaAssists').textContent = prog.a;
+        const verifiedCareer = getPlayerCareerSummaryFor(user.id, 'all');
+        document.getElementById('fifaGoals').textContent = verifiedCareer ? verifiedCareer.goals : prog.g;
+        document.getElementById('fifaAssists').textContent = verifiedCareer ? verifiedCareer.assists : prog.a;
         const commEl = document.getElementById('fifaCommitment');
         if (commEl) commEl.textContent = computeCommitmentLabel(user);
+        renderActivePlayerCareerSummary();
 
         if (user && window.MaydanInvitations && typeof window.MaydanInvitations.derivePersonalReferralCode === 'function') {
           user.referralCode = window.MaydanInvitations.derivePersonalReferralCode(user.ownerUid || user.id || user.name);
@@ -12880,8 +13866,137 @@
         }
 
         syncBudgetAndCard(null);
+        renderPlayerEvolutionSection();
         renderNextActionCard();
         syncLocalTabBadges();
+      }
+
+      function renderPlayerEvolutionSection() {
+        const mountEl = document.getElementById('playerEvolutionMount');
+        if (!mountEl || !window.MaydanEvolutionUi || !window.MaydanEvolution || !db || !user) return;
+        const rat = window.MaydanRating;
+        const evo = window.MaydanEvolution;
+        const isDemo = isActiveDemoShowcasePlayer(user);
+        const myUid = getCurrentUid();
+        const isOwnCard = Boolean(user.id === myUid || user.ownerUid === myUid || !isFirebaseMode);
+        const savedMeta = rat ? rat.getPlayerRatingMeta(user.id) : null;
+        const baseStats6 = user.stats6
+          || (savedMeta && savedMeta.stats6)
+          || (rat ? rat.normalizeStats6ToBudget(rat.deriveStats6FromLegacySkills(user.skills || {}), 360) : { PAC: 60, SHO: 60, PAS: 60, DRI: 60, DEF: 60, PHY: 60 });
+        const evoProfile = (db.evolutionProfiles && db.evolutionProfiles[user.id]) || null;
+        const claimedLedgerIds = (db.evolutionLedger || [])
+          .filter(e => e && (e.playerId === user.id || e.ownerUid === myUid))
+          .map(e => String(e.id || ''));
+
+        window.MaydanEvolutionUi.renderPlayerEvolutionPanel({
+          container: mountEl,
+          player: user,
+          baseStats6,
+          primaryPos: user.primaryPos || 'لاعب وسط',
+          roleOverride: user.roleOverride || (savedMeta && savedMeta.roleOverride) || '',
+          position6v6: user.position6v6 || (savedMeta && savedMeta.position6v6) || '',
+          tacticalRoleId: user.tacticalRoleId || (savedMeta && savedMeta.tacticalRoleId) || '',
+          evolutionProfile: evoProfile,
+          claimedLedgerIds,
+          reports: db.reports || [],
+          matchSessions: db.matchSessions || [],
+          isDemoMode: isDemo,
+          isOwnCard,
+          isOffline: isFirebaseMode && typeof navigator !== 'undefined' && !navigator.onLine,
+          hasMoreHistory: Boolean(
+            isFirebaseMode &&
+            window.MaydanBackend &&
+            (
+              window.MaydanBackend.evolutionLedgerHasMore ||
+              window.MaydanBackend.reportsHasMore ||
+              window.MaydanBackend.matchSessionsHasMore
+            )
+          ),
+          onLoadMoreHistory: isFirebaseMode && window.MaydanBackend
+            ? async () => {
+                const tasks = [];
+                if (window.MaydanBackend.evolutionLedgerHasMore) tasks.push(window.MaydanBackend.loadMoreEvolutionLedger());
+                if (window.MaydanBackend.reportsHasMore) tasks.push(window.MaydanBackend.loadMoreReports());
+                if (window.MaydanBackend.matchSessionsHasMore) tasks.push(window.MaydanBackend.loadMoreMatchSessions());
+                await Promise.all(tasks);
+                renderFifaAndProfile();
+                renderStatsAndCompare();
+              }
+            : undefined,
+          onClaimMatch: async (candidate) => {
+            if (isDemo) throw new Error('الوضع الاستعراضي معزول عن نظام التطور.');
+            if (isFirebaseMode) {
+              const res = await persistActionChecked('claimEvolutionXp', {
+                reportId: candidate.reportId,
+                matchSessionId: candidate.matchSessionId,
+                xpAwarded: candidate.xpAwarded,
+                scoreTenths: candidate.scoreTenths,
+                roleAtMatch: candidate.roleAtMatch,
+                pitchMode: candidate.pitchMode
+              });
+              if (!res.ok) throw new Error('تعذر استلام XP من الخادم.');
+            } else {
+              const cur = evo.normalizeEvolutionProfile(db.evolutionProfiles[user.id], user.id);
+              if (!db.evolutionLedger.some(l => l && l.id === candidate.ledgerId)) {
+                db.evolutionLedger.unshift({
+                  id: candidate.ledgerId,
+                  playerId: user.id,
+                  ownerUid: myUid,
+                  matchSessionId: candidate.matchSessionId,
+                  reportId: candidate.reportId,
+                  xpAwarded: candidate.xpAwarded,
+                  scoreTenths: candidate.scoreTenths,
+                  roleAtMatch: candidate.roleAtMatch,
+                  pitchMode: candidate.pitchMode,
+                  status: 'active',
+                  createdAtMs: Date.now()
+                });
+                db.evolutionProfiles[user.id] = {
+                  ...cur,
+                  xpEarned: cur.xpEarned + candidate.xpAwarded,
+                  verifiedMatchesCount: cur.verifiedMatchesCount + 1,
+                  updatedAtMs: Date.now()
+                };
+                saveLocal(db);
+              }
+            }
+            renderFifaAndProfile();
+            renderStatsAndCompare();
+          },
+          onSaveGrowth: async (growthStats, requiredAp) => {
+            if (isDemo) throw new Error('الوضع الاستعراضي معزول عن نظام التطور.');
+            if (isFirebaseMode) {
+              const res = await persistActionChecked('saveEvolutionGrowth', { growthStats, spentAp: requiredAp });
+              if (!res.ok) throw new Error('تعذر حفظ نقاط التطور على الخادم.');
+            } else {
+              const cur = evo.normalizeEvolutionProfile(db.evolutionProfiles[user.id], user.id);
+              db.evolutionProfiles[user.id] = {
+                ...cur,
+                growthStats: { ...growthStats },
+                spentAp: requiredAp,
+                updatedAtMs: Date.now()
+              };
+              saveLocal(db);
+            }
+            renderFifaAndProfile();
+            renderStatsAndCompare();
+          },
+          onRespec: async () => {
+            if (isDemo) throw new Error('الوضع الاستعراضي معزول عن نظام التطور.');
+            if (isFirebaseMode) {
+              const res = await persistActionChecked('respecEvolution', {});
+              if (!res.ok) throw new Error('تعذر تنفيذ إعادة التوزيع على الخادم.');
+            } else {
+              const cur = evo.normalizeEvolutionProfile(db.evolutionProfiles[user.id], user.id);
+              const check = evo.canRespecEvolution(cur, Date.now());
+              if (!check.allowed) throw new Error(check.reasonAr);
+              db.evolutionProfiles[user.id] = evo.buildRespecProfile(cur, Date.now());
+              saveLocal(db);
+            }
+            renderFifaAndProfile();
+            renderStatsAndCompare();
+          }
+        });
       }
 
       function renderLiveSelectors() {
@@ -12889,8 +14004,29 @@
         const pmSel = document.getElementById('rpPitchMode');
         if (pmSel && window.MaydanRating) {
           const studioSize = window.MaydanTacticsStudio ? window.MaydanTacticsStudio.getPitchSize() : null;
-          const syncedMode = studioSize === '11v11' ? '11v11' : window.MaydanRating.getActivePitchMode();
+          const activeMode = window.MaydanRating.getActivePitchMode();
+          const syncedMode = (activeMode === '5v5' || activeMode === '7v7') ? activeMode : (studioSize === '11v11' ? '11v11' : activeMode);
           pmSel.value = syncedMode;
+        }
+        const sessSel = document.getElementById('rpMatchSession');
+        if (sessSel && db && user) {
+          const prevVal = sessSel.value;
+          const myPid = String(user.id || '');
+          const myUid = getCurrentUid();
+          const submittedSessionIds = new Set(
+            (db.reports || [])
+              .filter(r => r && (r.playerId === myPid || (myUid && r.ownerUid === myUid)) && r.matchSessionId)
+              .map(r => String(r.matchSessionId))
+          );
+          const eligible = (db.matchSessions || [])
+            .filter(s => s && s.status === 'verified' && Array.isArray(s.participantIds) && (s.participantIds.includes(myPid) || (myUid && s.participantIds.includes(myUid))))
+            .filter(s => !submittedSessionIds.has(String(s.id || '')));
+          sessSel.innerHTML =
+            '<option value="">تقرير ودي (غير مرتبط بجلسة مباراة رسمية)</option>' +
+            eligible.map(s => `<option value="${esc(s.id)}">✓ ${esc(s.date || '')} ضد ${esc(s.opponent || 'خصم')} (${esc(s.pitchMode || '6v6')} • ${Number(s.ourScore || 0)}-${Number(s.oppScore || 0)})</option>`).join('');
+          if (prevVal && eligible.some(s => String(s.id) === prevVal)) {
+            sessSel.value = prevVal;
+          }
         }
       }
 
@@ -15055,6 +16191,20 @@
         const primaryPos = document.getElementById('pfPos1').value;
         const midSel = document.getElementById('pfMidSubRole');
         const roleOverride = primaryPos === 'لاعب وسط' && midSel ? midSel.value : '';
+        const prevMetaForSave = rat ? rat.getPlayerRatingMeta(user.id) : null;
+        const scoutApiForSave = window.MaydanScout;
+        let nextPos6v6 = (user && user.position6v6) || (prevMetaForSave && prevMetaForSave.position6v6) || '';
+        let nextRoleId = (user && user.tacticalRoleId) || (prevMetaForSave && prevMetaForSave.tacticalRoleId) || '';
+        if (scoutApiForSave) {
+          const expectedLegacy = nextPos6v6 ? scoutApiForSave.position6v6ToLegacy(nextPos6v6) : '';
+          if (!nextPos6v6 || expectedLegacy !== primaryPos || (primaryPos === 'لاعب وسط' && roleOverride && nextPos6v6 !== roleOverride)) {
+            nextPos6v6 = scoutApiForSave.legacyPosToPosition6v6(primaryPos, roleOverride);
+            const existingRole = nextRoleId ? scoutApiForSave.getTacticalRoleById(nextRoleId) : null;
+            if (!existingRole || existingRole.position6v6 !== nextPos6v6) {
+              nextRoleId = '';
+            }
+          }
+        }
         const up = {
           name: nameCheck.name,
           jersey: document.getElementById('pfJersey').value, age: document.getElementById('pfAge').value,
@@ -15062,6 +16212,8 @@
           foot: document.getElementById('pfFoot').value, primaryPos,
           secondaryPos: document.getElementById('pfPos2').value,
           roleOverride,
+          position6v6: nextPos6v6 || '',
+          tacticalRoleId: nextRoleId || '',
           top3Strengths: document.getElementById('pfStr').value, weak3Points: document.getElementById('pfWeak').value,
           seasonGoal: document.getElementById('pfGoal').value, availability: document.getElementById('pfAvail').value,
           roleModelStarId: user.roleModelStarId || ''
@@ -15076,30 +16228,27 @@
           up.skills = skills;
           up.stats6 = liveStats6;
         }
+        const prevStats6BeforeSave = user.stats6 || (prevMetaForSave && prevMetaForSave.stats6) || null;
         const res = await persistActionChecked('profile', up);
         if (!res.ok) return;
         if (!isLocked && rat) {
-          const prevMeta = rat.getPlayerRatingMeta(user.id);
-          const scoutApi = window.MaydanScout;
-          let nextPos6v6 = prevMeta && prevMeta.position6v6;
-          let nextRoleId = prevMeta && prevMeta.tacticalRoleId;
-          if (scoutApi) {
-            const expectedLegacy = nextPos6v6 ? scoutApi.position6v6ToLegacy(nextPos6v6) : '';
-            if (!nextPos6v6 || expectedLegacy !== primaryPos || (primaryPos === 'لاعب وسط' && roleOverride && nextPos6v6 !== roleOverride)) {
-              nextPos6v6 = scoutApi.legacyPosToPosition6v6(primaryPos, roleOverride);
-              const existingRole = nextRoleId ? scoutApi.getTacticalRoleById(nextRoleId) : null;
-              if (!existingRole || existingRole.position6v6 !== nextPos6v6) {
-                nextRoleId = '';
-              }
-            }
-          }
           rat.savePlayerRatingMeta(user.id, {
             stats6: liveStats6,
             roleOverride,
             position6v6: nextPos6v6 || undefined,
             tacticalRoleId: nextRoleId || undefined,
-            legacySkillsBackup: (prevMeta && prevMeta.legacySkillsBackup) || (user.skills ? { ...user.skills } : undefined)
+            legacySkillsBackup: (prevMetaForSave && prevMetaForSave.legacySkillsBackup) || (user.skills ? { ...user.skills } : undefined)
           });
+          if (!isFirebaseMode && window.MaydanEvolution && db && db.evolutionProfiles && db.evolutionProfiles[user.id]) {
+            const baseChanged = !prevStats6BeforeSave || ['PAC', 'SHO', 'PAS', 'DRI', 'DEF', 'PHY'].some(k => Number(prevStats6BeforeSave[k]) !== Number(liveStats6[k]));
+            if (baseChanged) {
+              const resetRes = window.MaydanEvolution.handleBaseStatsChanged(db.evolutionProfiles[user.id], Date.now());
+              if (resetRes.didResetGrowth) {
+                db.evolutionProfiles[user.id] = resetRes.nextProfile;
+                if (window.MaydanEvolutionUi) window.MaydanEvolutionUi.resetEvolutionDraft(user.id);
+              }
+            }
+          }
         }
         Object.assign(user, up);
         const idx = db.players.findIndex(p => p.id === user.id);
@@ -15232,6 +16381,8 @@
               primaryPos: result.legacyPosAr,
               secondaryPos: secLegacy,
               roleOverride: result.legacyPosAr === 'لاعب وسط' ? (result.legacyRoleOverride || 'CM') : '',
+              position6v6: result.position6v6 || '',
+              tacticalRoleId: result.tacticalRoleId || '',
               top3Strengths: result.primaryArchetype.signatureTraitsAr.join('، '),
               weak3Points: result.weaknessAr,
               seasonGoal: user.seasonGoal || '',
@@ -15245,6 +16396,16 @@
             }
             const res = await persistActionChecked('profile', up);
             if (!res.ok) return;
+            if (shouldApplyNewStats && !isFirebaseMode && window.MaydanEvolution && db && db.evolutionProfiles && db.evolutionProfiles[user.id]) {
+              const baseChanged = !existingStats6 || ['PAC', 'SHO', 'PAS', 'DRI', 'DEF', 'PHY'].some(k => Number(existingStats6[k]) !== Number(result.draftedStats6[k]));
+              if (baseChanged) {
+                const resetRes = window.MaydanEvolution.handleBaseStatsChanged(db.evolutionProfiles[user.id], Date.now());
+                if (resetRes.didResetGrowth) {
+                  db.evolutionProfiles[user.id] = resetRes.nextProfile;
+                  if (window.MaydanEvolutionUi) window.MaydanEvolutionUi.resetEvolutionDraft(user.id);
+                }
+              }
+            }
             if (rat) {
               rat.savePlayerRatingMeta(user.id, {
                 stats6: shouldApplyNewStats ? result.draftedStats6 : (existingStats6 || undefined),
@@ -15590,13 +16751,31 @@
         toast('تم نقل أرقامك والدقائق والنتيجة للتقرير ✓');
       });
 
-      // Sync Pitch Mode (6v6 vs 11v11) between Match Report & Tactical Studio
+      // Sync Pitch Mode (5v5 / 6v6 / 7v7 / 11v11) between Match Report & Tactical Studio
       document.getElementById('rpPitchMode').addEventListener('change', e => {
-        const mode = e.target.value === '11v11' ? '11v11' : '6v6';
+        const raw = e.target.value;
+        const mode = (raw === '5v5' || raw === '7v7' || raw === '11v11') ? raw : '6v6';
         if (window.MaydanRating) window.MaydanRating.setActivePitchMode(mode);
-        if (window.MaydanTacticsStudio) window.MaydanTacticsStudio.setPitchSize(mode);
-        toast(mode === '11v11' ? 'تم تفعيل نمط 11v11 (وزن الهدف والتمريرة ×2.2)' : 'تم تفعيل نمط 6v6 السداسي (وزن ×1.0)');
+        if (window.MaydanTacticsStudio && (mode === '6v6' || mode === '11v11')) {
+          window.MaydanTacticsStudio.setPitchSize(mode);
+        }
+        const multMap = { '5v5': '×0.85', '6v6': '×1.0', '7v7': '×1.25', '11v11': '×2.2' };
+        toast(`تم تفعيل نمط ${mode} (وزن المساهمة الهجومية ${multMap[mode]})`);
       });
+      const rpMatchSessionSel = document.getElementById('rpMatchSession');
+      if (rpMatchSessionSel) {
+        rpMatchSessionSel.addEventListener('change', e => {
+          const sid = e.target.value;
+          if (!sid || !db || !Array.isArray(db.matchSessions)) return;
+          const sess = db.matchSessions.find(s => s && String(s.id) === sid);
+          if (!sess) return;
+          if (sess.opponent) document.getElementById('rpOpponent').value = sess.opponent;
+          if (sess.pitchMode) document.getElementById('rpPitchMode').value = sess.pitchMode;
+          if (sess.result) document.getElementById('rpMatchResult').value = sess.result;
+          if (typeof sess.oppScore === 'number') document.getElementById('rpConceded').value = String(sess.oppScore);
+          toast(`تم ربط التقرير بجلسة مباراة «${sess.opponent || 'رسمية'}» وتعبئة النتيجة تلقائياً ✓`);
+        });
+      }
       window.addEventListener('maydan:pitchSizeChanged', e => {
         const sz = e && e.detail && e.detail.size;
         if (sz === '6v6' || sz === '11v11') {
@@ -15610,6 +16789,7 @@
         e.preventDefault();
         if (isSubmittingReport) return;
         const rat = window.MaydanRating;
+        const matchSessionId = (document.getElementById('rpMatchSession') && document.getElementById('rpMatchSession').value) || '';
         const pitchMode = (document.getElementById('rpPitchMode') && document.getElementById('rpPitchMode').value) || '6v6';
         const matchResult = (document.getElementById('rpMatchResult') && document.getElementById('rpMatchResult').value) || 'فوز';
         const goalsConceded = Number((document.getElementById('rpConceded') && document.getElementById('rpConceded').value) || 0);
@@ -15619,6 +16799,22 @@
         const goalsVal = Number(document.getElementById('rpGoals').value);
         const assistsVal = Number(document.getElementById('rpAssists').value);
         const lastReportMs = localLastReportAtMs;
+
+        if (matchSessionId && db && Array.isArray(db.matchSessions)) {
+          const linkedSess = db.matchSessions.find(s => s && String(s.id) === matchSessionId);
+          if (!linkedSess || linkedSess.status !== 'verified') {
+            toast('جلسة المباراة المختارة غير موثّقة بعد.', true);
+            return;
+          }
+          if (goalsVal > Number(linkedSess.ourScore || 0) || assistsVal > Number(linkedSess.ourScore || 0)) {
+            toast(`أهدافك وتمريراتك لا يمكن أن تتجاوز أهداف الفريق في الجلسة (${Number(linkedSess.ourScore || 0)}).`, true);
+            return;
+          }
+          if (goalsConceded !== Number(linkedSess.oppScore || 0)) {
+            toast(`أهداف الخصم يجب أن تطابق نتيجة الجلسة الموثّقة (${Number(linkedSess.oppScore || 0)}).`, true);
+            return;
+          }
+        }
 
         if (window.MaydanMultiplayer && typeof window.MaydanMultiplayer.evaluateReportSubmissionGuard === 'function') {
           const guard = window.MaydanMultiplayer.evaluateReportSubmissionGuard({
@@ -15636,6 +16832,11 @@
           return;
         }
 
+        const pMeta = rat ? rat.getPlayerRatingMeta(user.id) : null;
+        const roleAtMatch = rat && typeof rat.resolveDetailedMatchRole === 'function'
+          ? rat.resolveDetailedMatchRole(user.primaryPos, user.roleOverride || (pMeta && pMeta.roleOverride), user.position6v6 || (pMeta && pMeta.position6v6))
+          : 'CM';
+
         const rep = {
           playerId: user.id,
           ownerUid: getCurrentUid(),
@@ -15652,6 +16853,8 @@
           worstMoment: document.getElementById('rpWorst').value,
           motmVote: document.getElementById('rpMotm').value,
           pitchMode, matchResult, goalsConceded,
+          matchSessionId: matchSessionId || '',
+          roleAtMatch,
           confirmedByUids: [],
           verified: false,
           createdAtMs: Date.now()
@@ -15670,7 +16873,8 @@
             rat.saveReportRatingMeta(rep, { pitchMode, matchResult, goalsConceded });
           }
           if (!isFirebaseMode) {
-            db.reports.unshift({ ...rep, id: 'rep_' + Date.now() });
+            const detId = matchSessionId ? `${matchSessionId}__${user.id}` : ('rep_' + Date.now());
+            db.reports.unshift({ ...rep, id: detId });
             saveLocal(db);
           }
           if (rat) {
@@ -15680,14 +16884,15 @@
                 date: new Date().toISOString().slice(0, 10),
                 finalOvr: afterR.finalOvr,
                 baseOvr: afterR.baseOvr,
-                reason: `تقرير مباراة ضد ${oppClean}`
+                reason: `إرسال تقرير ضد ${oppClean} (بانتظار التوثيق)`
               });
             }
           }
+          renderLiveSelectors();
           renderTeamReportsFeed();
           renderFifaAndProfile();
           renderStatsAndCompare();
-          toast(`تم إرسال تقرير ${pitchMode} (+20 XP) ${res.mode === 'cloud' ? '(سحابي ✓)' : '(محلي ✓)'}`, false, true);
+          toast(`تم إرسال تقرير ${pitchMode} بانتظار توثيق أحد الزملاء لاحتسابه في التقييم والتطور ${res.mode === 'cloud' ? '(سحابي ✓)' : '(محلي ✓)'}`, false, true);
         } finally {
           isSubmittingReport = false;
           if (submitBtn) submitBtn.disabled = false;
@@ -17261,6 +18466,8 @@
           try {
             await window.MaydanBackend.loadMoreReports();
             renderTeamReportsFeed();
+            renderTeamCareerLeaderboard();
+            renderActivePlayerCareerSummary();
           } finally {
             btnLoadMoreReports.disabled = false;
           }
@@ -17274,6 +18481,8 @@
           try {
             await window.MaydanBackend.loadMoreMatches();
             renderStatsAndCompare();
+            renderTeamCareerLeaderboard();
+            renderActivePlayerCareerSummary();
           } finally {
             btnLoadMoreMatches.disabled = false;
           }

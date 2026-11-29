@@ -10,6 +10,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  documentId,
   getDoc,
   getDocs,
   increment,
@@ -24,7 +25,9 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type CollectionReference,
   type DocumentData,
+  type QueryConstraint,
   type QueryDocumentSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -73,6 +76,19 @@ import {
   REPORT_COOLDOWN_MS,
 } from './teamMultiplayer';
 import {
+  EVO_SCHEMA_VERSION,
+  applyRevocationToProfile,
+  buildEvolutionLedgerId,
+  canRespecEvolution,
+  computeDeterministicEvoScoreAndXp,
+  createZeroGrowthStats,
+  normalizeEvolutionProfile,
+  validateEvolutionAllocation,
+  type EvolutionLedgerEntry,
+  type EvolutionProfile,
+} from './evolutionEngine';
+import { STAT6_KEYS, type Stats6 } from './ratingEngine';
+import {
   clampNum,
   clampStr,
   computePeerAggregate,
@@ -90,9 +106,12 @@ import {
   sanitizeInviteCode,
   sanitizeMatchResult,
   sanitizePitchMode,
+  sanitizePosition6v6,
   sanitizePrimaryPos,
+  sanitizeRoleAtMatch,
   sanitizeRoleOverride,
   sanitizeSecondaryPos,
+  sanitizeTacticalRoleId,
   sanitizeSkills,
   sanitizeStarId,
   sanitizeStats6,
@@ -145,6 +164,7 @@ import {
   type MigrationCountRow,
   type MultiTeamMeta,
 } from './multiTeamEngine';
+import { collectAllPages } from './pagination';
 
 const TEAM_CACHE_KEY = 'maydan_team_cache_v1';
 const PAGE_SIZE_LIST = 20;
@@ -181,6 +201,8 @@ export interface BackendState {
   matchVoteTallies?: Array<Record<string, unknown>>;
   missionClaims?: Array<Record<string, unknown>>;
   footballLibrary?: Array<Record<string, unknown>>;
+  evolutionProfiles?: Record<string, EvolutionProfile>;
+  evolutionLedger?: EvolutionLedgerEntry[];
 }
 
 function sanitizeTimeStr(raw: unknown, fallback = '20:30'): string {
@@ -251,6 +273,52 @@ class MaydanBackendService {
   reportsHasMore = false;
   matchesLastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
   matchesHasMore = false;
+  evolutionLedgerLastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+  evolutionLedgerHasMore = false;
+  matchSessionsLastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+  matchSessionsHasMore = false;
+
+  /**
+   * Cursor-based paginated reader using documentId() ordering (requires zero composite indexes
+   * even when combined with equality filters such as where('teamId', '==', ...)).
+   * Eliminates silent truncation at 200/500 documents during export, migration, verification, and cleanup.
+   */
+  private async fetchAllDocsPaginated(
+    colRef: CollectionReference<DocumentData>,
+    filters: QueryConstraint[] = [],
+    pageSize = 400
+  ): Promise<{
+    docs: QueryDocumentSnapshot<DocumentData>[];
+    pagesFetched: number;
+    truncated: boolean;
+  }> {
+    const res = await collectAllPages<
+      QueryDocumentSnapshot<DocumentData>,
+      QueryDocumentSnapshot<DocumentData>
+    >(
+      async (cursor, size) => {
+        const q = cursor
+          ? query(colRef, ...filters, orderBy(documentId()), startAfter(cursor), limit(size))
+          : query(colRef, ...filters, orderBy(documentId()), limit(size));
+        const snap = await getDocs(q);
+        quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
+        return {
+          items: snap.docs,
+          nextCursor: snap.docs.length ? snap.docs[snap.docs.length - 1] : null,
+          hasMore: snap.docs.length === size,
+        };
+      },
+      {
+        pageSize,
+        getId: (d) => d.id,
+      }
+    );
+    return {
+      docs: res.items,
+      pagesFetched: res.pagesFetched,
+      truncated: res.truncated,
+    };
+  }
 
   init(): void {
     void testConnection();
@@ -413,6 +481,10 @@ class MaydanBackendService {
     this.reportsHasMore = false;
     this.matchesLastDoc = null;
     this.matchesHasMore = false;
+    this.evolutionLedgerLastDoc = null;
+    this.evolutionLedgerHasMore = false;
+    this.matchSessionsLastDoc = null;
+    this.matchSessionsHasMore = false;
     scrubAllAccountLocalCaches();
     try {
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
@@ -1599,7 +1671,9 @@ class MaydanBackendService {
     if (!targetState || !this.isMultiMode()) return;
     const tid = this.activeTeamId;
     try {
-      const snap = await getDocs(query(collection(db, 'teams', tid, 'members'), limit(100)));
+      const snap = await getDocs(
+        query(collection(db, 'teams', tid, 'members'), where('teamId', '==', tid), limit(100))
+      );
       quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
       targetState.players = snap.docs.map((d) => {
         const clean: Record<string, unknown> = stripForbiddenHealthFields({ id: d.id, ...d.data() });
@@ -1655,7 +1729,8 @@ class MaydanBackendService {
       const colRef = isMulti
         ? collection(db, 'teams', tid, 'reports')
         : collection(db, 'reports');
-      const baseFilters = isMulti ? [] : [where('teamId', '==', TEAM_ID)];
+      const teamFilterVal = isMulti ? tid : TEAM_ID;
+      const baseFilters = [where('teamId', '==', teamFilterVal)];
       const q = append && this.reportsLastDoc
         ? query(colRef, ...baseFilters, orderBy('createdAt', 'desc'), startAfter(this.reportsLastDoc), limit(PAGE_SIZE_LIST))
         : query(colRef, ...baseFilters, orderBy('createdAt', 'desc'), limit(PAGE_SIZE_LIST));
@@ -1681,19 +1756,24 @@ class MaydanBackendService {
         return { hasMore: false };
       }
       const code = String((err as { code?: string })?.code || '');
-      if (!isMulti && code === 'failed-precondition') {
+      if (code === 'failed-precondition') {
         try {
-          const snap = await getDocs(query(collection(db, 'reports'), where('teamId', '==', TEAM_ID), limit(50)));
+          const fallbackCol = isMulti
+            ? collection(db, 'teams', tid, 'reports')
+            : collection(db, 'reports');
+          const snap = await getDocs(
+            query(fallbackCol, where('teamId', '==', isMulti ? tid : TEAM_ID), limit(100))
+          );
           quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
           targetState.reports = snap.docs
             .map((d) => ({ id: d.id, ...d.data() }))
             .sort((a, b) => Number((b as Record<string, unknown>).createdAtMs || 0) - Number((a as Record<string, unknown>).createdAtMs || 0));
-          this.reportsHasMore = false;
+          this.reportsHasMore = snap.docs.length === 100;
           if (this.activeOnUpdate) this.activeOnUpdate();
         } catch {
           // ignore secondary failure
         }
-        return { hasMore: false };
+        return { hasMore: this.reportsHasMore };
       }
       console.warn('refreshReportsPage error:', err instanceof Error ? err.message : String(err));
       return { hasMore: false };
@@ -1713,7 +1793,8 @@ class MaydanBackendService {
       const colRef = isMulti
         ? collection(db, 'teams', tid, 'matches')
         : collection(db, 'matches');
-      const baseFilters = isMulti ? [] : [where('teamId', '==', TEAM_ID)];
+      const teamFilterVal = isMulti ? tid : TEAM_ID;
+      const baseFilters = [where('teamId', '==', teamFilterVal)];
       const q = append && this.matchesLastDoc
         ? query(colRef, ...baseFilters, orderBy('createdAt', 'desc'), startAfter(this.matchesLastDoc), limit(PAGE_SIZE_LIST))
         : query(colRef, ...baseFilters, orderBy('createdAt', 'desc'), limit(PAGE_SIZE_LIST));
@@ -1739,19 +1820,24 @@ class MaydanBackendService {
         return { hasMore: false };
       }
       const code = String((err as { code?: string })?.code || '');
-      if (!isMulti && code === 'failed-precondition') {
+      if (code === 'failed-precondition') {
         try {
-          const snap = await getDocs(query(collection(db, 'matches'), where('teamId', '==', TEAM_ID), limit(50)));
+          const fallbackCol = isMulti
+            ? collection(db, 'teams', tid, 'matches')
+            : collection(db, 'matches');
+          const snap = await getDocs(
+            query(fallbackCol, where('teamId', '==', isMulti ? tid : TEAM_ID), limit(100))
+          );
           quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
           targetState.matches = snap.docs
             .map((d) => ({ id: d.id, ...d.data() }))
             .sort((a, b) => String((b as Record<string, unknown>).date || '').localeCompare(String((a as Record<string, unknown>).date || '')));
-          this.matchesHasMore = false;
+          this.matchesHasMore = snap.docs.length === 100;
           if (this.activeOnUpdate) this.activeOnUpdate();
         } catch {
           // ignore secondary failure
         }
-        return { hasMore: false };
+        return { hasMore: this.matchesHasMore };
       }
       console.warn('refreshMatchesPage error:', err instanceof Error ? err.message : String(err));
       return { hasMore: false };
@@ -1774,7 +1860,12 @@ class MaydanBackendService {
     const tid = this.activeTeamId;
     try {
       const q = isMulti
-        ? query(collection(db, 'teams', tid, 'peerRatingStats'), where('count', '>=', 3), limit(100))
+        ? query(
+            collection(db, 'teams', tid, 'peerRatingStats'),
+            where('teamId', '==', tid),
+            where('count', '>=', 3),
+            limit(100)
+          )
         : query(
             collection(db, 'peerRatingStats'),
             where('teamId', '==', TEAM_ID),
@@ -1806,6 +1897,221 @@ class MaydanBackendService {
   }
 
   /**
+   * One-shot non-realtime fetch of materialized Player Evolution profiles (Spark-free, limit 100).
+   */
+  async refreshEvolutionProfiles(
+    state?: BackendState
+  ): Promise<Record<string, EvolutionProfile>> {
+    const targetState = state || this.activeState;
+    if (!targetState) return {};
+    const isMulti = this.isMultiMode();
+    const tid = this.activeTeamId;
+    try {
+      const q = isMulti
+        ? query(collection(db, 'teams', tid, 'evolutionProfiles'), where('teamId', '==', tid), limit(100))
+        : query(collection(db, 'evolutionProfiles'), where('teamId', '==', TEAM_ID), limit(100));
+      const snap = await getDocs(q);
+      quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
+      const map: Record<string, EvolutionProfile> = {};
+      snap.docs.forEach((d) => {
+        const raw = d.data();
+        map[d.id] = normalizeEvolutionProfile(raw as Partial<EvolutionProfile>, d.id);
+      });
+      targetState.evolutionProfiles = map;
+      if (this.activeOnUpdate) this.activeOnUpdate();
+      return map;
+    } catch (err) {
+      if (isQuotaExceededError(err)) quotaMonitor.markQuotaExceeded(true);
+      return targetState.evolutionProfiles || {};
+    }
+  }
+
+  /**
+   * One-shot paginated fetch of the signed-in player's immutable Evolution XP ledger (50 per page).
+   */
+  async refreshMyEvolutionLedger(state?: BackendState, append = false): Promise<EvolutionLedgerEntry[]> {
+    const targetState = state || this.activeState;
+    const uid = this.activeUid || auth.currentUser?.uid;
+    if (!targetState || !uid) return [];
+    const isMulti = this.isMultiMode();
+    const tid = this.activeTeamId;
+    const teamFilterVal = isMulti ? tid : TEAM_ID;
+    const colRef = isMulti
+      ? collection(db, 'teams', tid, 'evolutionLedger')
+      : collection(db, 'evolutionLedger');
+    const PAGE = 50;
+
+    const mapDoc = (d: QueryDocumentSnapshot<DocumentData>): EvolutionLedgerEntry => {
+      const raw = d.data();
+      return {
+        id: d.id,
+        playerId: String(raw.playerId || uid),
+        ownerUid: String(raw.ownerUid || uid),
+        teamId: String(raw.teamId || teamFilterVal),
+        matchSessionId: String(raw.matchSessionId || ''),
+        reportId: String(raw.reportId || d.id),
+        roleAtMatch: (raw.roleAtMatch || 'CM') as EvolutionLedgerEntry['roleAtMatch'],
+        pitchMode: sanitizePitchMode(raw.pitchMode),
+        matchResult: sanitizeMatchResult(raw.matchResult),
+        scoreTenths: Number(raw.scoreTenths || 600),
+        matchScore: Number(raw.matchScore || Number(raw.scoreTenths || 600) / 10),
+        xpAwarded: Number(raw.xpAwarded || 40),
+        status: raw.status === 'revoked' ? 'revoked' : 'active',
+        createdAtMs: typeof raw.createdAtMs === 'number' ? raw.createdAtMs : null,
+      };
+    };
+
+    try {
+      const q = append && this.evolutionLedgerLastDoc
+        ? query(
+            colRef,
+            where('teamId', '==', teamFilterVal),
+            where('ownerUid', '==', uid),
+            orderBy('createdAt', 'desc'),
+            startAfter(this.evolutionLedgerLastDoc),
+            limit(PAGE)
+          )
+        : query(
+            colRef,
+            where('teamId', '==', teamFilterVal),
+            where('ownerUid', '==', uid),
+            orderBy('createdAt', 'desc'),
+            limit(PAGE)
+          );
+      const snap = await getDocs(q);
+      quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
+      const rows = snap.docs.map(mapDoc);
+      if (append) {
+        const existing = Array.isArray(targetState.evolutionLedger) ? targetState.evolutionLedger : [];
+        const seen = new Set(existing.map((e) => e.id));
+        const merged = [...existing];
+        for (const r of rows) {
+          if (!seen.has(r.id)) merged.push(r);
+        }
+        targetState.evolutionLedger = merged;
+      } else {
+        targetState.evolutionLedger = rows;
+      }
+      this.evolutionLedgerLastDoc = snap.docs.length ? snap.docs[snap.docs.length - 1] : this.evolutionLedgerLastDoc;
+      this.evolutionLedgerHasMore = snap.docs.length === PAGE;
+      if (this.activeOnUpdate) this.activeOnUpdate();
+      return targetState.evolutionLedger || [];
+    } catch (err) {
+      if (isQuotaExceededError(err)) {
+        quotaMonitor.markQuotaExceeded(true);
+        return targetState.evolutionLedger || [];
+      }
+      const code = String((err as { code?: string })?.code || '');
+      if (code === 'failed-precondition') {
+        try {
+          const snap = await getDocs(
+            query(
+              colRef,
+              where('teamId', '==', teamFilterVal),
+              where('ownerUid', '==', uid),
+              limit(200)
+            )
+          );
+          quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
+          const list = snap.docs
+            .map(mapDoc)
+            .sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+          targetState.evolutionLedger = list;
+          this.evolutionLedgerHasMore = snap.docs.length === 200;
+          if (this.activeOnUpdate) this.activeOnUpdate();
+          return list;
+        } catch {
+          // ignore secondary failure
+        }
+      }
+      return targetState.evolutionLedger || [];
+    }
+  }
+
+  async loadMoreEvolutionLedger(): Promise<{ hasMore: boolean }> {
+    await this.refreshMyEvolutionLedger(this.activeState || undefined, true);
+    return { hasMore: this.evolutionLedgerHasMore };
+  }
+
+  /**
+   * One-shot paginated fetch of matchSessions (20 per page) with teamId isolation.
+   */
+  async refreshMatchSessionsPage(state?: BackendState, append = false): Promise<{ hasMore: boolean }> {
+    const targetState = state || this.activeState;
+    if (!targetState) return { hasMore: false };
+    const isMulti = this.isMultiMode();
+    const tid = this.activeTeamId;
+    const teamFilterVal = isMulti ? tid : TEAM_ID;
+    const colRef = isMulti
+      ? collection(db, 'teams', tid, 'matchSessions')
+      : collection(db, 'matchSessions');
+    try {
+      const q = append && this.matchSessionsLastDoc
+        ? query(
+            colRef,
+            where('teamId', '==', teamFilterVal),
+            orderBy('createdAt', 'desc'),
+            startAfter(this.matchSessionsLastDoc),
+            limit(PAGE_SIZE_LIST)
+          )
+        : query(
+            colRef,
+            where('teamId', '==', teamFilterVal),
+            orderBy('createdAt', 'desc'),
+            limit(PAGE_SIZE_LIST)
+          );
+      const snap = await getDocs(q);
+      quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
+      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (append) {
+        const existing = Array.isArray(targetState.matchSessions) ? targetState.matchSessions : [];
+        const seen = new Set(existing.map((s) => String(s.id || '')));
+        const merged = [...existing];
+        for (const r of rows) {
+          if (!seen.has(String(r.id || ''))) merged.push(r);
+        }
+        targetState.matchSessions = merged;
+      } else {
+        targetState.matchSessions = rows;
+      }
+      this.matchSessionsLastDoc = snap.docs.length ? snap.docs[snap.docs.length - 1] : this.matchSessionsLastDoc;
+      this.matchSessionsHasMore = snap.docs.length === PAGE_SIZE_LIST;
+      if (this.activeOnUpdate) this.activeOnUpdate();
+      await this.refreshMatchVoteTallies(targetState);
+      return { hasMore: this.matchSessionsHasMore };
+    } catch (err) {
+      if (isQuotaExceededError(err)) {
+        quotaMonitor.markQuotaExceeded(true);
+        return { hasMore: false };
+      }
+      const code = String((err as { code?: string })?.code || '');
+      if (code === 'failed-precondition') {
+        try {
+          const snap = await getDocs(
+            query(colRef, where('teamId', '==', teamFilterVal), limit(60))
+          );
+          quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
+          targetState.matchSessions = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => String((b as Record<string, unknown>).date || '').localeCompare(String((a as Record<string, unknown>).date || '')));
+          this.matchSessionsHasMore = snap.docs.length === 60;
+          if (this.activeOnUpdate) this.activeOnUpdate();
+          await this.refreshMatchVoteTallies(targetState);
+        } catch {
+          // ignore secondary failure
+        }
+        return { hasMore: this.matchSessionsHasMore };
+      }
+      console.warn('refreshMatchSessionsPage error:', err instanceof Error ? err.message : String(err));
+      return { hasMore: false };
+    }
+  }
+
+  async loadMoreMatchSessions(): Promise<{ hasMore: boolean }> {
+    return this.refreshMatchSessionsPage(this.activeState || undefined, true);
+  }
+
+  /**
    * One-shot non-realtime fetch of attendance records.
    */
   async refreshAttendance(state?: BackendState): Promise<void> {
@@ -1816,7 +2122,7 @@ class MaydanBackendService {
     try {
       if (isMulti) {
         const snap = await getDocs(
-          query(collection(db, 'teams', tid, 'attendance'), limit(15))
+          query(collection(db, 'teams', tid, 'attendance'), where('teamId', '==', tid), limit(15))
         );
         quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
         targetState.attendance = flattenConsolidatedAttendanceDocs(
@@ -1848,7 +2154,7 @@ class MaydanBackendService {
     const tid = this.activeTeamId;
     try {
       const snap = isMulti
-        ? await getDocs(query(collection(db, 'teams', tid, 'adminRatings'), limit(100)))
+        ? await getDocs(query(collection(db, 'teams', tid, 'adminRatings'), where('teamId', '==', tid), limit(100)))
         : await getDocs(query(collection(db, 'adminRatings'), where('teamId', '==', TEAM_ID), limit(100)));
       quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
       targetState.adminRatings = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -1924,8 +2230,13 @@ class MaydanBackendService {
     try {
       const q = isMulti
         ? this.activeIsCaptain
-          ? query(collection(db, 'teams', tid, 'footballLibrary'), limit(60))
-          : query(collection(db, 'teams', tid, 'footballLibrary'), where('published', '==', true), limit(60))
+          ? query(collection(db, 'teams', tid, 'footballLibrary'), where('teamId', '==', tid), limit(60))
+          : query(
+              collection(db, 'teams', tid, 'footballLibrary'),
+              where('teamId', '==', tid),
+              where('published', '==', true),
+              limit(60)
+            )
         : this.activeIsCaptain
           ? query(collection(db, 'footballLibrary'), where('teamId', '==', TEAM_ID), limit(60))
           : query(
@@ -1967,6 +2278,10 @@ class MaydanBackendService {
     this.reportsHasMore = false;
     this.matchesLastDoc = null;
     this.matchesHasMore = false;
+    this.evolutionLedgerLastDoc = null;
+    this.evolutionLedgerHasMore = false;
+    this.matchSessionsLastDoc = null;
+    this.matchSessionsHasMore = false;
 
     const handleErr = (op: OperationType, path: string) => (err: unknown) => {
       this.handleListenerError(err, op, path, onError);
@@ -2109,7 +2424,7 @@ class MaydanBackendService {
       const subMultiAttendanceAndPitch = (includeJoinRequests: boolean) => {
         this.tabUnsubs.push(
           onSnapshot(
-            query(collection(db, 'teams', tid, 'attendance'), limit(15)),
+            query(collection(db, 'teams', tid, 'attendance'), where('teamId', '==', tid), limit(15)),
             (snap) => {
               quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
               state.attendance = flattenConsolidatedAttendanceDocs(
@@ -2152,8 +2467,13 @@ class MaydanBackendService {
       const loadOneShotPitchPayments = async () => {
         try {
           const payQ = this.isTeamOrganizer(uid)
-            ? query(collection(db, 'teams', tid, 'pitchPayments'), limit(40))
-            : query(collection(db, 'teams', tid, 'pitchPayments'), where('ownerUid', '==', uid), limit(10));
+            ? query(collection(db, 'teams', tid, 'pitchPayments'), where('teamId', '==', tid), limit(40))
+            : query(
+                collection(db, 'teams', tid, 'pitchPayments'),
+                where('teamId', '==', tid),
+                where('ownerUid', '==', uid),
+                limit(10)
+              );
           const snap = await getDocs(payQ);
           quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
           state.pitchPayments = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -2164,10 +2484,23 @@ class MaydanBackendService {
       };
 
       const loadOneShotSuggestionsAndMissions = async () => {
+        const fetchWithFallback = async (colName: 'suggestions' | 'missionClaims') => {
+          const colRef = collection(db, 'teams', tid, colName);
+          try {
+            return await getDocs(
+              query(colRef, where('teamId', '==', tid), orderBy('createdAt', 'desc'), limit(PAGE_SIZE_LIST))
+            );
+          } catch (err) {
+            if (String((err as { code?: string })?.code || '') === 'failed-precondition') {
+              return await getDocs(query(colRef, where('teamId', '==', tid), limit(50)));
+            }
+            throw err;
+          }
+        };
         try {
           const [sSnap, mSnap] = await Promise.all([
-            getDocs(query(collection(db, 'teams', tid, 'suggestions'), orderBy('createdAt', 'desc'), limit(PAGE_SIZE_LIST))),
-            getDocs(query(collection(db, 'teams', tid, 'missionClaims'), orderBy('createdAt', 'desc'), limit(PAGE_SIZE_LIST))),
+            fetchWithFallback('suggestions'),
+            fetchWithFallback('missionClaims'),
           ]);
           quotaMonitor.recordReads('oneShot', Math.max(1, sSnap.size) + Math.max(1, mSnap.size));
           state.suggestions = sSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -2179,17 +2512,7 @@ class MaydanBackendService {
       };
 
       const loadOneShotMatchSessions = async () => {
-        try {
-          const snap = await getDocs(
-            query(collection(db, 'teams', tid, 'matchSessions'), orderBy('createdAt', 'desc'), limit(PAGE_SIZE_LIST))
-          );
-          quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
-          state.matchSessions = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-          onUpdate();
-          await this.refreshMatchVoteTallies(state);
-        } catch (err) {
-          if (isQuotaExceededError(err)) quotaMonitor.markQuotaExceeded(true);
-        }
+        await this.refreshMatchSessionsPage(state, false);
       };
 
       const loadOneShotAdminData = async () => {
@@ -2218,6 +2541,7 @@ class MaydanBackendService {
           subMultiAttendanceAndPitch(true);
           void loadOneShotPitchPayments();
           void this.refreshMultiMembers(state);
+          void this.refreshEvolutionProfiles(state);
           break;
         }
         case 'fifa': {
@@ -2226,6 +2550,9 @@ class MaydanBackendService {
           void this.refreshAttendance(state);
           void this.refreshAdminRatings(state);
           void this.refreshMyPrivateRecords(state);
+          void loadOneShotMatchSessions();
+          void this.refreshEvolutionProfiles(state);
+          void this.refreshMyEvolutionLedger(state);
           break;
         }
         case 'live': {
@@ -2259,7 +2586,7 @@ class MaydanBackendService {
           );
           this.tabUnsubs.push(
             onSnapshot(
-              query(collection(db, 'teams', tid, 'lineupVotes'), limit(100)),
+              query(collection(db, 'teams', tid, 'lineupVotes'), where('teamId', '==', tid), limit(100)),
               (snap) => {
                 quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
                 const votes: Record<string, string> = {};
@@ -2274,6 +2601,7 @@ class MaydanBackendService {
             )
           );
           if (!state.players.length) void this.refreshMultiMembers(state);
+          void this.refreshEvolutionProfiles(state);
           break;
         }
         case 'ready': {
@@ -2288,6 +2616,7 @@ class MaydanBackendService {
           void this.refreshReportsPage(state, false);
           void this.refreshAdminRatings(state);
           void this.refreshPeerRatingStats(state);
+          void this.refreshEvolutionProfiles(state);
           break;
         }
         case 'injuries': {
@@ -2521,13 +2850,17 @@ class MaydanBackendService {
         subPitchHub();
         subPlayerPhotosTeam();
         subPendingJoinRequests();
+        void this.refreshEvolutionProfiles(state);
         break;
       }
       case 'fifa': {
         subReports();
+        subMatchSessions();
         void this.refreshPeerRatingStats(state);
         void this.refreshAttendance(state);
         void this.refreshAdminRatings(state);
+        void this.refreshEvolutionProfiles(state);
+        void this.refreshMyEvolutionLedger(state);
         break;
       }
       case 'live': {
@@ -2725,8 +3058,32 @@ class MaydanBackendService {
           const cleanStats6 = sanitizeStats6(payload.stats6);
           if (cleanStats6) updateData.stats6 = cleanStats6;
           if ('roleOverride' in payload) updateData.roleOverride = sanitizeRoleOverride(payload.roleOverride);
+          if ('position6v6' in payload) updateData.position6v6 = sanitizePosition6v6(payload.position6v6);
+          if ('tacticalRoleId' in payload) updateData.tacticalRoleId = sanitizeTacticalRoleId(payload.tacticalRoleId);
+
+          const memberRef = doc(db, 'teams', tid, 'members', playerId);
+          const evoRef = doc(db, 'teams', tid, 'evolutionProfiles', playerId);
           try {
-            await updateDoc(doc(db, 'teams', tid, 'members', playerId), stripForbiddenHealthFields(updateData));
+            if (cleanStats6) {
+              await runTransaction(db, async (tx) => {
+                const [memSnap, evoSnap] = await Promise.all([tx.get(memberRef), tx.get(evoRef)]);
+                const prevStats = memSnap.exists() ? (memSnap.data().stats6 as Record<string, unknown> | undefined) : undefined;
+                const statsChanged =
+                  !prevStats || STAT6_KEYS.some((k) => Number(prevStats[k]) !== cleanStats6[k]);
+                tx.update(memberRef, stripForbiddenHealthFields(updateData));
+                if (statsChanged && evoSnap.exists() && Number(evoSnap.data().spentAp || 0) > 0) {
+                  tx.update(evoRef, {
+                    spentAp: 0,
+                    growthStats: createZeroGrowthStats(),
+                    updatedAtMs: Date.now(),
+                    updatedAt: serverTimestamp(),
+                  });
+                }
+              });
+              await this.refreshEvolutionProfiles();
+            } else {
+              await updateDoc(memberRef, stripForbiddenHealthFields(updateData));
+            }
             await this.refreshMultiMembers();
           } catch (err) {
             this.handleWriteError(err, OperationType.UPDATE, `teams/${tid}/members/${playerId}`);
@@ -2735,6 +3092,7 @@ class MaydanBackendService {
         }
 
         const ref = doc(db, 'players', playerId);
+        const evoRef = doc(db, 'evolutionProfiles', playerId);
         const updateData: Record<string, unknown> = {
           name: safeName,
           jersey: Math.round(clampNum(payload.jersey ?? currentUser.jersey, 0, 99, 10)),
@@ -2764,6 +3122,12 @@ class MaydanBackendService {
         if ('roleOverride' in payload) {
           updateData.roleOverride = sanitizeRoleOverride(payload.roleOverride);
         }
+        if ('position6v6' in payload) {
+          updateData.position6v6 = sanitizePosition6v6(payload.position6v6);
+        }
+        if ('tacticalRoleId' in payload) {
+          updateData.tacticalRoleId = sanitizeTacticalRoleId(payload.tacticalRoleId);
+        }
         if ('photo' in payload) {
           const cleanPhoto = sanitizeImageDataUrl(payload.photo, 250000);
           updateData.hasPhoto = Boolean(cleanPhoto);
@@ -2783,7 +3147,26 @@ class MaydanBackendService {
           }
         }
         try {
-          await updateDoc(ref, updateData);
+          if (cleanStats6) {
+            await runTransaction(db, async (tx) => {
+              const [pSnap, evoSnap] = await Promise.all([tx.get(ref), tx.get(evoRef)]);
+              const prevStats = pSnap.exists() ? (pSnap.data().stats6 as Record<string, unknown> | undefined) : undefined;
+              const statsChanged =
+                !prevStats || STAT6_KEYS.some((k) => Number(prevStats[k]) !== cleanStats6[k]);
+              tx.update(ref, updateData);
+              if (statsChanged && evoSnap.exists() && Number(evoSnap.data().spentAp || 0) > 0) {
+                tx.update(evoRef, {
+                  spentAp: 0,
+                  growthStats: createZeroGrowthStats(),
+                  updatedAtMs: Date.now(),
+                  updatedAt: serverTimestamp(),
+                });
+              }
+            });
+            await this.refreshEvolutionProfiles();
+          } else {
+            await updateDoc(ref, updateData);
+          }
         } catch (err) {
           handleFirestoreError(err, OperationType.UPDATE, `players/${playerId}`);
         }
@@ -3312,7 +3695,6 @@ class MaydanBackendService {
       }
 
       case 'report': {
-        const id = makeId('rep');
         const nowMs = Date.now();
         const playerId = String(currentUser.id || uid).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128) || uid;
         const playerName = clampStr(payload.playerName || currentUser.name, 80) || 'لاعب';
@@ -3332,13 +3714,46 @@ class MaydanBackendService {
           throw new Error(initialCheck.errorAr || 'بيانات التقرير غير صالحة');
         }
 
+        const sid = String(payload.matchSessionId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+        const id = sid ? buildEvolutionLedgerId(sid, playerId) : makeId('rep');
         const throttleRef = isMulti ? doc(db, 'teams', tid, 'reportThrottle', uid) : doc(db, 'reportThrottle', uid);
         const reportRef = isMulti ? doc(db, 'teams', tid, 'reports', id) : doc(db, 'reports', id);
-        const sid = String(payload.matchSessionId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+        const sessionRef = sid
+          ? isMulti
+            ? doc(db, 'teams', tid, 'matchSessions', sid)
+            : doc(db, 'matchSessions', sid)
+          : null;
+        const roleAtMatch = sanitizeRoleAtMatch(
+          payload.roleAtMatch || currentUser.position6v6 || currentUser.primaryPos
+        );
 
         try {
           await runTransaction(db, async (tx) => {
             const thSnap = await tx.get(throttleRef);
+            const existingRepSnap = sid ? await tx.get(reportRef) : null;
+            const sessSnap = sessionRef ? await tx.get(sessionRef) : null;
+
+            if (sid && existingRepSnap?.exists()) {
+              throw new Error('لقد قمت بتسجيل تقرير لهذه المباراة الرسمية مسبقاً.');
+            }
+
+            let linkedSession: Record<string, unknown> | null = null;
+            if (sid) {
+              if (!sessSnap || !sessSnap.exists()) {
+                throw new Error('جلسة المباراة المختارة غير موجودة.');
+              }
+              linkedSession = sessSnap.data() as Record<string, unknown>;
+              if (String(linkedSession.status || '') !== 'verified') {
+                throw new Error('يجب أن تكون جلسة المباراة موثّقة قبل ربط التقرير بها.');
+              }
+              const participants = Array.isArray(linkedSession.participantIds)
+                ? (linkedSession.participantIds as unknown[]).map((x) => String(x))
+                : [];
+              if (!participants.includes(playerId)) {
+                throw new Error('اسمك غير مدرج ضمن المشاركين في هذه المباراة الرسمية.');
+              }
+            }
+
             let lastMs = 0;
             if (thSnap.exists()) {
               const d = thSnap.data();
@@ -3352,7 +3767,7 @@ class MaydanBackendService {
               goals: goalsNum,
               assists: assistsNum,
               minutes: minutesNum,
-              goalsConceded: payload.goalsConceded,
+              goalsConceded: linkedSession ? linkedSession.oppScore : payload.goalsConceded,
               lastReportAtMs: lastMs,
               nowMs,
             });
@@ -3363,14 +3778,26 @@ class MaydanBackendService {
               );
             }
 
+            const finalGoals = Math.min(MAX_GOALS_PER_MATCH, txCheck.sanitized.goals);
+            const finalAssists = Math.min(MAX_ASSISTS_PER_MATCH, txCheck.sanitized.assists);
+            if (linkedSession) {
+              const ourScore = Math.max(0, Math.floor(Number(linkedSession.ourScore || 0)));
+              if (finalGoals > ourScore) {
+                throw new Error(`عدد أهدافك (${finalGoals}) لا يمكن أن يتجاوز أهداف الفريق (${ourScore}) في هذه المباراة.`);
+              }
+              if (finalAssists > ourScore) {
+                throw new Error(`عدد تمريراتك الحاسمة (${finalAssists}) لا يمكن أن يتجاوز أهداف الفريق (${ourScore}).`);
+              }
+            }
+
             const reportDoc: Record<string, unknown> = {
               teamId: tid,
               playerId,
               ownerUid: uid,
               playerName,
-              opponent,
-              goals: Math.min(MAX_GOALS_PER_MATCH, txCheck.sanitized.goals),
-              assists: Math.min(MAX_ASSISTS_PER_MATCH, txCheck.sanitized.assists),
+              opponent: linkedSession ? clampStr(linkedSession.opponent || opponent, 80) || opponent : opponent,
+              goals: finalGoals,
+              assists: finalAssists,
               minutes: txCheck.sanitized.minutes,
               interceptions: Math.round(clampNum(payload.interceptions, 0, 60, 0)),
               turnovers: Math.round(clampNum(payload.turnovers, 0, 60, 0)),
@@ -3379,9 +3806,11 @@ class MaydanBackendService {
               bestMoment: clampStr(payload.bestMoment, 200),
               worstMoment: clampStr(payload.worstMoment, 200),
               motmVote: clampStr(payload.motmVote, 128),
-              pitchMode: sanitizePitchMode(payload.pitchMode),
-              matchResult: sanitizeMatchResult(payload.matchResult),
-              goalsConceded: Math.min(MAX_CONCEDED_PER_MATCH, txCheck.sanitized.goalsConceded),
+              pitchMode: sanitizePitchMode(linkedSession ? linkedSession.pitchMode : payload.pitchMode),
+              matchResult: sanitizeMatchResult(linkedSession ? linkedSession.result : payload.matchResult),
+              goalsConceded: linkedSession
+                ? Math.min(MAX_CONCEDED_PER_MATCH, Math.max(0, Math.floor(Number(linkedSession.oppScore || 0))))
+                : Math.min(MAX_CONCEDED_PER_MATCH, txCheck.sanitized.goalsConceded),
               confirmedByUids: [],
               verified: false,
               createdAtMs: nowMs,
@@ -3389,6 +3818,7 @@ class MaydanBackendService {
               updatedAt: serverTimestamp(),
             };
             if (sid) reportDoc.matchSessionId = sid;
+            if (roleAtMatch) reportDoc.roleAtMatch = roleAtMatch;
 
             tx.set(throttleRef, {
               uid,
@@ -3443,6 +3873,271 @@ class MaydanBackendService {
             throw err;
           }
           this.handleWriteError(err, OperationType.UPDATE, isMulti ? `teams/${tid}/reports/${reportId}` : `reports/${reportId}`);
+        }
+        return;
+      }
+
+      case 'deleteReport': {
+        const reportId = String(payload.reportId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 160);
+        if (!reportId) throw new Error('معرّف التقرير غير صالح');
+        const repRef = isMulti ? doc(db, 'teams', tid, 'reports', reportId) : doc(db, 'reports', reportId);
+        const nowMs = Date.now();
+        try {
+          await runTransaction(db, async (tx) => {
+            const repSnap = await tx.get(repRef);
+            if (!repSnap.exists()) throw new Error('التقرير غير موجود');
+            const rep = repSnap.data();
+            const sid = String(rep.matchSessionId || '').trim();
+            const pid = String(rep.playerId || '').trim();
+            if (sid && pid) {
+              const ledgerId = buildEvolutionLedgerId(sid, pid);
+              const ledgerRef = isMulti
+                ? doc(db, 'teams', tid, 'evolutionLedger', ledgerId)
+                : doc(db, 'evolutionLedger', ledgerId);
+              const evoRef = isMulti
+                ? doc(db, 'teams', tid, 'evolutionProfiles', pid)
+                : doc(db, 'evolutionProfiles', pid);
+              const memberRef = isMulti ? doc(db, 'teams', tid, 'members', pid) : doc(db, 'players', pid);
+              const [ledgerSnap, evoSnap, memberSnap] = await Promise.all([
+                tx.get(ledgerRef),
+                tx.get(evoRef),
+                tx.get(memberRef),
+              ]);
+              if (ledgerSnap.exists() && ledgerSnap.data().status === 'active') {
+                const revokedXp = Math.max(0, Math.floor(Number(ledgerSnap.data().xpAwarded || 0)));
+                tx.update(ledgerRef, { status: 'revoked', updatedAt: serverTimestamp() });
+                if (evoSnap.exists()) {
+                  const baseStats6: Stats6 =
+                    (memberSnap.exists() && sanitizeStats6(memberSnap.data().stats6)) || {
+                      PAC: 60, SHO: 60, PAS: 60, DRI: 60, DEF: 60, PHY: 60,
+                    };
+                  const currentEvo = normalizeEvolutionProfile(evoSnap.data() as Partial<EvolutionProfile>, pid);
+                  const { nextProfile } = applyRevocationToProfile(currentEvo, baseStats6, revokedXp, nowMs);
+                  tx.update(evoRef, {
+                    xpRevoked: nextProfile.xpRevoked,
+                    spentAp: nextProfile.spentAp,
+                    growthStats: nextProfile.growthStats,
+                    verifiedMatchesCount: nextProfile.verifiedMatchesCount,
+                    lastRevokedLedgerId: ledgerId,
+                    updatedAtMs: nowMs,
+                    updatedAt: serverTimestamp(),
+                  });
+                }
+              }
+            }
+            tx.delete(repRef);
+          });
+          if (isMulti) await this.refreshReportsPage(undefined, false);
+          await this.refreshEvolutionProfiles();
+          await this.refreshMyEvolutionLedger();
+        } catch (err) {
+          if (err instanceof Error && !err.message.includes('Missing or insufficient permissions')) {
+            throw err;
+          }
+          this.handleWriteError(err, OperationType.DELETE, isMulti ? `teams/${tid}/reports/${reportId}` : `reports/${reportId}`);
+        }
+        return;
+      }
+
+      case 'claimEvolutionXp': {
+        const matchSessionId = String(payload.matchSessionId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+        if (!matchSessionId) throw new Error('معرّف جلسة المباراة غير صالح');
+        const playerId = String(currentUser.id || uid);
+        if (playerId !== uid) throw new Error('يمكن للاعب استلام نقاط التطور لحسابه الشخصي فقط.');
+        const ledgerId = buildEvolutionLedgerId(matchSessionId, playerId);
+        const nowMs = Date.now();
+
+        const reportRef = isMulti ? doc(db, 'teams', tid, 'reports', ledgerId) : doc(db, 'reports', ledgerId);
+        const sessionRef = isMulti
+          ? doc(db, 'teams', tid, 'matchSessions', matchSessionId)
+          : doc(db, 'matchSessions', matchSessionId);
+        const memberRef = isMulti ? doc(db, 'teams', tid, 'members', playerId) : doc(db, 'players', playerId);
+        const evoRef = isMulti
+          ? doc(db, 'teams', tid, 'evolutionProfiles', playerId)
+          : doc(db, 'evolutionProfiles', playerId);
+        const ledgerRef = isMulti
+          ? doc(db, 'teams', tid, 'evolutionLedger', ledgerId)
+          : doc(db, 'evolutionLedger', ledgerId);
+
+        let awarded = 0;
+        try {
+          await runTransaction(db, async (tx) => {
+            const [repSnap, sessSnap, memSnap, evoSnap, ledSnap] = await Promise.all([
+              tx.get(reportRef),
+              tx.get(sessionRef),
+              tx.get(memberRef),
+              tx.get(evoRef),
+              tx.get(ledgerRef),
+            ]);
+            if (ledSnap.exists()) {
+              throw new Error('تم استلام XP لهذه المباراة مسبقاً.');
+            }
+            if (!repSnap.exists() || repSnap.data().verified !== true) {
+              throw new Error('يجب أن يكون تقرير المباراة موثّقاً أولاً.');
+            }
+            if (!sessSnap.exists() || sessSnap.data().status !== 'verified') {
+              throw new Error('جلسة المباراة المرتبطة غير موثّقة.');
+            }
+            const rep = repSnap.data();
+            const sess = sessSnap.data();
+            const mem = memSnap.exists() ? memSnap.data() : currentUser;
+            const calc = computeDeterministicEvoScoreAndXp({
+              roleAtMatch: String(rep.roleAtMatch || ''),
+              primaryPos: String(mem.primaryPos || currentUser.primaryPos || ''),
+              position6v6: String(mem.position6v6 || ''),
+              pitchMode: String(sess.pitchMode || '6v6'),
+              matchResult: String(sess.result || 'تعادل'),
+              goals: Number(rep.goals || 0),
+              assists: Number(rep.assists || 0),
+              interceptions: Number(rep.interceptions || 0),
+              turnovers: Number(rep.turnovers || 0),
+              minutes: Number(rep.minutes || 50),
+              goalsConceded: Number(sess.oppScore || 0),
+            });
+            awarded = calc.xpAwarded;
+
+            tx.set(ledgerRef, {
+              id: ledgerId,
+              playerId,
+              ownerUid: uid,
+              teamId: tid,
+              matchSessionId,
+              reportId: ledgerId,
+              roleAtMatch: calc.roleEvaluated,
+              pitchMode: calc.pitchMode,
+              matchResult: calc.matchResult,
+              scoreTenths: calc.scoreTenths,
+              matchScore: calc.matchScore,
+              xpAwarded: calc.xpAwarded,
+              status: 'active',
+              createdAtMs: nowMs,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+
+            if (!evoSnap.exists()) {
+              tx.set(evoRef, {
+                playerId,
+                ownerUid: uid,
+                teamId: tid,
+                schemaVersion: EVO_SCHEMA_VERSION,
+                xpEarned: calc.xpAwarded,
+                xpRevoked: 0,
+                spentAp: 0,
+                growthStats: createZeroGrowthStats(),
+                respecCount: 0,
+                lastRespecAt: null,
+                lastClaimAt: serverTimestamp(),
+                lastRespecAtMs: null,
+                lastClaimAtMs: nowMs,
+                lastClaimLedgerId: ledgerId,
+                verifiedMatchesCount: 1,
+                updatedAtMs: nowMs,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              const prev = normalizeEvolutionProfile(evoSnap.data() as Partial<EvolutionProfile>, playerId);
+              tx.update(evoRef, {
+                xpEarned: prev.xpEarned + calc.xpAwarded,
+                verifiedMatchesCount: prev.verifiedMatchesCount + 1,
+                lastClaimAt: serverTimestamp(),
+                lastClaimAtMs: nowMs,
+                lastClaimLedgerId: ledgerId,
+                updatedAtMs: nowMs,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          });
+          await this.refreshEvolutionProfiles();
+          await this.refreshMyEvolutionLedger();
+        } catch (err) {
+          if (err instanceof Error && !err.message.includes('Missing or insufficient permissions')) {
+            throw err;
+          }
+          this.handleWriteError(err, OperationType.WRITE, isMulti ? `teams/${tid}/evolutionLedger/${ledgerId}` : `evolutionLedger/${ledgerId}`);
+        }
+        return { xpAwarded: awarded, ledgerId };
+      }
+
+      case 'saveEvolutionGrowth': {
+        const playerId = String(currentUser.id || uid);
+        if (playerId !== uid) throw new Error('يمكن للاعب تطوير بطاقته الشخصية فقط.');
+        const proposed = payload.growthStats as Partial<Stats6> | undefined;
+        const memberRef = isMulti ? doc(db, 'teams', tid, 'members', playerId) : doc(db, 'players', playerId);
+        const evoRef = isMulti
+          ? doc(db, 'teams', tid, 'evolutionProfiles', playerId)
+          : doc(db, 'evolutionProfiles', playerId);
+        const nowMs = Date.now();
+
+        try {
+          await runTransaction(db, async (tx) => {
+            const [memSnap, evoSnap] = await Promise.all([tx.get(memberRef), tx.get(evoRef)]);
+            if (!memSnap.exists()) throw new Error('ملف اللاعب غير موجود.');
+            const baseStats6 = sanitizeStats6(memSnap.data().stats6);
+            if (!baseStats6) {
+              throw new Error('احفظ بطاقتك الأساسية (360 نقطة) أولاً قبل صرف نقاط التطور.');
+            }
+            if (!evoSnap.exists()) {
+              throw new Error('لم تكسب نقاط تطور (AP) بعد.');
+            }
+            const prev = normalizeEvolutionProfile(evoSnap.data() as Partial<EvolutionProfile>, playerId);
+            const check = validateEvolutionAllocation(baseStats6, proposed, prev.xpEarned, prev.xpRevoked);
+            if (!check.valid) {
+              throw new Error(check.errors[0] || 'توزيع نقاط التطور غير صالح.');
+            }
+            for (const k of STAT6_KEYS) {
+              if (check.sanitizedGrowth[k] < prev.growthStats[k]) {
+                throw new Error('لخفض مهارة تم حفظها مسبقاً، استخدم زر إعادة التوزيع (Respec).');
+              }
+            }
+            tx.update(evoRef, {
+              spentAp: check.requiredAp,
+              growthStats: check.sanitizedGrowth,
+              updatedAtMs: nowMs,
+              updatedAt: serverTimestamp(),
+            });
+          });
+          await this.refreshEvolutionProfiles();
+        } catch (err) {
+          if (err instanceof Error && !err.message.includes('Missing or insufficient permissions')) {
+            throw err;
+          }
+          this.handleWriteError(err, OperationType.UPDATE, isMulti ? `teams/${tid}/evolutionProfiles/${playerId}` : `evolutionProfiles/${playerId}`);
+        }
+        return;
+      }
+
+      case 'respecEvolution': {
+        const playerId = String(currentUser.id || uid);
+        if (playerId !== uid) throw new Error('يمكن للاعب إعادة توزيع نقاطه الشخصية فقط.');
+        const evoRef = isMulti
+          ? doc(db, 'teams', tid, 'evolutionProfiles', playerId)
+          : doc(db, 'evolutionProfiles', playerId);
+        const nowMs = Date.now();
+        try {
+          await runTransaction(db, async (tx) => {
+            const evoSnap = await tx.get(evoRef);
+            if (!evoSnap.exists()) throw new Error('لا توجد نقاط تطور لإعادة توزيعها.');
+            const prev = normalizeEvolutionProfile(evoSnap.data() as Partial<EvolutionProfile>, playerId);
+            const check = canRespecEvolution(prev, nowMs);
+            if (!check.allowed) throw new Error(check.reasonAr);
+            tx.update(evoRef, {
+              spentAp: 0,
+              growthStats: createZeroGrowthStats(),
+              respecCount: prev.respecCount + 1,
+              lastRespecAt: serverTimestamp(),
+              lastRespecAtMs: nowMs,
+              updatedAtMs: nowMs,
+              updatedAt: serverTimestamp(),
+            });
+          });
+          await this.refreshEvolutionProfiles();
+        } catch (err) {
+          if (err instanceof Error && !err.message.includes('Missing or insufficient permissions')) {
+            throw err;
+          }
+          this.handleWriteError(err, OperationType.UPDATE, isMulti ? `teams/${tid}/evolutionProfiles/${playerId}` : `evolutionProfiles/${playerId}`);
         }
         return;
       }
@@ -4401,6 +5096,31 @@ class MaydanBackendService {
         return;
       }
 
+      case 'cancelMatchSession': {
+        if (!this.activeIsCaptain) {
+          throw new Error('إلغاء جلسة المباراة الموثّقة متاح للكابتن أو المؤسس فقط.');
+        }
+        const sessionId = String(payload.sessionId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+        if (!sessionId) throw new Error('معرّف المباراة غير صالح');
+        const msRef = isMulti ? doc(db, 'teams', tid, 'matchSessions', sessionId) : doc(db, 'matchSessions', sessionId);
+        try {
+          await updateDoc(msRef, {
+            status: 'cancelled',
+            votingOpen: false,
+            updatedAt: serverTimestamp(),
+          });
+          if (this.activeState) {
+            this.activeState.matchSessions = (this.activeState.matchSessions || []).map((s) =>
+              s.id === sessionId ? { ...s, status: 'cancelled', votingOpen: false } : s
+            );
+            if (this.activeOnUpdate) this.activeOnUpdate();
+          }
+        } catch (err) {
+          this.handleWriteError(err, OperationType.UPDATE, isMulti ? `teams/${tid}/matchSessions/${sessionId}` : `matchSessions/${sessionId}`);
+        }
+        return;
+      }
+
       case 'submitSecretMatchVotes': {
         const sessionId = String(payload.sessionId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
         const eligibleCount = Math.round(clampNum(payload.eligibleCount, 2, 22, 6));
@@ -5061,9 +5781,13 @@ class MaydanBackendService {
     if (!uid || !tid || tid === TEAM_ID) {
       throw new Error('حذف البيانات الخاصة من هذا المسار متاح لفرق المنصة');
     }
-    const snap = await getDocs(query(collection(db, 'teams', tid, 'members', uid, 'private'), limit(200)));
+    const privRes = await this.fetchAllDocsPaginated(
+      collection(db, 'teams', tid, 'members', uid, 'private'),
+      [],
+      400
+    );
     let deletedCount = 0;
-    for (const chunk of chunkItemsForBatch(snap.docs, 400)) {
+    for (const chunk of chunkItemsForBatch(privRes.docs, 400)) {
       const batch = writeBatch(db);
       chunk.forEach((d) => {
         batch.delete(d.ref);
@@ -5222,8 +5946,12 @@ class MaydanBackendService {
 
     const cleanTeamPersonalSubdocs = async (tid: string) => {
       try {
-        const privSnap = await getDocs(query(collection(db, 'teams', tid, 'members', uid, 'private'), limit(200)));
-        for (const chunk of chunkItemsForBatch(privSnap.docs, 400)) {
+        const privRes = await this.fetchAllDocsPaginated(
+          collection(db, 'teams', tid, 'members', uid, 'private'),
+          [],
+          400
+        );
+        for (const chunk of chunkItemsForBatch(privRes.docs, 400)) {
           const b = writeBatch(db);
           chunk.forEach((d) => {
             b.delete(d.ref);
@@ -5326,8 +6054,12 @@ class MaydanBackendService {
         const legacyOwnerCollections = ['readiness', 'injuries'] as const;
         for (const colName of legacyOwnerCollections) {
           try {
-            const snap = await getDocs(query(collection(db, colName), where('ownerUid', '==', uid), limit(200)));
-            for (const chunk of chunkItemsForBatch(snap.docs, 400)) {
+            const res = await this.fetchAllDocsPaginated(
+              collection(db, colName),
+              [where('ownerUid', '==', uid)],
+              400
+            );
+            for (const chunk of chunkItemsForBatch(res.docs, 400)) {
               const b = writeBatch(db);
               chunk.forEach((d) => {
                 b.delete(d.ref);
@@ -5455,50 +6187,86 @@ class MaydanBackendService {
     if (!this.isPlatformOwner) {
       throw new Error('تصدير نسخة الفريق الواحد متاح لمؤسس المنصة فقط');
     }
+    const teamFilter = [where('teamId', '==', TEAM_ID)];
     const [
       settingsSnap,
-      playersSnap,
-      matchesSnap,
-      reportsSnap,
-      attSnap,
-      rdSnap,
-      injSnap,
+      playersRes,
+      matchesRes,
+      reportsRes,
+      attRes,
+      rdRes,
+      injRes,
       tacticsSnap,
-      suggSnap,
-      admRatingsSnap,
+      suggRes,
+      admRatingsRes,
       psSnap,
-      ppSnap,
+      ppRes,
+      msRes,
+      mcRes,
+      evoProfRes,
+      evoLedRes,
     ] = await Promise.all([
       getDoc(doc(db, 'settings', 'team')),
-      getDocs(query(collection(db, 'players'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'matches'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'reports'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'attendance'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'readiness'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'injuries'), where('teamId', '==', TEAM_ID), limit(500))),
+      this.fetchAllDocsPaginated(collection(db, 'players'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'matches'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'reports'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'attendance'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'readiness'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'injuries'), teamFilter),
       getDoc(doc(db, 'tactics', 'current')),
-      getDocs(query(collection(db, 'suggestions'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'adminRatings'), where('teamId', '==', TEAM_ID), limit(500))),
+      this.fetchAllDocsPaginated(collection(db, 'suggestions'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'adminRatings'), teamFilter),
       getDoc(doc(db, 'pitchSessions', 'current')),
-      getDocs(query(collection(db, 'pitchPayments'), where('teamId', '==', TEAM_ID), limit(500))),
+      this.fetchAllDocsPaginated(collection(db, 'pitchPayments'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'matchSessions'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'missionClaims'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'evolutionProfiles'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'evolutionLedger'), teamFilter),
     ]);
 
+    const paginatedEntries: Array<[string, { docs: QueryDocumentSnapshot<DocumentData>[]; truncated: boolean }]> = [
+      ['players', playersRes],
+      ['matches', matchesRes],
+      ['reports', reportsRes],
+      ['attendance', attRes],
+      ['readiness', rdRes],
+      ['injuries', injRes],
+      ['suggestions', suggRes],
+      ['adminRatings', admRatingsRes],
+      ['pitchPayments', ppRes],
+      ['matchSessions', msRes],
+      ['missionClaims', mcRes],
+      ['evolutionProfiles', evoProfRes],
+      ['evolutionLedger', evoLedRes],
+    ];
+    const truncatedCollections = paginatedEntries.filter(([, r]) => r.truncated).map(([k]) => k);
+
     return {
-      version: 6,
+      version: 7,
       exportedAt: new Date().toISOString(),
       sourceTeamId: TEAM_ID,
+      exportMeta: {
+        paginated: true,
+        truncated: truncatedCollections.length > 0,
+        truncatedCollections,
+        counts: Object.fromEntries(paginatedEntries.map(([k, r]) => [k, r.docs.length])),
+      },
       settings: settingsSnap.exists() ? settingsSnap.data() : {},
-      players: playersSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-      matches: matchesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-      reports: reportsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-      attendance: attSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-      readiness: rdSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-      injuries: injSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      players: playersRes.docs.map((d) => ({ id: d.id, ...d.data() })),
+      matches: matchesRes.docs.map((d) => ({ id: d.id, ...d.data() })),
+      reports: reportsRes.docs.map((d) => ({ id: d.id, ...d.data() })),
+      attendance: attRes.docs.map((d) => ({ id: d.id, ...d.data() })),
+      readiness: rdRes.docs.map((d) => ({ id: d.id, ...d.data() })),
+      injuries: injRes.docs.map((d) => ({ id: d.id, ...d.data() })),
       tactics: tacticsSnap.exists() ? tacticsSnap.data() : { formation: '2-2-1', slots: {} },
-      suggestions: suggSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-      adminRatings: admRatingsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      suggestions: suggRes.docs.map((d) => ({ id: d.id, ...d.data() })),
+      adminRatings: admRatingsRes.docs.map((d) => ({ id: d.id, ...d.data() })),
       pitchSession: psSnap.exists() ? psSnap.data() : null,
-      pitchPayments: ppSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      pitchPayments: ppRes.docs.map((d) => ({ id: d.id, ...d.data() })),
+      matchSessions: msRes.docs.map((d) => ({ id: d.id, ...d.data() })),
+      missionClaims: mcRes.docs.map((d) => ({ id: d.id, ...d.data() })),
+      evolutionProfiles: evoProfRes.docs.map((d) => ({ id: d.id, ...d.data() })),
+      evolutionLedger: evoLedRes.docs.map((d) => ({ id: d.id, ...d.data() })),
     };
   }
 
@@ -5532,34 +6300,62 @@ class MaydanBackendService {
         };
     saveMigrationCheckpoint(ckpt);
 
-    reportProgress('جاري قراءة بيانات الفريق الحالي...', 10);
+    reportProgress('جاري قراءة جميع بيانات الفريق الحالي (دون اقتطاع)...', 10);
+    const teamFilter = [where('teamId', '==', TEAM_ID)];
     const [
       settingsSnap,
-      playersSnap,
-      matchesSnap,
-      reportsSnap,
-      attSnap,
-      rdSnap,
-      injSnap,
+      playersRes,
+      matchesRes,
+      reportsRes,
+      attRes,
+      rdRes,
+      injRes,
       tacticsSnap,
-      suggSnap,
-      admRatingsSnap,
+      suggRes,
+      admRatingsRes,
       psSnap,
-      ppSnap,
+      ppRes,
+      msRes,
+      mcRes,
+      evoProfRes,
+      evoLedRes,
     ] = await Promise.all([
       getDoc(doc(db, 'settings', 'team')),
-      getDocs(query(collection(db, 'players'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'matches'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'reports'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'attendance'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'readiness'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'injuries'), where('teamId', '==', TEAM_ID), limit(500))),
+      this.fetchAllDocsPaginated(collection(db, 'players'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'matches'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'reports'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'attendance'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'readiness'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'injuries'), teamFilter),
       getDoc(doc(db, 'tactics', 'current')),
-      getDocs(query(collection(db, 'suggestions'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'adminRatings'), where('teamId', '==', TEAM_ID), limit(500))),
+      this.fetchAllDocsPaginated(collection(db, 'suggestions'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'adminRatings'), teamFilter),
       getDoc(doc(db, 'pitchSessions', 'current')),
-      getDocs(query(collection(db, 'pitchPayments'), where('teamId', '==', TEAM_ID), limit(500))),
+      this.fetchAllDocsPaginated(collection(db, 'pitchPayments'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'matchSessions'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'missionClaims'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'evolutionProfiles'), teamFilter),
+      this.fetchAllDocsPaginated(collection(db, 'evolutionLedger'), teamFilter),
     ]);
+
+    const anyTruncated = [
+      playersRes,
+      matchesRes,
+      reportsRes,
+      attRes,
+      rdRes,
+      injRes,
+      suggRes,
+      admRatingsRes,
+      ppRes,
+      msRes,
+      mcRes,
+      evoProfRes,
+      evoLedRes,
+    ].some((r) => r.truncated);
+    if (anyTruncated) {
+      throw new Error('تجاوزت بيانات الفريق الحد الأقصى للترحيل الآمن؛ يرجى مراجعة المشرف.');
+    }
 
     const legSettings = settingsSnap.exists() ? settingsSnap.data() : {};
     const logoCheck = sanitizeTeamLogo50Kb(legSettings.logo || '');
@@ -5572,9 +6368,23 @@ class MaydanBackendService {
     const joinMode = legSettings.requireApproval === false ? 'instant' : 'approval';
     const lineupPublishMode = legSettings.lineupPermission === 'organizers' ? 'organizers' : 'all';
 
+    // Helper: read existing destination doc IDs so retrying a partial migration never triggers
+    // forbidden `update` writes on create-only collections (matches, reports, suggestions, private, evolutionLedger, etc.)
+    const getExistingIds = async (
+      colRef: CollectionReference<DocumentData>,
+      filters: QueryConstraint[] = []
+    ): Promise<Set<string>> => {
+      try {
+        const res = await this.fetchAllDocsPaginated(colRef, filters, 400);
+        return new Set(res.docs.map((d) => d.id));
+      } catch {
+        return new Set();
+      }
+    };
+
     // Section 1: team header doc
     if (!ckpt.copiedSections.includes('team')) {
-      reportProgress('نسخ إعدادات وهوية الفريق...', 25);
+      reportProgress('نسخ إعدادات وهوية الفريق...', 20);
       const teamPayload = buildDefaultTeamCreatePayload({
         teamId: targetTeamId,
         teamName: String(legSettings.teamName || 'فريق السداسي'),
@@ -5590,8 +6400,8 @@ class MaydanBackendService {
         memberShareCode: String(legSettings.memberShareCode || generateSecureInviteCode(12)),
       });
       teamPayload.organizerUids = organizerUids;
-      teamPayload.maxMembersPerTeam = Math.max(DEFAULT_MAX_MEMBERS_PER_TEAM, Math.min(100, playersSnap.size));
-      teamPayload.memberCount = Math.max(1, Math.min(teamPayload.maxMembersPerTeam, playersSnap.size));
+      teamPayload.maxMembersPerTeam = Math.max(DEFAULT_MAX_MEMBERS_PER_TEAM, Math.min(100, playersRes.docs.length));
+      teamPayload.memberCount = Math.max(1, Math.min(teamPayload.maxMembersPerTeam, playersRes.docs.length));
       await setDoc(doc(db, 'teams', targetTeamId), {
         ...teamPayload,
         migratedFrom: TEAM_ID,
@@ -5602,13 +6412,13 @@ class MaydanBackendService {
       saveMigrationCheckpoint(ckpt);
     }
 
-    // Section 2: Members + Private Split
+    // Section 2: Members + Private Split (idempotent on private subdocs)
     if (!ckpt.copiedSections.includes('members')) {
-      reportProgress('نسخ الأعضاء وفصل السجلات الخاصة...', 45);
-      const rdAll = rdSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      const injAll = injSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      reportProgress('نسخ الأعضاء وفصل السجلات الخاصة...', 38);
+      const rdAll = rdRes.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const injAll = injRes.docs.map((d) => ({ id: d.id, ...d.data() }));
       const writeOps: Array<(b: ReturnType<typeof writeBatch>) => void> = [];
-      for (const pDoc of playersSnap.docs) {
+      for (const pDoc of playersRes.docs) {
         const split = splitPlayerPublicAndPrivate({
           teamId: targetTeamId,
           rawPlayer: { id: pDoc.id, ...pDoc.data() },
@@ -5624,7 +6434,11 @@ class MaydanBackendService {
             updatedAt: serverTimestamp(),
           });
         });
+        const existingPrivIds = await getExistingIds(
+          collection(db, 'teams', targetTeamId, 'members', split.publicMember.uid, 'private')
+        );
         for (const priv of split.privateRecords) {
+          if (existingPrivIds.has(priv.id)) continue;
           writeOps.push((b) => {
             b.set(
               doc(db, 'teams', targetTeamId, 'members', split.publicMember.uid, 'private', priv.id),
@@ -5647,9 +6461,9 @@ class MaydanBackendService {
 
     // Section 3: Attendance consolidated docs + Tactics + Pitch
     if (!ckpt.copiedSections.includes('tactics_attendance')) {
-      reportProgress('نسخ الحضور المجمّع والتشكيلة والقَطّة...', 65);
+      reportProgress('نسخ الحضور المجمّع والتشكيلة والقَطّة...', 55);
       const consolidatedAtt = groupLegacyAttendanceByMatchKey(
-        attSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+        attRes.docs.map((d) => ({ id: d.id, ...d.data() }))
       );
       const writeOps: Array<(b: ReturnType<typeof writeBatch>) => void> = [];
       for (const aDoc of consolidatedAtt) {
@@ -5678,7 +6492,7 @@ class MaydanBackendService {
           });
         });
       }
-      for (const pp of ppSnap.docs) {
+      for (const pp of ppRes.docs) {
         writeOps.push((b) => {
           b.set(doc(db, 'teams', targetTeamId, 'pitchPayments', pp.id), {
             ...pp.data(),
@@ -5696,28 +6510,45 @@ class MaydanBackendService {
       saveMigrationCheckpoint(ckpt);
     }
 
-    // Section 4: Matches + Reports + Suggestions + AdminRatings
+    // Section 4: Matches + Reports + Suggestions + AdminRatings (idempotent create-only copies)
     if (!ckpt.copiedSections.includes('history')) {
-      reportProgress('نسخ سجل المباريات والتقارير والتقييمات...', 88);
+      reportProgress('نسخ سجل المباريات والتقارير والتقييمات...', 72);
+      const dstTeamFilter = [where('teamId', '==', targetTeamId)];
+      const [existingMatchIds, existingReportIds, existingSuggIds] = await Promise.all([
+        getExistingIds(collection(db, 'teams', targetTeamId, 'matches'), dstTeamFilter),
+        getExistingIds(collection(db, 'teams', targetTeamId, 'reports'), dstTeamFilter),
+        getExistingIds(collection(db, 'teams', targetTeamId, 'suggestions'), dstTeamFilter),
+      ]);
       const writeOps: Array<(b: ReturnType<typeof writeBatch>) => void> = [];
-      matchesSnap.docs.forEach((d) => {
+      matchesRes.docs.forEach((d) => {
+        if (existingMatchIds.has(d.id)) return;
         writeOps.push((b) =>
           b.set(doc(db, 'teams', targetTeamId, 'matches', d.id), { ...d.data(), teamId: targetTeamId })
         );
       });
-      reportsSnap.docs.forEach((d) => {
+      reportsRes.docs.forEach((d) => {
+        if (existingReportIds.has(d.id)) return;
         writeOps.push((b) =>
-          b.set(doc(db, 'teams', targetTeamId, 'reports', d.id), { ...d.data(), teamId: targetTeamId, updatedAt: serverTimestamp() })
+          b.set(doc(db, 'teams', targetTeamId, 'reports', d.id), {
+            ...d.data(),
+            teamId: targetTeamId,
+            updatedAt: serverTimestamp(),
+          })
         );
       });
-      suggSnap.docs.forEach((d) => {
+      suggRes.docs.forEach((d) => {
+        if (existingSuggIds.has(d.id)) return;
         writeOps.push((b) =>
           b.set(doc(db, 'teams', targetTeamId, 'suggestions', d.id), { ...d.data(), teamId: targetTeamId })
         );
       });
-      admRatingsSnap.docs.forEach((d) => {
+      admRatingsRes.docs.forEach((d) => {
         writeOps.push((b) =>
-          b.set(doc(db, 'teams', targetTeamId, 'adminRatings', d.id), { ...d.data(), teamId: targetTeamId, updatedAt: serverTimestamp() })
+          b.set(doc(db, 'teams', targetTeamId, 'adminRatings', d.id), {
+            ...d.data(),
+            teamId: targetTeamId,
+            updatedAt: serverTimestamp(),
+          })
         );
       });
       for (const chunk of chunkItemsForBatch(writeOps, MIGRATION_BATCH_WRITE_LIMIT)) {
@@ -5726,6 +6557,65 @@ class MaydanBackendService {
         await batch.commit();
       }
       ckpt.copiedSections.push('history');
+      saveMigrationCheckpoint(ckpt);
+    }
+
+    // Section 5: Verified Match Sessions + Mission Claims + Evolution Profiles & Ledger
+    if (!ckpt.copiedSections.includes('verified_systems')) {
+      reportProgress('نسخ جلسات المباريات والمهام وسجل التطور...', 88);
+      const dstTeamFilter = [where('teamId', '==', targetTeamId)];
+      const [existingMsIds, existingMcIds, existingEvoProfIds, existingEvoLedIds] = await Promise.all([
+        getExistingIds(collection(db, 'teams', targetTeamId, 'matchSessions'), dstTeamFilter),
+        getExistingIds(collection(db, 'teams', targetTeamId, 'missionClaims'), dstTeamFilter),
+        getExistingIds(collection(db, 'teams', targetTeamId, 'evolutionProfiles'), dstTeamFilter),
+        getExistingIds(collection(db, 'teams', targetTeamId, 'evolutionLedger'), dstTeamFilter),
+      ]);
+      const writeOps: Array<(b: ReturnType<typeof writeBatch>) => void> = [];
+      msRes.docs.forEach((d) => {
+        if (existingMsIds.has(d.id)) return;
+        writeOps.push((b) =>
+          b.set(doc(db, 'teams', targetTeamId, 'matchSessions', d.id), {
+            ...d.data(),
+            teamId: targetTeamId,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      });
+      mcRes.docs.forEach((d) => {
+        if (existingMcIds.has(d.id)) return;
+        writeOps.push((b) =>
+          b.set(doc(db, 'teams', targetTeamId, 'missionClaims', d.id), {
+            ...d.data(),
+            teamId: targetTeamId,
+          })
+        );
+      });
+      evoProfRes.docs.forEach((d) => {
+        if (existingEvoProfIds.has(d.id)) return;
+        writeOps.push((b) =>
+          b.set(doc(db, 'teams', targetTeamId, 'evolutionProfiles', d.id), {
+            ...d.data(),
+            teamId: targetTeamId,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      });
+      evoLedRes.docs.forEach((d) => {
+        if (existingEvoLedIds.has(d.id)) return;
+        writeOps.push((b) =>
+          b.set(doc(db, 'teams', targetTeamId, 'evolutionLedger', d.id), {
+            ...d.data(),
+            teamId: targetTeamId,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      });
+      for (const chunk of chunkItemsForBatch(writeOps, MIGRATION_BATCH_WRITE_LIMIT)) {
+        const batch = writeBatch(db);
+        chunk.forEach((fn) => fn(batch));
+        await batch.commit();
+      }
+      ckpt.copiedSections.push('verified_systems');
       ckpt.completedAtMs = Date.now();
       saveMigrationCheckpoint(ckpt);
     }
@@ -5745,6 +6635,9 @@ class MaydanBackendService {
     const cleanTarget = sanitizeTeamId(targetTeamId);
     if (!cleanTarget) throw new Error('معرّف الوجهة غير صالح');
 
+    const srcFilter = [where('teamId', '==', TEAM_ID)];
+    const dstFilter = [where('teamId', '==', cleanTarget)];
+
     const [
       srcPlayers,
       srcRd,
@@ -5753,55 +6646,79 @@ class MaydanBackendService {
       srcReports,
       srcAtt,
       srcSugg,
+      srcMs,
+      srcMc,
+      srcEvoProf,
+      srcEvoLed,
       dstMembers,
       dstMatches,
       dstReports,
       dstAtt,
       dstTac,
       dstSugg,
+      dstMs,
+      dstMc,
+      dstEvoProf,
+      dstEvoLed,
     ] = await Promise.all([
-      getDocs(query(collection(db, 'players'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'readiness'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'injuries'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'matches'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'reports'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'attendance'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'suggestions'), where('teamId', '==', TEAM_ID), limit(500))),
-      getDocs(query(collection(db, 'teams', cleanTarget, 'members'), limit(200))),
-      getDocs(query(collection(db, 'teams', cleanTarget, 'matches'), limit(500))),
-      getDocs(query(collection(db, 'teams', cleanTarget, 'reports'), limit(500))),
-      getDocs(query(collection(db, 'teams', cleanTarget, 'attendance'), limit(500))),
+      this.fetchAllDocsPaginated(collection(db, 'players'), srcFilter),
+      this.fetchAllDocsPaginated(collection(db, 'readiness'), srcFilter),
+      this.fetchAllDocsPaginated(collection(db, 'injuries'), srcFilter),
+      this.fetchAllDocsPaginated(collection(db, 'matches'), srcFilter),
+      this.fetchAllDocsPaginated(collection(db, 'reports'), srcFilter),
+      this.fetchAllDocsPaginated(collection(db, 'attendance'), srcFilter),
+      this.fetchAllDocsPaginated(collection(db, 'suggestions'), srcFilter),
+      this.fetchAllDocsPaginated(collection(db, 'matchSessions'), srcFilter),
+      this.fetchAllDocsPaginated(collection(db, 'missionClaims'), srcFilter),
+      this.fetchAllDocsPaginated(collection(db, 'evolutionProfiles'), srcFilter),
+      this.fetchAllDocsPaginated(collection(db, 'evolutionLedger'), srcFilter),
+      this.fetchAllDocsPaginated(collection(db, 'teams', cleanTarget, 'members'), dstFilter),
+      this.fetchAllDocsPaginated(collection(db, 'teams', cleanTarget, 'matches'), dstFilter),
+      this.fetchAllDocsPaginated(collection(db, 'teams', cleanTarget, 'reports'), dstFilter),
+      this.fetchAllDocsPaginated(collection(db, 'teams', cleanTarget, 'attendance'), dstFilter),
       getDoc(doc(db, 'teams', cleanTarget, 'tactics', 'current')),
-      getDocs(query(collection(db, 'teams', cleanTarget, 'suggestions'), limit(500))),
+      this.fetchAllDocsPaginated(collection(db, 'teams', cleanTarget, 'suggestions'), dstFilter),
+      this.fetchAllDocsPaginated(collection(db, 'teams', cleanTarget, 'matchSessions'), dstFilter),
+      this.fetchAllDocsPaginated(collection(db, 'teams', cleanTarget, 'missionClaims'), dstFilter),
+      this.fetchAllDocsPaginated(collection(db, 'teams', cleanTarget, 'evolutionProfiles'), dstFilter),
+      this.fetchAllDocsPaginated(collection(db, 'teams', cleanTarget, 'evolutionLedger'), dstFilter),
     ]);
 
     let dstPrivateCount = 0;
     for (const mDoc of dstMembers.docs) {
-      const pSnap = await getDocs(
-        query(collection(db, 'teams', cleanTarget, 'members', mDoc.id, 'private'), limit(200))
+      const pRes = await this.fetchAllDocsPaginated(
+        collection(db, 'teams', cleanTarget, 'members', mDoc.id, 'private')
       );
-      dstPrivateCount += pSnap.size;
+      dstPrivateCount += pRes.docs.length;
     }
 
     const groupedAtt = groupLegacyAttendanceByMatchKey(srcAtt.docs.map((d) => ({ id: d.id, ...d.data() })));
     const report = verifyMigrationCountReport(
       {
-        members: srcPlayers.size,
-        privateRecords: srcRd.size + srcInj.size,
-        matches: srcMatches.size,
-        reports: srcReports.size,
+        members: srcPlayers.docs.length,
+        privateRecords: srcRd.docs.length + srcInj.docs.length,
+        matches: srcMatches.docs.length,
+        reports: srcReports.docs.length,
         attendanceDocs: groupedAtt.length,
         tactics: 1,
-        suggestions: srcSugg.size,
+        suggestions: srcSugg.docs.length,
+        matchSessions: srcMs.docs.length,
+        missionClaims: srcMc.docs.length,
+        evolutionProfiles: srcEvoProf.docs.length,
+        evolutionLedger: srcEvoLed.docs.length,
       },
       {
-        members: dstMembers.size,
+        members: dstMembers.docs.length,
         privateRecords: dstPrivateCount,
-        matches: dstMatches.size,
-        reports: dstReports.size,
-        attendanceDocs: dstAtt.size,
+        matches: dstMatches.docs.length,
+        reports: dstReports.docs.length,
+        attendanceDocs: dstAtt.docs.length,
         tactics: dstTac.exists() ? 1 : 0,
-        suggestions: dstSugg.size,
+        suggestions: dstSugg.docs.length,
+        matchSessions: dstMs.docs.length,
+        missionClaims: dstMc.docs.length,
+        evolutionProfiles: dstEvoProf.docs.length,
+        evolutionLedger: dstEvoLed.docs.length,
       }
     );
 
@@ -6126,10 +7043,35 @@ class MaydanBackendService {
       'lineupVotes',
     ];
     for (const colName of colNames) {
-      const snap = await getDocs(query(collection(db, colName), where('teamId', '==', TEAM_ID), limit(500)));
-      for (let i = 0; i < snap.docs.length; i += 400) {
+      const res = await this.fetchAllDocsPaginated(
+        collection(db, colName),
+        [where('teamId', '==', TEAM_ID)],
+        400
+      );
+      for (const chunk of chunkItemsForBatch(res.docs, 400)) {
         const batch = writeBatch(db);
-        snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+        let opsInBatch = 0;
+        chunk.forEach((d) => {
+          if (colName === 'matchSessions') {
+            const st = String(d.data().status || 'draft');
+            if (st === 'draft') {
+              batch.delete(d.ref);
+              opsInBatch++;
+            } else if (st === 'verified') {
+              // Hardened rules forbid deleting verified matchSessions; safely cancel instead.
+              batch.update(d.ref, {
+                status: 'cancelled',
+                votingOpen: false,
+                updatedAt: serverTimestamp(),
+              });
+              opsInBatch++;
+            }
+            return;
+          }
+          batch.delete(d.ref);
+          opsInBatch++;
+        });
+        if (!opsInBatch) continue;
         try {
           await batch.commit();
         } catch (err) {
@@ -6138,24 +7080,33 @@ class MaydanBackendService {
       }
     }
 
-    const pSnap = await getDocs(query(collection(db, 'players'), where('teamId', '==', TEAM_ID), limit(500)));
-    const batch = writeBatch(db);
-    pSnap.docs.forEach((d) => {
-      if (d.id !== captainUid) {
+    const pRes = await this.fetchAllDocsPaginated(
+      collection(db, 'players'),
+      [where('teamId', '==', TEAM_ID)],
+      400
+    );
+    const otherPlayers = pRes.docs.filter((d) => d.id !== captainUid);
+    for (const chunk of chunkItemsForBatch(otherPlayers, 200)) {
+      const batch = writeBatch(db);
+      chunk.forEach((d) => {
         batch.delete(d.ref);
         batch.delete(doc(db, 'playerPhotos', d.id));
+      });
+      try {
+        await batch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, 'players');
       }
-    });
-    batch.set(doc(db, 'tactics', 'current'), {
-      teamId: TEAM_ID,
-      formation: '2-2-1',
-      slots: {},
-      updatedAt: serverTimestamp(),
-    });
+    }
     try {
-      await batch.commit();
+      await setDoc(doc(db, 'tactics', 'current'), {
+        teamId: TEAM_ID,
+        formation: '2-2-1',
+        slots: {},
+        updatedAt: serverTimestamp(),
+      });
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, 'players');
+      handleFirestoreError(err, OperationType.WRITE, 'tactics/current');
     }
   }
 }

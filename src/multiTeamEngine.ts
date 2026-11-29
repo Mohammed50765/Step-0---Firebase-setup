@@ -550,6 +550,17 @@ export function verifyMigrationCountReport(
     ['tactics', 'التشكيلة التكتيكية'],
     ['suggestions', 'الاقتراحات'],
   ];
+  const extendedLabels: Array<[string, string]> = [
+    ['matchSessions', 'جلسات توثيق المباريات'],
+    ['missionClaims', 'تحديات المهام الموثّقة'],
+    ['evolutionProfiles', 'ملفات تطور اللاعبين'],
+    ['evolutionLedger', 'سجل نقاط التطور (XP Ledger)'],
+  ];
+  for (const [key, labelAr] of extendedLabels) {
+    if (key in sourceCounts || key in destCounts) {
+      labels.push([key, labelAr]);
+    }
+  }
   const rows: MigrationCountRow[] = [];
   const mismatches: string[] = [];
   for (const [key, labelAr] of labels) {

@@ -12,10 +12,12 @@ export interface Stats6 {
   PHY: number;
 }
 
-export type PositionRole = 'ST' | 'CAM_WINGER' | 'CM' | 'DEF_CB' | 'GK';
-export type PitchMode = '6v6' | '11v11';
+export type PositionRole = 'ST' | 'CAM' | 'WINGER' | 'CAM_WINGER' | 'CM' | 'DEF_CB' | 'GK';
+export type DetailedMatchRole = 'ST' | 'WINGER' | 'CAM' | 'CM' | 'DEF_CB' | 'GK';
+export type PitchMode = '5v5' | '6v6' | '7v7' | '11v11';
 export type MatchResult = 'فوز' | 'تعادل' | 'خسارة';
 export type FormArrow = 'up' | 'flat' | 'down';
+export type ConfidenceTier = 'low' | 'medium' | 'high';
 
 export const STAT6_KEYS: readonly Stat6Key[] = ['PAC', 'SHO', 'PAS', 'DRI', 'DEF', 'PHY'] as const;
 
@@ -39,12 +41,14 @@ export const DECLINE_CONSECUTIVE_MATCHES = 3;
 export const FORM_WINDOW_MATCHES = 2;
 
 export const PITCH_MODE_MULTIPLIER: Record<PitchMode, number> = {
+  '5v5': 0.85,
   '6v6': 1.0,
+  '7v7': 1.25,
   '11v11': 2.2,
 };
 
 export const TRAINING_ISOLATION_NOTE =
-  'التمارين الفردية وسلاسل الالتزام تمنح XP وشارات شخصية فقط، ولا ترفع التقييم الرسمي OVR للبطاقة.';
+  'التمارين الفردية ومهام التحديات وسلاسل الالتزام تمنح XP شارات شخصية فقط، ولا ترفع التقييم الرسمي OVR أو نقاط التطور AP للبطاقة.';
 
 export interface PositionRoleInfo {
   role: PositionRole;
@@ -63,6 +67,22 @@ export const POSITION_ROLE_META: Record<PositionRole, PositionRoleInfo> = {
     primaryStats: ['SHO', 'DRI', 'PAC'],
     secondaryStats: ['PAS', 'PHY', 'DEF'],
     weightSummaryAr: '70% (تسديد + مراوغة + سرعة) • 30% (تمرير + قوة + دفاع)',
+  },
+  CAM: {
+    role: 'CAM',
+    code: 'CAM',
+    labelAr: 'صانع ألعاب (CAM)',
+    primaryStats: ['PAS', 'DRI'],
+    secondaryStats: ['SHO', 'PAC', 'PHY', 'DEF'],
+    weightSummaryAr: '70% (تمرير + مراوغة) • 30% (تسديد + سرعة + قوة + دفاع)',
+  },
+  WINGER: {
+    role: 'WINGER',
+    code: 'RW/LW',
+    labelAr: 'جناح هجومي (RW/LW)',
+    primaryStats: ['PAC', 'DRI', 'SHO'],
+    secondaryStats: ['PAS', 'PHY', 'DEF'],
+    weightSummaryAr: '70% (سرعة + مراوغة + تسديد) • 30% (تمرير + قوة + دفاع)',
   },
   CAM_WINGER: {
     role: 'CAM_WINGER',
@@ -112,16 +132,20 @@ export interface VerifiedMatchInput {
   goals?: number;
   assists?: number;
   interceptions?: number;
+  saves?: number;
+  keyPasses?: number;
   turnovers?: number;
-  minutes?: number;
+  minutes?: number | null;
   pitchMode?: PitchMode | string;
   matchResult?: MatchResult | string;
   goalsConceded?: number | null;
+  /** Optional snapshot of the position/role actually played in this match (prevents retroactive bias on role change). */
+  roleAtMatch?: string | null;
   /** Collective post-match peer vote on 1–10 scale (optional). */
   peerVoteScore?: number | null;
-  /** Draft matches (verified === false or status === 'draft') are excluded from official OVR. */
+  /** Must be explicitly true for official OVR & Evolution (draft/pending/rejected/cancelled/deleted excluded). */
   verified?: boolean;
-  status?: 'draft' | 'verified' | string;
+  status?: 'draft' | 'verified' | 'pending' | 'rejected' | 'cancelled' | 'deleted' | string;
   createdAt?: number | string;
 }
 
@@ -133,13 +157,20 @@ export interface MatchPerformanceBreakdown {
   pitchMode: PitchMode;
   pitchMultiplier: number;
   cleanSheetBonus: number;
+  roleEvaluated: DetailedMatchRole;
+  cameoFactor: number;
+  dataCompleteness: number;
 }
 
 export interface RealisticCardRatingInput {
   stats6?: Partial<Stats6> | null;
+  /** Optional Evolution growth attributes (0..59 per stat). When supplied, separates Base Ability from Evolved Effective OVR without double-counting deltaFromMatches. */
+  evolutionGrowth?: Partial<Stats6> | null;
   legacySkills?: Record<string, number> | null;
   primaryPos?: string;
   roleOverride?: PositionRole | '' | null;
+  /** Optional granular 6v6 position code (GK | DEF | DM | CM | CAM | LW | RW | ST) */
+  position6v6?: string | null;
   /** Optional granular 6v6 tactical role ID (e.g., st_poacher, st_false_9, wing_inverted) refining 70%/30% OVR weights. */
   tacticalRoleId?: string | null;
   verifiedMatches?: VerifiedMatchInput[] | null;
@@ -163,6 +194,16 @@ export interface RatingHistoryEntry {
 
 export interface RealisticCardRatingResult {
   baseOvr: number;
+  /** Evolved effective OVR (baseStats6 + evolutionGrowth). Equals baseOvr when no evolutionGrowth is applied. */
+  effectiveOvr: number;
+  /** Effective 6-stat profile (baseStats6 + evolutionGrowth, clamped 40–99). */
+  effectiveStats6: Stats6;
+  /** Growth deltas applied per stat (0 when no evolutionGrowth). */
+  evolutionGrowth: Stats6;
+  /** OVR gain strictly from Player Evolution (effectiveOvr - baseOvr). */
+  evolutionDelta: number;
+  /** True when Evolution mode separated long-term progression from short-term match performance delta. */
+  usedEvolutionLayer: boolean;
   finalOvr: number;
   /** Layer 1: Initial / Self-rated position-weighted OVR */
   selfLayerOvr: number;
@@ -173,6 +214,10 @@ export interface RealisticCardRatingResult {
   /** Sample-size maturity indicator */
   sampleMaturity: SampleMaturity;
   sampleMaturityLabel: string;
+  /** Transparent rating confidence percentage (0–100) reflecting verified sample size & data completeness */
+  confidencePct: number;
+  confidenceTier: ConfidenceTier;
+  confidenceLabelAr: string;
   /** Clear, auditable Arabic reasons explaining why the card moved or stayed steady */
   explanationReasons: string[];
   deltaFromMatches: number;
@@ -218,7 +263,11 @@ export function safeDivide(numerator: number, denominator: number, fallback = 0)
 }
 
 export function sanitizePitchMode(mode?: string | null): PitchMode {
-  return String(mode || '').trim().toLowerCase() === '11v11' ? '11v11' : '6v6';
+  const clean = String(mode || '').trim().toLowerCase();
+  if (clean === '5v5' || clean === '6v6' || clean === '7v7' || clean === '11v11') {
+    return clean;
+  }
+  return '6v6';
 }
 
 export function getPitchModeMultiplier(mode?: string | null): number {
@@ -226,7 +275,7 @@ export function getPitchModeMultiplier(mode?: string | null): number {
 }
 
 export function sanitizeMatchResult(res?: string | null): MatchResult {
-  const r = String(res || '').trim();
+  const r = String(res || '').trim().toLowerCase();
   if (r === 'فوز' || r === 'win') return 'فوز';
   if (r === 'خسارة' || r === 'loss') return 'خسارة';
   return 'تعادل';
@@ -240,6 +289,8 @@ export function resolvePositionRole(
 ): PositionRole {
   if (
     roleOverride === 'ST' ||
+    roleOverride === 'CAM' ||
+    roleOverride === 'WINGER' ||
     roleOverride === 'CAM_WINGER' ||
     roleOverride === 'CM' ||
     roleOverride === 'DEF_CB' ||
@@ -265,6 +316,26 @@ export function resolvePositionRole(
   return 'CM';
 }
 
+export function resolveDetailedMatchRole(
+  primaryPos?: string | null,
+  roleOverride?: PositionRole | string | '' | null,
+  position6v6?: string | null
+): DetailedMatchRole {
+  const tryParse = (value?: string | null): DetailedMatchRole | null => {
+    const raw = String(value || '').trim().toLowerCase();
+    if (!raw) return null;
+    if (raw === 'gk' || raw.includes('حارس')) return 'GK';
+    if (raw === 'def_cb' || raw === 'def' || raw === 'cb' || raw.includes('مدافع') || raw.includes('ظهير')) return 'DEF_CB';
+    if (raw === 'st' || raw === 'cf' || raw.includes('مهاجم')) return 'ST';
+    if (raw === 'cam' || raw.includes('صانع')) return 'CAM';
+    if (raw === 'winger' || raw === 'rw' || raw === 'lw' || raw.includes('جناح')) return 'WINGER';
+    if (raw === 'cm' || raw === 'dm' || raw.includes('وسط')) return 'CM';
+    if (raw === 'cam_winger') return 'CAM';
+    return null;
+  };
+  return tryParse(roleOverride) || tryParse(position6v6) || tryParse(primaryPos) || 'CM';
+}
+
 // ==================== 360-POINT BUDGET & LEGACY BRIDGE ====================
 
 export function getPresetStats6ForPosition(
@@ -276,6 +347,10 @@ export function getPresetStats6ForPosition(
   switch (role) {
     case 'ST':
       return { PAC: 68, SHO: 74, PAS: 54, DRI: 66, DEF: 42, PHY: 56 }; // 360
+    case 'CAM':
+      return { PAC: 60, SHO: 62, PAS: 76, DRI: 74, DEF: 42, PHY: 46 }; // 360
+    case 'WINGER':
+      return { PAC: 74, SHO: 64, PAS: 62, DRI: 74, DEF: 40, PHY: 46 }; // 360
     case 'CAM_WINGER':
       return { PAC: 66, SHO: 60, PAS: 72, DRI: 72, DEF: 42, PHY: 48 }; // 360
     case 'CM':
@@ -494,9 +569,15 @@ export function computePositionWeightedOvr(
 export function computeMatchPerformanceScore(
   match: VerifiedMatchInput,
   primaryPos?: string | null,
-  roleOverride?: PositionRole | '' | null
+  roleOverride?: PositionRole | '' | null,
+  position6v6?: string | null
 ): MatchPerformanceBreakdown {
-  const role = resolvePositionRole(primaryPos, roleOverride);
+  // Respect historical roleAtMatch if recorded, preventing retroactive bias when a player changes position later
+  const roleEvaluated = resolveDetailedMatchRole(
+    primaryPos,
+    match.roleAtMatch || roleOverride,
+    position6v6
+  );
   const pitchMode = sanitizePitchMode(match.pitchMode);
   const pitchMultiplier = getPitchModeMultiplier(pitchMode);
   const result = sanitizeMatchResult(match.matchResult);
@@ -504,7 +585,15 @@ export function computeMatchPerformanceScore(
   const goals = clamp(safeNum(match.goals, 0), 0, 20);
   const assists = clamp(safeNum(match.assists, 0), 0, 20);
   const interceptions = clamp(safeNum(match.interceptions, 0), 0, 40);
+  const saves = clamp(safeNum(match.saves, 0), 0, 40);
+  const keyPasses = clamp(safeNum(match.keyPasses, 0), 0, 30);
   const turnovers = clamp(safeNum(match.turnovers, 0), 0, 40);
+
+  const hasMinutes =
+    match.minutes !== null &&
+    match.minutes !== undefined &&
+    Number.isFinite(Number(match.minutes));
+  const minutes = hasMinutes ? clamp(Number(match.minutes), 1, 180) : null;
 
   const hasConceded =
     match.goalsConceded !== null &&
@@ -512,48 +601,145 @@ export function computeMatchPerformanceScore(
     Number.isFinite(Number(match.goalsConceded));
   const goalsConceded = hasConceded ? clamp(Number(match.goalsConceded), 0, 30) : null;
 
-  // Baseline match score on 40–99 scale
-  let realStatsScore = 60;
+  // Role-calibrated offensive, defensive, and ball-security weights
+  let goalW = 5.2;
+  let assistW = 5.6;
+  let attackCap = 24;
+  let defW = 2.4;
+  let defCap = 18;
+  let keyPassW = 1.5;
+  let keyPassCap = 8;
+  let turnoverW = 1.1;
 
-  // Weighted goals & assists: 1 goal or assist in 11v11 equals 2.2x its weight in 6v6
-  const offensiveContribution = (goals * 6.5 + assists * 4.5) * pitchMultiplier;
-  // Soft diminishing cap on single-game attacking stats to avoid absurd spikes
-  const cappedAttack = Math.min(34, offensiveContribution);
-  realStatsScore += cappedAttack;
+  if (roleEvaluated === 'ST') {
+    goalW = 6.5;
+    assistW = 4.5;
+    attackCap = 34;
+    defW = 0.7;
+    defCap = 6;
+    keyPassW = 0.8;
+    keyPassCap = 4;
+    turnoverW = 1.0;
+  } else if (roleEvaluated === 'WINGER') {
+    goalW = 6.0;
+    assistW = 5.5;
+    attackCap = 32;
+    defW = 1.0;
+    defCap = 8;
+    keyPassW = 1.4;
+    keyPassCap = 7;
+    turnoverW = 1.0;
+  } else if (roleEvaluated === 'CAM') {
+    goalW = 5.5;
+    assistW = 6.5;
+    attackCap = 32;
+    defW = 1.2;
+    defCap = 9;
+    keyPassW = 1.6;
+    keyPassCap = 8;
+    turnoverW = 1.0;
+  } else if (roleEvaluated === 'DEF_CB') {
+    goalW = 4.5;
+    assistW = 4.0;
+    attackCap = 18;
+    defW = 2.5;
+    defCap = 18;
+    keyPassW = 1.0;
+    keyPassCap = 5;
+    turnoverW = 1.1;
+  } else if (roleEvaluated === 'GK') {
+    goalW = 4.0;
+    assistW = 4.0;
+    attackCap = 14;
+    defW = 2.6;
+    defCap = 20;
+    keyPassW = 1.0;
+    keyPassCap = 5;
+    turnoverW = 1.0;
+  }
 
-  // Result bonus/penalty
-  if (result === 'فوز') realStatsScore += 6;
-  else if (result === 'تعادل') realStatsScore += 1;
-  else realStatsScore -= 4;
+  // Weighted goals & assists calibrated by pitch mode (5v5: 0.85, 6v6: 1.0, 7v7: 1.25, 11v11: 2.2)
+  const offensiveContribution = (goals * goalW + assists * assistW) * pitchMultiplier;
+  const cappedAttack = Math.min(attackCap, offensiveContribution);
 
-  // Clean-sheet / low-goals-conceded bonus specifically for Defenders & Goalkeepers
+  const defActions = roleEvaluated === 'GK' ? Math.max(interceptions, saves) : interceptions;
+  let defensiveScore = Math.min(defCap, defActions * defW);
+  if (keyPasses > 0) {
+    defensiveScore += Math.min(keyPassCap, keyPasses * keyPassW);
+  }
+  // Midfield engine / ball-retention bonus for CM (removes CM invisible tax)
+  if (
+    roleEvaluated === 'CM' &&
+    (minutes === null || minutes >= 25) &&
+    interceptions >= 4 &&
+    turnovers <= 2
+  ) {
+    defensiveScore += 4;
+  }
+
+  // Involvement-gated clean-sheet / goals-conceded bonus for DEF & GK (missing goalsConceded = honest 0)
   let cleanSheetBonus = 0;
-  if (role === 'DEF_CB' || role === 'GK') {
-    if (goalsConceded !== null) {
-      if (goalsConceded === 0) {
-        cleanSheetBonus = pitchMode === '11v11' ? 14 : 11;
-      } else if (
-        (pitchMode === '11v11' && goalsConceded === 1) ||
-        (pitchMode === '6v6' && goalsConceded <= 2)
-      ) {
-        cleanSheetBonus = 6;
-      } else if (
-        (pitchMode === '11v11' && goalsConceded >= 4) ||
-        (pitchMode === '6v6' && goalsConceded >= 6)
-      ) {
-        cleanSheetBonus = -6;
+  if ((roleEvaluated === 'DEF_CB' || roleEvaluated === 'GK') && goalsConceded !== null) {
+    const involvementFactor =
+      roleEvaluated === 'GK'
+        ? clamp(0.45 + defActions * 0.14, 0.45, 1.0)
+        : clamp(0.35 + defActions * 0.16, 0.35, 1.0);
+    const isLowConceded =
+      pitchMode === '11v11' || pitchMode === '7v7'
+        ? goalsConceded <= 1
+        : goalsConceded <= 2;
+    const isHeavyConceded =
+      pitchMode === '11v11'
+        ? goalsConceded >= 4
+        : pitchMode === '7v7'
+          ? goalsConceded >= 5
+          : goalsConceded >= 6;
+
+    if (goalsConceded === 0) {
+      const baseCs =
+        roleEvaluated === 'GK'
+          ? pitchMode === '11v11'
+            ? 14
+            : pitchMode === '5v5'
+              ? 10
+              : 12
+          : pitchMode === '11v11'
+            ? 13
+            : pitchMode === '5v5'
+              ? 10
+              : 11;
+      cleanSheetBonus = Number((baseCs * involvementFactor).toFixed(2));
+    } else if (isLowConceded) {
+      const lowBase = roleEvaluated === 'GK' ? 6 : 5;
+      cleanSheetBonus = Number((lowBase * involvementFactor).toFixed(2));
+    } else if (isHeavyConceded) {
+      if (roleEvaluated === 'GK') {
+        cleanSheetBonus = goalsConceded >= 7 ? -10 : -8;
+      } else {
+        cleanSheetBonus = goalsConceded >= 7 ? -9 : -7;
       }
     }
-    // Defensive actions (interceptions / saves) carry higher weight for DEF & GK
-    realStatsScore += Math.min(10, interceptions * 1.4);
-  } else {
-    realStatsScore += Math.min(6, interceptions * 0.7);
   }
-  realStatsScore += cleanSheetBonus;
 
-  // Ball security penalty
-  realStatsScore -= Math.min(8, turnovers * 0.9);
-  realStatsScore = Number(clamp(realStatsScore, OVR_MIN, OVR_MAX).toFixed(2));
+  const turnoverPenalty = Math.min(12, turnovers * turnoverW);
+  const individualDelta = cappedAttack + defensiveScore + cleanSheetBonus - turnoverPenalty;
+
+  // Modest team result impact with poor-game-in-a-win guard & heroic-loss cushion
+  let resultBonus = 1;
+  if (result === 'فوز') {
+    resultBonus = individualDelta < -3 ? 0 : 4;
+  } else if (result === 'خسارة') {
+    resultBonus = individualDelta >= 12 ? -1 : -3;
+  }
+
+  // Cameo / minutes dampening when minutes is explicitly provided and < 20
+  const cameoFactor =
+    minutes !== null && minutes < 20
+      ? Number(clamp(0.35 + (minutes / 20) * 0.65, 0.35, 1.0).toFixed(3))
+      : 1;
+
+  const rawDelta = (individualDelta + resultBonus) * cameoFactor;
+  const realStatsScore = Number(clamp(60 + rawDelta, OVR_MIN, OVR_MAX).toFixed(2));
 
   // 30% collective peer vote (1–10 mapped cleanly onto 40–99 scale)
   const rawPeer = match.peerVoteScore;
@@ -573,6 +759,14 @@ export function computeMatchPerformanceScore(
       ? realStatsScore * 0.7 + peerVoteScoreNormalized * 0.3
       : realStatsScore;
 
+  // Missing-data honesty score (0..1)
+  const trackedSignals =
+    (hasMinutes ? 0.25 : 0) +
+    (hasConceded ? 0.25 : 0) +
+    (hasPeerVote ? 0.3 : 0) +
+    (match.interceptions !== undefined || match.turnovers !== undefined ? 0.2 : 0);
+  const dataCompleteness = Number(clamp(trackedSignals, 0.2, 1).toFixed(2));
+
   return {
     matchScore: Number(clamp(hybridScore, OVR_MIN, OVR_MAX).toFixed(2)),
     realStatsScore,
@@ -581,6 +775,9 @@ export function computeMatchPerformanceScore(
     pitchMode,
     pitchMultiplier,
     cleanSheetBonus,
+    roleEvaluated,
+    cameoFactor,
+    dataCompleteness,
   };
 }
 
@@ -604,10 +801,20 @@ export function getDiminishingReturnsConfig(baseOvr: number): {
   return { bracket: '86+', positiveFactor: 0.08, maxPositiveDelta: 1 };
 }
 
+const UNVERIFIED_MATCH_STATUSES = new Set([
+  'draft',
+  'pending',
+  'rejected',
+  'cancelled',
+  'deleted',
+]);
+
 export function isVerifiedMatch(match: VerifiedMatchInput | null | undefined): boolean {
   if (!match || typeof match !== 'object') return false;
-  if (match.verified === false) return false;
-  if (String(match.status || '').toLowerCase() === 'draft') return false;
+  // Strict explicit verified === true (missing/undefined/false MUST NOT count!)
+  if (match.verified !== true) return false;
+  const st = String(match.status || '').trim().toLowerCase();
+  if (st && UNVERIFIED_MATCH_STATUSES.has(st)) return false;
   return true;
 }
 
@@ -638,10 +845,35 @@ export function computeRealisticCardRating(
         PHY: Math.round(clamp(safeNum(input.stats6?.PHY, 60), OVR_MIN, OVR_MAX)),
       };
 
+  const usedEvolutionLayer = input.evolutionGrowth !== undefined && input.evolutionGrowth !== null;
+  const evolutionGrowth: Stats6 = {
+    PAC: usedEvolutionLayer ? Math.max(0, Math.floor(safeNum(input.evolutionGrowth?.PAC, 0))) : 0,
+    SHO: usedEvolutionLayer ? Math.max(0, Math.floor(safeNum(input.evolutionGrowth?.SHO, 0))) : 0,
+    PAS: usedEvolutionLayer ? Math.max(0, Math.floor(safeNum(input.evolutionGrowth?.PAS, 0))) : 0,
+    DRI: usedEvolutionLayer ? Math.max(0, Math.floor(safeNum(input.evolutionGrowth?.DRI, 0))) : 0,
+    DEF: usedEvolutionLayer ? Math.max(0, Math.floor(safeNum(input.evolutionGrowth?.DEF, 0))) : 0,
+    PHY: usedEvolutionLayer ? Math.max(0, Math.floor(safeNum(input.evolutionGrowth?.PHY, 0))) : 0,
+  };
+  const effectiveStats6: Stats6 = {
+    PAC: Math.round(clamp(stats6.PAC + evolutionGrowth.PAC, OVR_MIN, OVR_MAX)),
+    SHO: Math.round(clamp(stats6.SHO + evolutionGrowth.SHO, OVR_MIN, OVR_MAX)),
+    PAS: Math.round(clamp(stats6.PAS + evolutionGrowth.PAS, OVR_MIN, OVR_MAX)),
+    DRI: Math.round(clamp(stats6.DRI + evolutionGrowth.DRI, OVR_MIN, OVR_MAX)),
+    DEF: Math.round(clamp(stats6.DEF + evolutionGrowth.DEF, OVR_MIN, OVR_MAX)),
+    PHY: Math.round(clamp(stats6.PHY + evolutionGrowth.PHY, OVR_MIN, OVR_MAX)),
+  };
+
   const baseOvr = computePositionWeightedOvr(stats6, input.primaryPos, role, input.tacticalRoleId);
+  const effectiveOvr = computePositionWeightedOvr(
+    effectiveStats6,
+    input.primaryPos,
+    role,
+    input.tacticalRoleId
+  );
+  const evolutionDelta = effectiveOvr - baseOvr;
   const diminishing = getDiminishingReturnsConfig(baseOvr);
 
-  // Filter verified matches only (drafts excluded; training XP/streaks intentionally ignored!)
+  // Filter strictly verified matches only (draft/pending/rejected/cancelled/deleted & undefined excluded; training XP ignored!)
   const verifiedAll = Array.isArray(input.verifiedMatches)
     ? input.verifiedMatches.filter(isVerifiedMatch)
     : [];
@@ -649,7 +881,7 @@ export function computeRealisticCardRating(
   // Rolling window of last 5 to 8 verified matches (caps at 8 -> zero infinite grinding)
   const rollingWindow = verifiedAll.slice(-ROLLING_WINDOW_MAX);
   const matchBreakdowns = rollingWindow.map((m) =>
-    computeMatchPerformanceScore(m, input.primaryPos, role)
+    computeMatchPerformanceScore(m, input.primaryPos, role, input.position6v6)
   );
 
   const windowCount = matchBreakdowns.length;
@@ -702,6 +934,39 @@ export function computeRealisticCardRating(
     sampleMaturityLabel = `عيّنة مبكّرة (${windowCount}/${ROLLING_WINDOW_MIN} — قفزات محدودة لحماية العدالة)`;
   }
 
+  // Explicit Confidence % (0..100) based on sample size, peer coverage, data completeness, and captain rating
+  const peerCoverage =
+    windowCount > 0
+      ? safeDivide(matchBreakdowns.filter((b) => b.usedPeerVote).length, windowCount, 0)
+      : 0;
+  const avgCompleteness =
+    windowCount > 0
+      ? safeDivide(
+          matchBreakdowns.reduce((acc, b) => acc + b.dataCompleteness, 0),
+          windowCount,
+          0
+        )
+      : 0;
+  const rawConfidence =
+    windowCount === 0
+      ? hasCaptainRating
+        ? 25
+        : 15
+      : 15 +
+        Math.min(50, windowCount * 8) +
+        Math.round(peerCoverage * 15) +
+        Math.round(avgCompleteness * 12) +
+        (hasCaptainRating ? 8 : 0);
+  const confidencePct = Math.round(clamp(rawConfidence, 10, 100));
+  const confidenceTier: ConfidenceTier =
+    confidencePct >= 75 ? 'high' : confidencePct >= 45 ? 'medium' : 'low';
+  const confidenceLabelAr =
+    confidenceTier === 'high'
+      ? `ثقة عالية (${confidencePct}%) — مستند إلى مباريات موثّقة وبيانات مكتملة`
+      : confidenceTier === 'medium'
+        ? `ثقة متوسطة (${confidencePct}%) — تزداد الدقة مع مزيد من المباريات الموثّقة`
+        : `ثقة منخفضة (${confidencePct}%) — عيّنة أولية غير مكتملة بعد`;
+
   let deltaFromMatches = 0;
   const effectivePerfSource =
     rollingAvgPerformance !== null && captainRatingNormalized !== null
@@ -731,14 +996,18 @@ export function computeRealisticCardRating(
   let declineDelta = 0;
   if (matchBreakdowns.length >= DECLINE_CONSECUTIVE_MATCHES) {
     const lastThree = matchBreakdowns.slice(-DECLINE_CONSECUTIVE_MATCHES);
-    const poorThreshold = baseOvr - 8;
+    const poorThreshold = (usedEvolutionLayer ? effectiveOvr : baseOvr) - 8;
     if (lastThree.every((b) => b.matchScore < poorThreshold)) {
       declineApplied = true;
       declineDelta = -1;
     }
   }
 
-  const finalOvr = Math.round(clamp(baseOvr + deltaFromMatches + declineDelta, OVR_MIN, OVR_MAX));
+  // Zero Double-Counting: when Evolution layer is active, finalOvr is strictly effectiveOvr (Base + Earned Growth)
+  // while match rating & form remain cleanly separated layers!
+  const finalOvr = usedEvolutionLayer
+    ? effectiveOvr
+    : Math.round(clamp(baseOvr + deltaFromMatches + declineDelta, OVR_MIN, OVR_MAX));
 
   // Separate Form Arrow (last 2 verified matches ONLY — does NOT mutate base OVR)
   let formArrow: FormArrow = 'flat';
@@ -748,13 +1017,14 @@ export function computeRealisticCardRating(
   let formDelta = 0;
 
   if (matchBreakdowns.length >= 1) {
+    const formReferenceOvr = usedEvolutionLayer ? effectiveOvr : baseOvr;
     const lastTwo = matchBreakdowns.slice(-FORM_WINDOW_MATCHES);
     const lastTwoAvg = safeDivide(
       lastTwo.reduce((acc, b) => acc + b.matchScore, 0),
       lastTwo.length,
-      baseOvr
+      formReferenceOvr
     );
-    formDelta = Number((lastTwoAvg - baseOvr).toFixed(1));
+    formDelta = Number((lastTwoAvg - formReferenceOvr).toFixed(1));
     if (formDelta >= 4) {
       formArrow = 'up';
       formIcon = '🟢';
@@ -771,11 +1041,18 @@ export function computeRealisticCardRating(
   // Transparent, auditable Arabic explanations for every card state
   const explanationReasons: string[] = [];
   explanationReasons.push(
-    `الطبقة 1 (الذاتي الأساسي ${baseOvr}): موزون بمركز ${roleInfo.labelAr} (70% أساسي + 30% ثانوي) من ميزانية 360 نقطة.`
+    `الطبقة 1 (القدرة الأساسية ${baseOvr}): موزون بمركز ${roleInfo.labelAr} (70% أساسي + 30% ثانوي) من ميزانية 360 نقطة.`
   );
+  if (usedEvolutionLayer) {
+    explanationReasons.push(
+      evolutionDelta > 0
+        ? `الطبقة 4 (تطور اللاعب ${effectiveOvr} / +${evolutionDelta}): ترقية دائمة من نقاط التطور AP المكتسبة عبر المباريات الرسمية دون ازدواجية احتساب.`
+        : `الطبقة 4 (تطور اللاعب ${effectiveOvr}): لم تُصرف نقاط تطور إضافية بعد — تتطور البطاقة عبر كسب XP الموثّق وتحويله إلى AP.`
+    );
+  }
   if (windowCount === 0) {
     explanationReasons.push(
-      'الطبقة 2 (الأداء الميداني): بانتظار تسجيل مباريات موثّقة — التقييم الذاتي الأولي نقطة بداية فقط.'
+      'الطبقة 2 (تقييم المباريات): بانتظار تسجيل مباريات موثّقة — التقييم الأولي نقطة بداية فقط.'
     );
   } else {
     const peerUsedCount = matchBreakdowns.filter((b) => b.usedPeerVote).length;
@@ -785,38 +1062,50 @@ export function computeRealisticCardRating(
       `الطبقة 2 (الأداء ${performanceLayerOvr}): معدّل آخر ${windowCount} مباريات موثّقة (${rollingAvgPerformance})${peerNote}${capNote}.`
     );
   }
-  if (deltaFromMatches > 0) {
-    explanationReasons.push(
-      `ارتفاع تدريجي (+${deltaFromMatches}) بعد تطبيق منحنى تناقص العائد (${diminishing.bracket}) وحماية استقرار العيّنة.`
-    );
-  } else if (deltaFromMatches < 0) {
-    explanationReasons.push(
-      `انخفاض تدريجي (${deltaFromMatches}) لأن الأداء الميداني في النافذة المتحرّكة أقل من التقييم الأساسي.`
-    );
-  } else if (windowCount > 0 && !declineApplied) {
-    explanationReasons.push(
-      'ثبات البطاقة (±0): أداؤك الميداني متوافق مع مستواك الحالي أو لم تتكوّن بعد نافذة كافية لتغيير كبير.'
-    );
+  if (!usedEvolutionLayer) {
+    if (deltaFromMatches > 0) {
+      explanationReasons.push(
+        `ارتفاع تدريجي (+${deltaFromMatches}) بعد تطبيق منحنى تناقص العائد (${diminishing.bracket}) وحماية استقرار العيّنة.`
+      );
+    } else if (deltaFromMatches < 0) {
+      explanationReasons.push(
+        `انخفاض تدريجي (${deltaFromMatches}) لأن الأداء الميداني في النافذة المتحرّكة أقل من التقييم الأساسي.`
+      );
+    } else if (windowCount > 0 && !declineApplied) {
+      explanationReasons.push(
+        'ثبات البطاقة (±0): أداؤك الميداني متوافق مع مستواك الحالي أو لم تتكوّن بعد نافذة كافية لتغيير كبير.'
+      );
+    }
   }
   if (declineApplied) {
     explanationReasons.push(
-      'تراجع واقعي (-1): آخر 3 مباريات موثّقة متتالية كانت أقل بوضوح من مستواك الحالي.'
+      usedEvolutionLayer
+        ? 'تنبيه الفورمة: آخر 3 مباريات موثّقة متتالية كانت أقل بوضوح من مستواك الحالي.'
+        : 'تراجع واقعي (-1): آخر 3 مباريات موثّقة متتالية كانت أقل بوضوح من مستواك الحالي.'
     );
   }
   if (windowCount > 0 && windowCount < ROLLING_WINDOW_MIN) {
     explanationReasons.push(
-      `ملاحظة العيّنة: لعبت ${windowCount} من أصل ${ROLLING_WINDOW_MIN} مباريات لازمة للاستقرار الكامل، لذلك التغيّر محكوم بسقف تدريجي لمنع القفزات من مباراة واحدة.`
+      `ملاحظة العيّنة: لعبت ${windowCount} من أصل ${ROLLING_WINDOW_MIN} مباريات لازمة للاستقرار الكامل، ومستوى الثقة الحالي ${confidencePct}%.`
     );
   }
 
   return {
     baseOvr,
+    effectiveOvr,
+    effectiveStats6,
+    evolutionGrowth,
+    evolutionDelta,
+    usedEvolutionLayer,
     finalOvr,
     selfLayerOvr: baseOvr,
     performanceLayerOvr,
     captainRatingNormalized,
     sampleMaturity,
     sampleMaturityLabel,
+    confidencePct,
+    confidenceTier,
+    confidenceLabelAr,
     explanationReasons,
     deltaFromMatches,
     declineApplied,
@@ -1097,6 +1386,7 @@ const MaydanRatingApi = {
   getPitchModeMultiplier,
   sanitizeMatchResult,
   resolvePositionRole,
+  resolveDetailedMatchRole,
   getPresetStats6ForPosition,
   deriveStats6FromLegacySkills,
   normalizeStats6ToBudget,

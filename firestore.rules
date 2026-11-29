@@ -117,6 +117,13 @@ service cloud.firestore {
         get(/databases/$(database)/documents/teams/$(tid)).data.deletedAt == null;
     }
 
+    function isLegacyMainMigrationTeam(tid) {
+      return isCaptain() &&
+        isMultiFounder(tid) &&
+        isMultiTeamActive(tid) &&
+        get(/databases/$(database)/documents/teams/$(tid)).data.get('migratedFrom', '') == 'main';
+    }
+
     function isUserUnderTeamCapsBefore() {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
       return (!('ownedTeamIds' in u) || u.ownedTeamIds.size() < 3) &&
@@ -246,7 +253,8 @@ service cloud.firestore {
           next.isOrganizer == prev.isOrganizer &&
           diff.hasOnly([
             'name', 'jersey', 'age', 'height', 'weight', 'foot',
-            'primaryPos', 'secondaryPos', 'photo', 'hasPhoto', 'photoZoom', 'photoY',
+            'primaryPos', 'secondaryPos', 'position6v6', 'tacticalRoleId',
+            'photo', 'hasPhoto', 'photoZoom', 'photoY',
             'skills', 'stats6', 'roleOverride', 'top3Strengths', 'weak3Points',
             'seasonGoal', 'availableStatus', 'roleModelStarId', 'updatedAtMs', 'updatedAt'
           ]) && (
@@ -434,7 +442,223 @@ service cloud.firestore {
     }
 
     function isValidRoleOverride(r) {
-      return r is string && r in ['', 'ST', 'CAM_WINGER', 'CM', 'DEF_CB', 'GK'];
+      return r is string && r in ['', 'ST', 'CAM', 'WINGER', 'CAM_WINGER', 'CM', 'DEF_CB', 'GK'];
+    }
+
+    function isValidPosition6v6(p) {
+      return p is string && p in ['', 'GK', 'DEF', 'DM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
+    }
+
+    function isValidTacticalRoleId(t) {
+      return t is string && t.size() <= 40 && t.matches('^[a-z0-9_]*$');
+    }
+
+    function isValidRoleAtMatch(r) {
+      return r is string && r in ['', 'GK', 'DEF_CB', 'CM', 'CAM', 'WINGER', 'ST'];
+    }
+
+    function isValidGrowthStatsMap(g) {
+      return g is map &&
+        g.size() == 6 &&
+        g.PAC is int && g.PAC >= 0 && g.PAC <= 59 &&
+        g.SHO is int && g.SHO >= 0 && g.SHO <= 59 &&
+        g.PAS is int && g.PAS >= 0 && g.PAS <= 59 &&
+        g.DRI is int && g.DRI >= 0 && g.DRI <= 59 &&
+        g.DEF is int && g.DEF >= 0 && g.DEF <= 59 &&
+        g.PHY is int && g.PHY >= 0 && g.PHY <= 59;
+    }
+
+    function isZeroGrowthStats(g) {
+      return isValidGrowthStatsMap(g) &&
+        g.PAC == 0 && g.SHO == 0 && g.PAS == 0 &&
+        g.DRI == 0 && g.DEF == 0 && g.PHY == 0;
+    }
+
+    function isMonotonicGrowth(prevG, nextG) {
+      return nextG.PAC >= prevG.PAC &&
+        nextG.SHO >= prevG.SHO &&
+        nextG.PAS >= prevG.PAS &&
+        nextG.DRI >= prevG.DRI &&
+        nextG.DEF >= prevG.DEF &&
+        nextG.PHY >= prevG.PHY;
+    }
+
+    function evoCumCost(v) {
+      return v <= 70 ? (v - 40)
+        : (v <= 80 ? (30 + (v - 70) * 2)
+          : (v <= 90 ? (50 + (v - 80) * 3)
+            : (v <= 95 ? (80 + (v - 90) * 4)
+              : (100 + (v - 95) * 5))));
+    }
+
+    function evoGrowthWithinCap(base, g) {
+      return (base.PAC + g.PAC) <= 99 &&
+        (base.SHO + g.SHO) <= 99 &&
+        (base.PAS + g.PAS) <= 99 &&
+        (base.DRI + g.DRI) <= 99 &&
+        (base.DEF + g.DEF) <= 99 &&
+        (base.PHY + g.PHY) <= 99;
+    }
+
+    function evoRequiredAp(base, g) {
+      return (evoCumCost(base.PAC + g.PAC) - evoCumCost(base.PAC)) +
+        (evoCumCost(base.SHO + g.SHO) - evoCumCost(base.SHO)) +
+        (evoCumCost(base.PAS + g.PAS) - evoCumCost(base.PAS)) +
+        (evoCumCost(base.DRI + g.DRI) - evoCumCost(base.DRI)) +
+        (evoCumCost(base.DEF + g.DEF) - evoCumCost(base.DEF)) +
+        (evoCumCost(base.PHY + g.PHY) - evoCumCost(base.PHY));
+    }
+
+    function evoAvailableAp(xpEarned, xpRevoked) {
+      return xpEarned <= xpRevoked ? 0 : int((xpEarned - xpRevoked) / 80);
+    }
+
+    function evoCanonicalRole(roleAtMatch, primaryPos, position6v6) {
+      return roleAtMatch in ['GK', 'DEF_CB', 'CM', 'CAM', 'WINGER', 'ST'] ? roleAtMatch
+        : (position6v6 == 'GK' ? 'GK'
+          : (position6v6 == 'DEF' ? 'DEF_CB'
+            : (position6v6 == 'ST' ? 'ST'
+              : (position6v6 == 'CAM' ? 'CAM'
+                : (position6v6 in ['LW', 'RW'] ? 'WINGER'
+                  : (position6v6 in ['CM', 'DM'] ? 'CM'
+                    : (primaryPos == 'حارس مرمى' ? 'GK'
+                      : (primaryPos == 'مدافع' ? 'DEF_CB'
+                        : (primaryPos == 'مهاجم' ? 'ST'
+                          : (primaryPos == 'جناح' ? 'WINGER' : 'CM'))))))))));
+    }
+
+    function evoAtkTenths(role, pitchMode, goals, assists) {
+      let pm = pitchMode == '11v11' ? 220 : (pitchMode == '7v7' ? 125 : (pitchMode == '5v5' ? 85 : 100));
+      let gW = role == 'ST' ? 65 : (role == 'WINGER' ? 60 : (role == 'CAM' ? 55 : (role == 'DEF_CB' ? 45 : (role == 'GK' ? 40 : 52))));
+      let aW = role == 'ST' ? 45 : (role == 'WINGER' ? 55 : (role == 'CAM' ? 65 : (role == 'DEF_CB' ? 40 : (role == 'GK' ? 40 : 56))));
+      let cap = role == 'ST' ? 340 : (role in ['WINGER', 'CAM'] ? 320 : (role == 'DEF_CB' ? 180 : (role == 'GK' ? 140 : 240)));
+      let raw = int(((goals * gW + assists * aW) * pm) / 100);
+      return raw > cap ? cap : raw;
+    }
+
+    function evoDefTenths(role, interceptions, turnovers, minutes) {
+      let rawDef = role == 'GK' ? (interceptions * 26 > 200 ? 200 : interceptions * 26)
+        : (role == 'DEF_CB' ? (interceptions * 25 > 180 ? 180 : interceptions * 25)
+          : (role == 'CM' ? (interceptions * 24 > 180 ? 180 : interceptions * 24)
+            : (role == 'CAM' ? (interceptions * 12 > 90 ? 90 : interceptions * 12)
+              : (role == 'WINGER' ? (interceptions * 10 > 80 ? 80 : interceptions * 10)
+                : (interceptions * 7 > 60 ? 60 : interceptions * 7)))));
+      let cmEngine = (role == 'CM' && minutes >= 25 && interceptions >= 4 && turnovers <= 2) ? 40 : 0;
+      return rawDef + cmEngine;
+    }
+
+    function evoCsTenths(role, pitchMode, interceptions, goalsConceded) {
+      let invRaw = role == 'GK' ? (45 + interceptions * 14) : (35 + interceptions * 16);
+      let inv = invRaw > 100 ? 100 : invRaw;
+      let isLow = (pitchMode in ['11v11', '7v7']) ? (goalsConceded <= 1) : (goalsConceded <= 2);
+      let isHeavy = pitchMode == '11v11' ? (goalsConceded >= 4) : (pitchMode == '7v7' ? (goalsConceded >= 5) : (goalsConceded >= 6));
+      let csBase = role == 'GK'
+        ? (pitchMode == '11v11' ? 140 : (pitchMode == '5v5' ? 100 : 120))
+        : (pitchMode == '11v11' ? 130 : (pitchMode == '5v5' ? 100 : 110));
+      return !(role in ['GK', 'DEF_CB']) ? 0
+        : (goalsConceded == 0 ? int((csBase * inv) / 100)
+          : (isLow ? int(((role == 'GK' ? 60 : 50) * inv) / 100)
+            : (isHeavy ? (role == 'GK' ? (goalsConceded >= 7 ? -100 : -80) : (goalsConceded >= 7 ? -90 : -70))
+              : 0)));
+    }
+
+    function evoMatchScoreTenths(role, pitchMode, matchResult, goals, assists, interceptions, turnovers, minutes, goalsConceded) {
+      let atk = evoAtkTenths(role, pitchMode, goals, assists);
+      let defPts = evoDefTenths(role, interceptions, turnovers, minutes);
+      let csPts = evoCsTenths(role, pitchMode, interceptions, goalsConceded);
+      let toRaw = turnovers * (role in ['CM', 'DEF_CB'] ? 11 : 10);
+      let toPen = toRaw > 120 ? 120 : toRaw;
+      let indiv = atk + defPts + csPts - toPen;
+      let resPts = matchResult == 'فوز' ? (indiv < -30 ? 0 : 40)
+        : (matchResult == 'تعادل' ? 10 : (indiv >= 120 ? -10 : -30));
+      let rawDelta = indiv + resPts;
+      let cameoRaw = 35 + int((minutes * 65) / 20);
+      let cameoPct = cameoRaw > 100 ? 100 : cameoRaw;
+      let effDelta = minutes < 20 ? int((rawDelta * cameoPct) / 100) : rawDelta;
+      let score = 600 + effDelta;
+      return score < 400 ? 400 : (score > 990 ? 990 : score);
+    }
+
+    function evoMatchXp(scoreTenths) {
+      return scoreTenths <= 600 ? 40
+        : (scoreTenths >= 900 ? 100 : (40 + int(((scoreTenths - 600) * 2) / 10)));
+    }
+
+    function isValidSessionLinkedReport(data, reportId, sessionDoc) {
+      return reportId == (data.matchSessionId + '__' + data.playerId) &&
+        sessionDoc.status == 'verified' &&
+        data.playerId in sessionDoc.participantIds &&
+        data.goals <= sessionDoc.ourScore &&
+        data.assists <= sessionDoc.ourScore &&
+        data.get('goalsConceded', -1) == sessionDoc.oppScore &&
+        data.get('matchResult', '') == sessionDoc.result &&
+        data.get('pitchMode', '') == sessionDoc.pitchMode;
+    }
+
+    function isValidEvolutionProfile(data, playerId, tid) {
+      return isValidId(playerId) &&
+        data.keys().hasAll([
+          'playerId', 'ownerUid', 'teamId', 'schemaVersion',
+          'xpEarned', 'xpRevoked', 'spentAp', 'growthStats',
+          'respecCount', 'verifiedMatchesCount', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'playerId', 'ownerUid', 'teamId', 'schemaVersion',
+          'xpEarned', 'xpRevoked', 'spentAp', 'growthStats',
+          'respecCount', 'lastRespecAt', 'lastClaimAt', 'lastRespecAtMs', 'lastClaimAtMs',
+          'lastClaimLedgerId', 'lastRevokedLedgerId',
+          'verifiedMatchesCount', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.playerId == playerId &&
+        isValidId(data.ownerUid) &&
+        data.teamId == tid &&
+        data.schemaVersion is int && data.schemaVersion == 1 &&
+        data.xpEarned is int && data.xpEarned >= 0 && data.xpEarned <= 500000 &&
+        data.xpRevoked is int && data.xpRevoked >= 0 && data.xpRevoked <= data.xpEarned &&
+        data.spentAp is int && data.spentAp >= 0 && data.spentAp <= evoAvailableAp(data.xpEarned, data.xpRevoked) &&
+        isValidGrowthStatsMap(data.growthStats) &&
+        data.respecCount is int && data.respecCount >= 0 && data.respecCount <= 1000 &&
+        (!('lastRespecAt' in data) || data.lastRespecAt == null || data.lastRespecAt is timestamp) &&
+        (!('lastClaimAt' in data) || data.lastClaimAt == null || data.lastClaimAt is timestamp) &&
+        (!('lastRespecAtMs' in data) || data.lastRespecAtMs == null || (data.lastRespecAtMs is int && data.lastRespecAtMs >= 1000000000000)) &&
+        (!('lastClaimAtMs' in data) || data.lastClaimAtMs == null || (data.lastClaimAtMs is int && data.lastClaimAtMs >= 1000000000000)) &&
+        (!('lastClaimLedgerId' in data) || (data.lastClaimLedgerId is string && data.lastClaimLedgerId.size() <= 160)) &&
+        (!('lastRevokedLedgerId' in data) || (data.lastRevokedLedgerId is string && data.lastRevokedLedgerId.size() <= 160)) &&
+        data.verifiedMatchesCount is int && data.verifiedMatchesCount >= 0 && data.verifiedMatchesCount <= 5000 &&
+        (!('updatedAtMs' in data) || (data.updatedAtMs is int && data.updatedAtMs >= 0)) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidEvolutionLedgerEntry(data, entryId, tid) {
+      return isValidId(entryId) &&
+        data.keys().hasAll([
+          'id', 'playerId', 'ownerUid', 'teamId', 'matchSessionId', 'reportId',
+          'roleAtMatch', 'pitchMode', 'matchResult', 'scoreTenths', 'xpAwarded',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'playerId', 'ownerUid', 'teamId', 'matchSessionId', 'reportId',
+          'roleAtMatch', 'pitchMode', 'matchResult', 'scoreTenths', 'matchScore',
+          'xpAwarded', 'status', 'createdAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == entryId &&
+        isValidId(data.playerId) &&
+        isValidId(data.ownerUid) &&
+        data.teamId == tid &&
+        isValidId(data.matchSessionId) &&
+        data.reportId == entryId &&
+        entryId == (data.matchSessionId + '__' + data.playerId) &&
+        data.roleAtMatch in ['GK', 'DEF_CB', 'CM', 'CAM', 'WINGER', 'ST'] &&
+        data.pitchMode in ['5v5', '6v6', '7v7', '11v11'] &&
+        data.matchResult in ['فوز', 'تعادل', 'خسارة'] &&
+        data.scoreTenths is int && data.scoreTenths >= 400 && data.scoreTenths <= 990 &&
+        (!('matchScore' in data) || (data.matchScore is number && data.matchScore >= 40 && data.matchScore <= 99)) &&
+        data.xpAwarded is int && data.xpAwarded >= 40 && data.xpAwarded <= 100 &&
+        data.status in ['active', 'revoked'] &&
+        (!('createdAtMs' in data) || (data.createdAtMs is int && data.createdAtMs >= 1000000000000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
     }
 
     function isValidVoteBucket(v) {
@@ -515,6 +739,7 @@ service cloud.firestore {
         d.keys().hasOnly([
           'id', 'uid', 'ownerUid', 'teamId', 'name', 'role', 'isOrganizer',
           'jersey', 'age', 'height', 'weight', 'foot', 'primaryPos', 'secondaryPos',
+          'position6v6', 'tacticalRoleId',
           'photo', 'hasPhoto', 'photoZoom', 'photoY', 'skills', 'stats6', 'roleOverride',
           'top3Strengths', 'weak3Points', 'seasonGoal', 'availableStatus',
           'roleModelStarId', 'joinedAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
@@ -533,13 +758,15 @@ service cloud.firestore {
         d.get('foot', 'يمين') in ['يمين', 'يسار', 'كلتاهما'] &&
         d.primaryPos in ['حارس مرمى', 'مدافع', 'لاعب وسط', 'جناح', 'مهاجم'] &&
         d.get('secondaryPos', 'لا يوجد') in ['لا يوجد', 'حارس مرمى', 'مدافع', 'لاعب وسط', 'جناح', 'مهاجم'] &&
+        (!('position6v6' in d) || isValidPosition6v6(d.position6v6)) &&
+        (!('tacticalRoleId' in d) || isValidTacticalRoleId(d.tacticalRoleId)) &&
         (!('photo' in d) || (d.photo is string && d.photo.size() <= 250000 && (d.photo == '' || d.photo.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')))) &&
         d.get('hasPhoto', false) is bool &&
         (!('photoZoom' in d) || (d.photoZoom >= 90 && d.photoZoom <= 160)) &&
         (!('photoY' in d) || (d.photoY >= 0 && d.photoY <= 60)) &&
         isValidSkillsMap(d.skills) &&
         (!('stats6' in d) || isValidStats6Map(d.stats6)) &&
-        d.get('roleOverride', '') in ['', 'ST', 'CAM_WINGER', 'CM', 'DEF_CB', 'GK'] &&
+        isValidRoleOverride(d.get('roleOverride', '')) &&
         (!('top3Strengths' in d) || (d.top3Strengths is string && d.top3Strengths.size() <= 200)) &&
         (!('weak3Points' in d) || (d.weak3Points is string && d.weak3Points.size() <= 200)) &&
         (!('seasonGoal' in d) || (d.seasonGoal is string && d.seasonGoal.size() <= 200)) &&
@@ -720,7 +947,8 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'teamId', 'ownerUid', 'name', 'role', 'jersey', 'primaryPos', 'skills', 'availableStatus', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly([
           'id', 'teamId', 'ownerUid', 'name', 'role', 'jersey', 'age', 'height', 'weight',
-          'foot', 'primaryPos', 'secondaryPos', 'photoZoom', 'photoY', 'hasPhoto',
+          'foot', 'primaryPos', 'secondaryPos', 'position6v6', 'tacticalRoleId',
+          'photoZoom', 'photoY', 'hasPhoto',
           'skills', 'stats6', 'roleOverride', 'top3Strengths', 'weak3Points', 'seasonGoal', 'availability',
           'availableStatus', 'roleModelStarId', 'referredBy', 'createdAt', 'updatedAt'
         ]) &&
@@ -737,6 +965,8 @@ service cloud.firestore {
         (!('foot' in data) || isValidFoot(data.foot)) &&
         isValidPos(data.primaryPos) &&
         (!('secondaryPos' in data) || isValidSecondaryPos(data.secondaryPos)) &&
+        (!('position6v6' in data) || isValidPosition6v6(data.position6v6)) &&
+        (!('tacticalRoleId' in data) || isValidTacticalRoleId(data.tacticalRoleId)) &&
         (!('photoZoom' in data) || (data.photoZoom is number && data.photoZoom >= 90 && data.photoZoom <= 160)) &&
         (!('photoY' in data) || (data.photoY is number && data.photoY >= 0 && data.photoY <= 60)) &&
         (!('hasPhoto' in data) || data.hasPhoto is bool) &&
@@ -832,8 +1062,8 @@ service cloud.firestore {
         data.teamId == tid &&
         isValidDateStr(data.date) &&
         data.opponent is string && data.opponent.size() >= 1 && data.opponent.size() <= 80 &&
-        data.ourScore is number && data.ourScore >= 0 && data.ourScore <= 99 &&
-        data.oppScore is number && data.oppScore >= 0 && data.oppScore <= 99 &&
+        data.ourScore is int && data.ourScore >= 0 && data.ourScore <= 99 &&
+        data.oppScore is int && data.oppScore >= 0 && data.oppScore <= 99 &&
         data.result in ['فوز', 'تعادل', 'خسارة'] &&
         isValidId(data.createdBy) &&
         data.createdAt is timestamp;
@@ -851,7 +1081,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'teamId', 'playerId', 'ownerUid', 'playerName', 'opponent', 'goals', 'assists', 'minutes',
           'interceptions', 'turnovers', 'rating', 'rpe', 'bestMoment', 'worstMoment', 'motmVote',
-          'pitchMode', 'matchResult', 'goalsConceded', 'matchSessionId',
+          'pitchMode', 'matchResult', 'goalsConceded', 'matchSessionId', 'roleAtMatch',
           'confirmedByUids', 'verified', 'createdAtMs', 'createdAt', 'updatedAt'
         ]) &&
         data.teamId == tid &&
@@ -859,11 +1089,11 @@ service cloud.firestore {
         data.ownerUid is string && data.ownerUid.size() <= 128 &&
         data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 80 &&
         data.opponent is string && data.opponent.size() >= 1 && data.opponent.size() <= 80 &&
-        data.goals is number && data.goals >= 0 && data.goals <= 12 &&
-        data.assists is number && data.assists >= 0 && data.assists <= 12 &&
-        data.minutes is number && data.minutes >= 1 && data.minutes <= 180 &&
-        (!('interceptions' in data) || (data.interceptions is number && data.interceptions >= 0 && data.interceptions <= 60)) &&
-        (!('turnovers' in data) || (data.turnovers is number && data.turnovers >= 0 && data.turnovers <= 60)) &&
+        data.goals is int && data.goals >= 0 && data.goals <= 12 &&
+        data.assists is int && data.assists >= 0 && data.assists <= 12 &&
+        data.minutes is int && data.minutes >= 1 && data.minutes <= 180 &&
+        (!('interceptions' in data) || (data.interceptions is int && data.interceptions >= 0 && data.interceptions <= 60)) &&
+        (!('turnovers' in data) || (data.turnovers is int && data.turnovers >= 0 && data.turnovers <= 60)) &&
         data.rating is number && data.rating >= 1 && data.rating <= 10 &&
         (!('rpe' in data) || (data.rpe is number && data.rpe >= 1 && data.rpe <= 10)) &&
         (!('bestMoment' in data) || (data.bestMoment is string && data.bestMoment.size() <= 200)) &&
@@ -871,8 +1101,9 @@ service cloud.firestore {
         (!('motmVote' in data) || (data.motmVote is string && data.motmVote.size() <= 128)) &&
         (!('pitchMode' in data) || data.pitchMode in ['5v5', '6v6', '7v7', '11v11']) &&
         (!('matchResult' in data) || data.matchResult in ['فوز', 'تعادل', 'خسارة']) &&
-        (!('goalsConceded' in data) || (data.goalsConceded is number && data.goalsConceded >= 0 && data.goalsConceded <= 30)) &&
+        (!('goalsConceded' in data) || (data.goalsConceded is int && data.goalsConceded >= 0 && data.goalsConceded <= 30)) &&
         (!('matchSessionId' in data) || (data.matchSessionId is string && data.matchSessionId.size() <= 128 && (data.matchSessionId == '' || isValidId(data.matchSessionId)))) &&
+        (!('roleAtMatch' in data) || isValidRoleAtMatch(data.roleAtMatch)) &&
         data.confirmedByUids is list && data.confirmedByUids.size() <= 30 &&
         data.verified is bool &&
         data.createdAtMs is int && data.createdAtMs >= 1000000000000 &&
@@ -1046,13 +1277,13 @@ service cloud.firestore {
         isValidDateStr(data.date) &&
         data.opponent is string && data.opponent.size() >= 1 && data.opponent.size() <= 80 &&
         data.pitchMode in ['5v5', '6v6', '7v7', '11v11'] &&
-        data.ourScore is number && data.ourScore >= 0 && data.ourScore <= 99 &&
-        data.oppScore is number && data.oppScore >= 0 && data.oppScore <= 99 &&
+        data.ourScore is int && data.ourScore >= 0 && data.ourScore <= 99 &&
+        data.oppScore is int && data.oppScore >= 0 && data.oppScore <= 99 &&
         data.result in ['فوز', 'تعادل', 'خسارة'] &&
         isValidId(data.createdBy) &&
         data.participantIds is list && data.participantIds.size() >= 2 && data.participantIds.size() <= 22 &&
         data.confirmers is list && data.confirmers.size() >= 1 && data.confirmers.size() <= 22 &&
-        data.status in ['draft', 'verified'] &&
+        data.status in ['draft', 'verified', 'cancelled'] &&
         data.votingOpen is bool &&
         data.voterUids is list && data.voterUids.size() <= 22 &&
         data.createdAt is timestamp &&
@@ -1361,6 +1592,15 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().id == existing().id &&
         incoming().teamId == existing().teamId && (
+          !incoming().diff(existing()).affectedKeys().hasAny(['stats6']) ||
+          !exists(/databases/$(database)/documents/evolutionProfiles/$(playerId)) ||
+          get(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data.spentAp == 0 ||
+          (
+            existsAfter(/databases/$(database)/documents/evolutionProfiles/$(playerId)) &&
+            getAfter(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data.spentAp == 0 &&
+            isZeroGrowthStats(getAfter(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data.growthStats)
+          )
+        ) && (
           isCaptain() ||
           (
             existing().ownerUid == request.auth.uid &&
@@ -1368,7 +1608,8 @@ service cloud.firestore {
             incoming().role == existing().role &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'jersey', 'age', 'height', 'weight', 'foot',
-              'primaryPos', 'secondaryPos', 'photoZoom', 'photoY', 'hasPhoto',
+              'primaryPos', 'secondaryPos', 'position6v6', 'tacticalRoleId',
+              'photoZoom', 'photoY', 'hasPhoto',
               'skills', 'stats6', 'roleOverride', 'top3Strengths', 'weak3Points', 'seasonGoal',
               'availability', 'availableStatus', 'roleModelStarId', 'updatedAt'
             ]) &&
@@ -1520,6 +1761,17 @@ service cloud.firestore {
         incoming().confirmedByUids.size() == 0 &&
         incoming().verified == false &&
         incoming().createdAt == request.time && (
+          !('matchSessionId' in incoming()) ||
+          incoming().matchSessionId == '' ||
+          (
+            exists(/databases/$(database)/documents/matchSessions/$(incoming().matchSessionId)) &&
+            isValidSessionLinkedReport(
+              incoming(),
+              reportId,
+              get(/databases/$(database)/documents/matchSessions/$(incoming().matchSessionId)).data
+            )
+          )
+        ) && (
           isCaptain() ||
           (
             incoming().playerId == request.auth.uid &&
@@ -1545,7 +1797,14 @@ service cloud.firestore {
         incoming().confirmedByUids.size() == existing().confirmedByUids.size() + 1 &&
         incoming().verified == true &&
         incoming().diff(existing()).affectedKeys().hasOnly(['confirmedByUids', 'verified', 'updatedAt']);
-      allow delete: if isVerifiedUser() && isValidId(reportId) && isCaptain();
+      allow delete: if isVerifiedUser() &&
+        isValidId(reportId) &&
+        isCaptain() && (
+          existing().get('matchSessionId', '') == '' ||
+          !exists(/databases/$(database)/documents/evolutionLedger/$(existing().matchSessionId + '__' + existing().playerId)) ||
+          get(/databases/$(database)/documents/evolutionLedger/$(existing().matchSessionId + '__' + existing().playerId)).data.status == 'revoked' ||
+          getAfter(/databases/$(database)/documents/evolutionLedger/$(existing().matchSessionId + '__' + existing().playerId)).data.status == 'revoked'
+        );
     }
 
     // Report Cooldown (Legacy Single-Team)
@@ -1744,10 +2003,17 @@ service cloud.firestore {
             existing().votingOpen == true &&
             incoming().diff(existing()).affectedKeys().hasOnly(['votingOpen', 'updatedAt']) &&
             incoming().votingOpen == false
+          ) ||
+          (
+            isCaptain() &&
+            existing().status == 'verified' &&
+            incoming().status == 'cancelled' &&
+            incoming().votingOpen == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'votingOpen', 'updatedAt'])
           )
         );
 
-      allow delete: if isVerifiedUser() && isValidId(sessionId) && isCaptain();
+      allow delete: if isVerifiedUser() && isValidId(sessionId) && isCaptain() && existing().status == 'draft';
     }
 
     // PRIVATE Secret Match Ballots (Legacy Single-Team)
@@ -1905,6 +2171,196 @@ service cloud.firestore {
       allow delete: if isVerifiedUser() && isValidId(articleId) && isCaptain();
     }
 
+    // Player Evolution Profiles (Legacy Single-Team)
+    match /evolutionProfiles/{playerId} {
+      allow get: if isVerifiedUser() && isValidId(playerId) && isTeamMember();
+      allow list: if isVerifiedUser() && resource.data.teamId == 'main' && isTeamMember();
+
+      allow create: if isVerifiedUser() &&
+        isTeamMember() &&
+        playerId == request.auth.uid &&
+        incoming().ownerUid == request.auth.uid &&
+        isValidEvolutionProfile(incoming(), playerId, 'main') &&
+        incoming().createdAt == request.time &&
+        incoming().xpRevoked == 0 &&
+        incoming().spentAp == 0 &&
+        isZeroGrowthStats(incoming().growthStats) &&
+        incoming().respecCount == 0 &&
+        incoming().get('lastRespecAt', null) == null &&
+        incoming().get('lastRespecAtMs', null) == null && (
+          (
+            incoming().xpEarned == 0 &&
+            incoming().verifiedMatchesCount == 0 &&
+            incoming().get('lastClaimLedgerId', '') == ''
+          ) || (
+            incoming().get('lastClaimLedgerId', '') != '' &&
+            !exists(/databases/$(database)/documents/evolutionLedger/$(incoming().lastClaimLedgerId)) &&
+            existsAfter(/databases/$(database)/documents/evolutionLedger/$(incoming().lastClaimLedgerId)) &&
+            getAfter(/databases/$(database)/documents/evolutionLedger/$(incoming().lastClaimLedgerId)).data.playerId == playerId &&
+            getAfter(/databases/$(database)/documents/evolutionLedger/$(incoming().lastClaimLedgerId)).data.status == 'active' &&
+            incoming().xpEarned == getAfter(/databases/$(database)/documents/evolutionLedger/$(incoming().lastClaimLedgerId)).data.xpAwarded &&
+            incoming().verifiedMatchesCount == 1 &&
+            incoming().lastClaimAt == request.time
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isTeamMember() &&
+        isValidEvolutionProfile(incoming(), playerId, 'main') &&
+        incoming().playerId == existing().playerId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().teamId == existing().teamId &&
+        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) && (
+          // A. Claim Verified Match XP (Owner only, paired atomically with new Ledger doc)
+          (
+            playerId == request.auth.uid &&
+            incoming().get('lastClaimLedgerId', '') != '' &&
+            incoming().get('lastClaimLedgerId', '') != existing().get('lastClaimLedgerId', '') &&
+            !exists(/databases/$(database)/documents/evolutionLedger/$(incoming().lastClaimLedgerId)) &&
+            existsAfter(/databases/$(database)/documents/evolutionLedger/$(incoming().lastClaimLedgerId)) &&
+            getAfter(/databases/$(database)/documents/evolutionLedger/$(incoming().lastClaimLedgerId)).data.playerId == playerId &&
+            getAfter(/databases/$(database)/documents/evolutionLedger/$(incoming().lastClaimLedgerId)).data.status == 'active' &&
+            incoming().xpEarned == existing().xpEarned + getAfter(/databases/$(database)/documents/evolutionLedger/$(incoming().lastClaimLedgerId)).data.xpAwarded &&
+            incoming().xpRevoked == existing().xpRevoked &&
+            incoming().spentAp == existing().spentAp &&
+            incoming().growthStats == existing().growthStats &&
+            incoming().respecCount == existing().respecCount &&
+            incoming().get('lastRespecAt', null) == existing().get('lastRespecAt', null) &&
+            incoming().get('lastRespecAtMs', null) == existing().get('lastRespecAtMs', null) &&
+            incoming().verifiedMatchesCount == existing().verifiedMatchesCount + 1 &&
+            incoming().lastClaimAt == request.time
+          ) ||
+          // B. Spend / Allocate AP (Owner only, monotonic non-decreasing growth, closed-form cost check)
+          (
+            playerId == request.auth.uid &&
+            incoming().xpEarned == existing().xpEarned &&
+            incoming().xpRevoked == existing().xpRevoked &&
+            incoming().respecCount == existing().respecCount &&
+            incoming().get('lastRespecAt', null) == existing().get('lastRespecAt', null) &&
+            incoming().get('lastRespecAtMs', null) == existing().get('lastRespecAtMs', null) &&
+            incoming().verifiedMatchesCount == existing().verifiedMatchesCount &&
+            isMonotonicGrowth(existing().growthStats, incoming().growthStats) &&
+            exists(/databases/$(database)/documents/players/$(playerId)) &&
+            'stats6' in get(/databases/$(database)/documents/players/$(playerId)).data &&
+            evoGrowthWithinCap(get(/databases/$(database)/documents/players/$(playerId)).data.stats6, incoming().growthStats) &&
+            incoming().spentAp == evoRequiredAp(get(/databases/$(database)/documents/players/$(playerId)).data.stats6, incoming().growthStats) &&
+            incoming().spentAp <= evoAvailableAp(existing().xpEarned, existing().xpRevoked)
+          ) ||
+          // C. Safe Respec (Owner only, 1st free, 7-day cooldown thereafter via trusted serverTimestamp)
+          (
+            playerId == request.auth.uid &&
+            incoming().xpEarned == existing().xpEarned &&
+            incoming().xpRevoked == existing().xpRevoked &&
+            incoming().verifiedMatchesCount == existing().verifiedMatchesCount &&
+            existing().spentAp > 0 &&
+            incoming().spentAp == 0 &&
+            isZeroGrowthStats(incoming().growthStats) &&
+            incoming().respecCount == existing().respecCount + 1 &&
+            incoming().lastRespecAt == request.time && (
+              existing().respecCount == 0 ||
+              (existing().get('lastRespecAt', null) is timestamp && request.time.toMillis() >= existing().lastRespecAt.toMillis() + 604800000)
+            )
+          ) ||
+          // D. Atomic Reset when Base Card stats6 changes (Owner or Captain)
+          (
+            (playerId == request.auth.uid || isCaptain()) &&
+            incoming().xpEarned == existing().xpEarned &&
+            incoming().xpRevoked == existing().xpRevoked &&
+            incoming().respecCount == existing().respecCount &&
+            incoming().get('lastRespecAt', null) == existing().get('lastRespecAt', null) &&
+            incoming().get('lastRespecAtMs', null) == existing().get('lastRespecAtMs', null) &&
+            incoming().verifiedMatchesCount == existing().verifiedMatchesCount &&
+            incoming().spentAp == 0 &&
+            isZeroGrowthStats(incoming().growthStats) &&
+            exists(/databases/$(database)/documents/players/$(playerId)) &&
+            existsAfter(/databases/$(database)/documents/players/$(playerId)) &&
+            getAfter(/databases/$(database)/documents/players/$(playerId)).data.get('stats6', {}) != get(/databases/$(database)/documents/players/$(playerId)).data.get('stats6', {})
+          ) ||
+          // E. Atomic Revocation on Report Deletion (Captain only)
+          (
+            isCaptain() &&
+            incoming().xpEarned == existing().xpEarned &&
+            incoming().respecCount == existing().respecCount &&
+            incoming().get('lastRespecAt', null) == existing().get('lastRespecAt', null) &&
+            incoming().get('lastRespecAtMs', null) == existing().get('lastRespecAtMs', null) &&
+            incoming().get('lastRevokedLedgerId', '') != '' &&
+            exists(/databases/$(database)/documents/evolutionLedger/$(incoming().lastRevokedLedgerId)) &&
+            get(/databases/$(database)/documents/evolutionLedger/$(incoming().lastRevokedLedgerId)).data.playerId == playerId &&
+            get(/databases/$(database)/documents/evolutionLedger/$(incoming().lastRevokedLedgerId)).data.status == 'active' &&
+            getAfter(/databases/$(database)/documents/evolutionLedger/$(incoming().lastRevokedLedgerId)).data.status == 'revoked' &&
+            incoming().xpRevoked == existing().xpRevoked + get(/databases/$(database)/documents/evolutionLedger/$(incoming().lastRevokedLedgerId)).data.xpAwarded &&
+            incoming().verifiedMatchesCount == (existing().verifiedMatchesCount > 0 ? existing().verifiedMatchesCount - 1 : 0) && (
+              (
+                incoming().spentAp == existing().spentAp &&
+                incoming().growthStats == existing().growthStats &&
+                incoming().spentAp <= evoAvailableAp(incoming().xpEarned, incoming().xpRevoked)
+              ) || (
+                incoming().spentAp == 0 &&
+                isZeroGrowthStats(incoming().growthStats)
+              )
+            )
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(playerId) && isCaptain();
+    }
+
+    // Player Evolution Ledger (Legacy Single-Team — Immutable Audit Log)
+    match /evolutionLedger/{entryId} {
+      allow get: if isVerifiedUser() && isValidId(entryId) && isTeamMember() && (resource.data.ownerUid == request.auth.uid || isCaptain());
+      allow list: if isVerifiedUser() && resource.data.teamId == 'main' && isTeamMember() && (resource.data.ownerUid == request.auth.uid || isCaptain());
+
+      allow create: if isVerifiedUser() &&
+        isTeamMember() &&
+        isValidEvolutionLedgerEntry(incoming(), entryId, 'main') &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().playerId == request.auth.uid &&
+        incoming().status == 'active' &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/reports/$(entryId)) &&
+        get(/databases/$(database)/documents/reports/$(entryId)).data.verified == true &&
+        get(/databases/$(database)/documents/reports/$(entryId)).data.playerId == request.auth.uid &&
+        get(/databases/$(database)/documents/reports/$(entryId)).data.matchSessionId == incoming().matchSessionId &&
+        exists(/databases/$(database)/documents/matchSessions/$(incoming().matchSessionId)) &&
+        isValidSessionLinkedReport(
+          get(/databases/$(database)/documents/reports/$(entryId)).data,
+          entryId,
+          get(/databases/$(database)/documents/matchSessions/$(incoming().matchSessionId)).data
+        ) &&
+        incoming().pitchMode == get(/databases/$(database)/documents/matchSessions/$(incoming().matchSessionId)).data.pitchMode &&
+        incoming().matchResult == get(/databases/$(database)/documents/matchSessions/$(incoming().matchSessionId)).data.result &&
+        incoming().roleAtMatch == evoCanonicalRole(
+          get(/databases/$(database)/documents/reports/$(entryId)).data.get('roleAtMatch', ''),
+          get(/databases/$(database)/documents/players/$(request.auth.uid)).data.primaryPos,
+          get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('position6v6', '')
+        ) &&
+        incoming().scoreTenths == evoMatchScoreTenths(
+          incoming().roleAtMatch,
+          incoming().pitchMode,
+          incoming().matchResult,
+          get(/databases/$(database)/documents/reports/$(entryId)).data.goals,
+          get(/databases/$(database)/documents/reports/$(entryId)).data.assists,
+          get(/databases/$(database)/documents/reports/$(entryId)).data.get('interceptions', 0),
+          get(/databases/$(database)/documents/reports/$(entryId)).data.get('turnovers', 0),
+          get(/databases/$(database)/documents/reports/$(entryId)).data.minutes,
+          get(/databases/$(database)/documents/matchSessions/$(incoming().matchSessionId)).data.oppScore
+        ) &&
+        incoming().xpAwarded == evoMatchXp(incoming().scoreTenths) &&
+        existsAfter(/databases/$(database)/documents/evolutionProfiles/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/evolutionProfiles/$(request.auth.uid)).data.lastClaimLedgerId == entryId;
+
+      allow update: if isVerifiedUser() &&
+        isCaptain() &&
+        isValidEvolutionLedgerEntry(incoming(), entryId, 'main') &&
+        existing().status == 'active' &&
+        incoming().status == 'revoked' &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        existsAfter(/databases/$(database)/documents/evolutionProfiles/$(existing().playerId)) &&
+        getAfter(/databases/$(database)/documents/evolutionProfiles/$(existing().playerId)).data.lastRevokedLedgerId == entryId;
+
+      allow delete: if false;
+    }
+
     // ==================== 4. PHASE 6: MULTI-TEAM ISOLATED TENANCY (/teams/{teamId}) ====================
     // Zero cross-team visibility; Platform Owners (admins/{uid}) have ZERO access to other teams unless member/founder.
 
@@ -1970,7 +2426,16 @@ service cloud.firestore {
           request.resource.data.uid == resource.data.uid &&
           request.resource.data.teamId == resource.data.teamId &&
           exists(/databases/$(database)/documents/teams/$(teamId)) &&
-          canUpdateMultiMember(teamId, resource.data, request.resource.data);
+          canUpdateMultiMember(teamId, resource.data, request.resource.data) && (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['stats6']) ||
+            !exists(/databases/$(database)/documents/teams/$(teamId)/evolutionProfiles/$(memberId)) ||
+            get(/databases/$(database)/documents/teams/$(teamId)/evolutionProfiles/$(memberId)).data.spentAp == 0 ||
+            (
+              existsAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionProfiles/$(memberId)) &&
+              getAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionProfiles/$(memberId)).data.spentAp == 0 &&
+              isZeroGrowthStats(getAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionProfiles/$(memberId)).data.growthStats)
+            )
+          );
 
         allow delete: if isVerifiedUser() && isValidId(memberId) && (
           (isMultiFounder(teamId) && memberId != request.auth.uid) ||
@@ -2088,15 +2553,45 @@ service cloud.firestore {
           isMultiTeamActive(teamId) &&
           isValidReportForTeam(incoming(), teamId) &&
           isMultiMember(teamId) && (
-            isMultiFounder(teamId) ||
+            // Standard new report (always starts unverified; peer confirmation required)
             (
               incoming().confirmedByUids.size() == 0 &&
               incoming().verified == false &&
-              incoming().createdAt == request.time &&
-              incoming().playerId == request.auth.uid &&
-              incoming().ownerUid == request.auth.uid &&
-              existsAfter(/databases/$(database)/documents/teams/$(teamId)/reportThrottle/$(request.auth.uid)) &&
-              getAfter(/databases/$(database)/documents/teams/$(teamId)/reportThrottle/$(request.auth.uid)).data.updatedAt == request.time
+              incoming().createdAt == request.time && (
+                !('matchSessionId' in incoming()) ||
+                incoming().matchSessionId == '' ||
+                (
+                  exists(/databases/$(database)/documents/teams/$(teamId)/matchSessions/$(incoming().matchSessionId)) &&
+                  isValidSessionLinkedReport(
+                    incoming(),
+                    reportId,
+                    get(/databases/$(database)/documents/teams/$(teamId)/matchSessions/$(incoming().matchSessionId)).data
+                  )
+                )
+              ) && (
+                isMultiFounder(teamId) ||
+                (
+                  incoming().playerId == request.auth.uid &&
+                  incoming().ownerUid == request.auth.uid &&
+                  existsAfter(/databases/$(database)/documents/teams/$(teamId)/reportThrottle/$(request.auth.uid)) &&
+                  getAfter(/databases/$(database)/documents/teams/$(teamId)/reportThrottle/$(request.auth.uid)).data.updatedAt == request.time
+                )
+              )
+            ) ||
+            // Source-verified Legacy (main) -> Multi-Team Migration Copy (exact parity with /reports/{reportId})
+            (
+              isLegacyMainMigrationTeam(teamId) &&
+              exists(/databases/$(database)/documents/reports/$(reportId)) &&
+              incoming().playerId == get(/databases/$(database)/documents/reports/$(reportId)).data.playerId &&
+              incoming().ownerUid == get(/databases/$(database)/documents/reports/$(reportId)).data.ownerUid &&
+              incoming().goals == get(/databases/$(database)/documents/reports/$(reportId)).data.goals &&
+              incoming().assists == get(/databases/$(database)/documents/reports/$(reportId)).data.assists &&
+              incoming().minutes == get(/databases/$(database)/documents/reports/$(reportId)).data.minutes &&
+              incoming().verified == get(/databases/$(database)/documents/reports/$(reportId)).data.verified &&
+              incoming().confirmedByUids == get(/databases/$(database)/documents/reports/$(reportId)).data.confirmedByUids &&
+              incoming().createdAt == get(/databases/$(database)/documents/reports/$(reportId)).data.createdAt &&
+              incoming().createdAtMs == get(/databases/$(database)/documents/reports/$(reportId)).data.createdAtMs &&
+              incoming().get('matchSessionId', '') == get(/databases/$(database)/documents/reports/$(reportId)).data.get('matchSessionId', '')
             )
           );
 
@@ -2119,7 +2614,14 @@ service cloud.firestore {
           incoming().verified == true &&
           incoming().diff(existing()).affectedKeys().hasOnly(['confirmedByUids', 'verified', 'updatedAt']);
 
-        allow delete: if isVerifiedUser() && isValidId(reportId) && isMultiFounder(teamId);
+        allow delete: if isVerifiedUser() &&
+          isValidId(reportId) &&
+          isMultiFounder(teamId) && (
+            existing().get('matchSessionId', '') == '' ||
+            !exists(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(existing().matchSessionId + '__' + existing().playerId)) ||
+            get(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(existing().matchSessionId + '__' + existing().playerId)).data.status == 'revoked' ||
+            getAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(existing().matchSessionId + '__' + existing().playerId)).data.status == 'revoked'
+          );
       }
 
       // 4.7 Server-Enforced 45-Minute Report Cooldown
@@ -2292,15 +2794,30 @@ service cloud.firestore {
         allow create: if isVerifiedUser() &&
           isMultiTeamActive(teamId) &&
           isValidMatchSessionForTeam(incoming(), teamId, sessionId) &&
-          isMultiMember(teamId) &&
-          incoming().createdBy == request.auth.uid &&
-          incoming().createdAt == request.time &&
-          incoming().status == 'draft' &&
-          incoming().votingOpen == false &&
-          incoming().confirmers.size() == 1 &&
-          request.auth.uid in incoming().confirmers &&
-          request.auth.uid in incoming().participantIds &&
-          incoming().voterUids.size() == 0;
+          isMultiMember(teamId) && (
+            (
+              incoming().createdBy == request.auth.uid &&
+              incoming().createdAt == request.time &&
+              incoming().status == 'draft' &&
+              incoming().votingOpen == false &&
+              incoming().confirmers.size() == 1 &&
+              request.auth.uid in incoming().confirmers &&
+              request.auth.uid in incoming().participantIds &&
+              incoming().voterUids.size() == 0
+            ) || (
+              isLegacyMainMigrationTeam(teamId) &&
+              exists(/databases/$(database)/documents/matchSessions/$(sessionId)) &&
+              incoming().createdBy == get(/databases/$(database)/documents/matchSessions/$(sessionId)).data.createdBy &&
+              incoming().createdAt == get(/databases/$(database)/documents/matchSessions/$(sessionId)).data.createdAt &&
+              incoming().status == get(/databases/$(database)/documents/matchSessions/$(sessionId)).data.status &&
+              incoming().confirmers == get(/databases/$(database)/documents/matchSessions/$(sessionId)).data.confirmers &&
+              incoming().participantIds == get(/databases/$(database)/documents/matchSessions/$(sessionId)).data.participantIds &&
+              incoming().ourScore == get(/databases/$(database)/documents/matchSessions/$(sessionId)).data.ourScore &&
+              incoming().oppScore == get(/databases/$(database)/documents/matchSessions/$(sessionId)).data.oppScore &&
+              incoming().result == get(/databases/$(database)/documents/matchSessions/$(sessionId)).data.result &&
+              incoming().pitchMode == get(/databases/$(database)/documents/matchSessions/$(sessionId)).data.pitchMode
+            )
+          );
 
         allow update: if isVerifiedUser() &&
           isMultiTeamActive(teamId) &&
@@ -2345,10 +2862,17 @@ service cloud.firestore {
               existing().votingOpen == true &&
               incoming().diff(existing()).affectedKeys().hasOnly(['votingOpen', 'updatedAt']) &&
               incoming().votingOpen == false
+            ) ||
+            (
+              isMultiFounder(teamId) &&
+              existing().status == 'verified' &&
+              incoming().status == 'cancelled' &&
+              incoming().votingOpen == false &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'votingOpen', 'updatedAt'])
             )
           );
 
-        allow delete: if isVerifiedUser() && isValidId(sessionId) && isMultiFounder(teamId);
+        allow delete: if isVerifiedUser() && isValidId(sessionId) && isMultiFounder(teamId) && existing().status == 'draft';
       }
 
       // 4.17 Private Secret Match Ballots
@@ -2434,14 +2958,28 @@ service cloud.firestore {
         allow create: if isVerifiedUser() &&
           isMultiTeamActive(teamId) &&
           isValidMissionClaimForTeam(incoming(), teamId, claimId) &&
-          isMultiMember(teamId) &&
-          incoming().claimantUid == request.auth.uid &&
-          incoming().status == 'pending' &&
-          incoming().approverUids.size() == 0 &&
-          incoming().rejectorUids.size() == 0 &&
-          incoming().createdAt == request.time &&
-          exists(/databases/$(database)/documents/teams/$(teamId)/members/$(incoming().verifierUids[0])) &&
-          exists(/databases/$(database)/documents/teams/$(teamId)/members/$(incoming().verifierUids[1]));
+          isMultiMember(teamId) && (
+            (
+              incoming().claimantUid == request.auth.uid &&
+              incoming().status == 'pending' &&
+              incoming().approverUids.size() == 0 &&
+              incoming().rejectorUids.size() == 0 &&
+              incoming().createdAt == request.time &&
+              exists(/databases/$(database)/documents/teams/$(teamId)/members/$(incoming().verifierUids[0])) &&
+              exists(/databases/$(database)/documents/teams/$(teamId)/members/$(incoming().verifierUids[1]))
+            ) || (
+              isLegacyMainMigrationTeam(teamId) &&
+              exists(/databases/$(database)/documents/missionClaims/$(claimId)) &&
+              incoming().claimantUid == get(/databases/$(database)/documents/missionClaims/$(claimId)).data.claimantUid &&
+              incoming().missionId == get(/databases/$(database)/documents/missionClaims/$(claimId)).data.missionId &&
+              incoming().xpReward == get(/databases/$(database)/documents/missionClaims/$(claimId)).data.xpReward &&
+              incoming().verifierUids == get(/databases/$(database)/documents/missionClaims/$(claimId)).data.verifierUids &&
+              incoming().approverUids == get(/databases/$(database)/documents/missionClaims/$(claimId)).data.approverUids &&
+              incoming().rejectorUids == get(/databases/$(database)/documents/missionClaims/$(claimId)).data.rejectorUids &&
+              incoming().status == get(/databases/$(database)/documents/missionClaims/$(claimId)).data.status &&
+              incoming().createdAt == get(/databases/$(database)/documents/missionClaims/$(claimId)).data.createdAt
+            )
+          );
 
         allow update: if isVerifiedUser() &&
           isMultiTeamActive(teamId) &&
@@ -2522,6 +3060,229 @@ service cloud.firestore {
         );
         allow update: if isMultiTeamActive(teamId) && isMultiFounder(teamId) && isValidInviteAdminLog(incoming(), code);
         allow delete: if isMultiFounder(teamId) && isValidInviteCodeStr(code);
+      }
+
+      // 4.22 Team-Scoped Player Evolution Profiles (Strict Multi-Tenant Isolation)
+      match /evolutionProfiles/{playerId} {
+        allow get: if isVerifiedUser() && isValidId(playerId) && isMultiMember(teamId);
+        allow list: if isVerifiedUser() && resource.data.teamId == teamId && isMultiMember(teamId);
+
+        allow create: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
+          isMultiMember(teamId) &&
+          isValidEvolutionProfile(incoming(), playerId, teamId) && (
+            (
+              playerId == request.auth.uid &&
+              incoming().ownerUid == request.auth.uid &&
+              incoming().createdAt == request.time &&
+              incoming().xpRevoked == 0 &&
+              incoming().spentAp == 0 &&
+              isZeroGrowthStats(incoming().growthStats) &&
+              incoming().respecCount == 0 &&
+              incoming().get('lastRespecAt', null) == null &&
+              incoming().get('lastRespecAtMs', null) == null && (
+                (
+                  incoming().xpEarned == 0 &&
+                  incoming().verifiedMatchesCount == 0 &&
+                  incoming().get('lastClaimLedgerId', '') == ''
+                ) || (
+                  incoming().get('lastClaimLedgerId', '') != '' &&
+                  !exists(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastClaimLedgerId)) &&
+                  existsAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastClaimLedgerId)) &&
+                  getAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastClaimLedgerId)).data.playerId == playerId &&
+                  getAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastClaimLedgerId)).data.status == 'active' &&
+                  incoming().xpEarned == getAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastClaimLedgerId)).data.xpAwarded &&
+                  incoming().verifiedMatchesCount == 1 &&
+                  incoming().lastClaimAt == request.time
+                )
+              )
+            ) || (
+              isLegacyMainMigrationTeam(teamId) &&
+              exists(/databases/$(database)/documents/evolutionProfiles/$(playerId)) &&
+              incoming().ownerUid == get(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data.ownerUid &&
+              incoming().xpEarned == get(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data.xpEarned &&
+              incoming().xpRevoked == get(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data.xpRevoked &&
+              incoming().spentAp == get(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data.spentAp &&
+              incoming().growthStats == get(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data.growthStats &&
+              incoming().respecCount == get(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data.respecCount &&
+              incoming().verifiedMatchesCount == get(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data.verifiedMatchesCount
+            )
+          );
+
+        allow update: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
+          isMultiMember(teamId) &&
+          isValidEvolutionProfile(incoming(), playerId, teamId) &&
+          incoming().playerId == existing().playerId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().teamId == existing().teamId &&
+          (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) && (
+            // A. Claim Verified Match XP
+            (
+              playerId == request.auth.uid &&
+              incoming().get('lastClaimLedgerId', '') != '' &&
+              incoming().get('lastClaimLedgerId', '') != existing().get('lastClaimLedgerId', '') &&
+              !exists(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastClaimLedgerId)) &&
+              existsAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastClaimLedgerId)) &&
+              getAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastClaimLedgerId)).data.playerId == playerId &&
+              getAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastClaimLedgerId)).data.status == 'active' &&
+              incoming().xpEarned == existing().xpEarned + getAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastClaimLedgerId)).data.xpAwarded &&
+              incoming().xpRevoked == existing().xpRevoked &&
+              incoming().spentAp == existing().spentAp &&
+              incoming().growthStats == existing().growthStats &&
+              incoming().respecCount == existing().respecCount &&
+              incoming().get('lastRespecAt', null) == existing().get('lastRespecAt', null) &&
+              incoming().get('lastRespecAtMs', null) == existing().get('lastRespecAtMs', null) &&
+              incoming().verifiedMatchesCount == existing().verifiedMatchesCount + 1 &&
+              incoming().lastClaimAt == request.time
+            ) ||
+            // B. Allocate / Spend AP (Monotonic non-decreasing growth)
+            (
+              playerId == request.auth.uid &&
+              incoming().xpEarned == existing().xpEarned &&
+              incoming().xpRevoked == existing().xpRevoked &&
+              incoming().respecCount == existing().respecCount &&
+              incoming().get('lastRespecAt', null) == existing().get('lastRespecAt', null) &&
+              incoming().get('lastRespecAtMs', null) == existing().get('lastRespecAtMs', null) &&
+              incoming().verifiedMatchesCount == existing().verifiedMatchesCount &&
+              isMonotonicGrowth(existing().growthStats, incoming().growthStats) &&
+              exists(/databases/$(database)/documents/teams/$(teamId)/members/$(playerId)) &&
+              'stats6' in get(/databases/$(database)/documents/teams/$(teamId)/members/$(playerId)).data &&
+              evoGrowthWithinCap(get(/databases/$(database)/documents/teams/$(teamId)/members/$(playerId)).data.stats6, incoming().growthStats) &&
+              incoming().spentAp == evoRequiredAp(get(/databases/$(database)/documents/teams/$(teamId)/members/$(playerId)).data.stats6, incoming().growthStats) &&
+              incoming().spentAp <= evoAvailableAp(existing().xpEarned, existing().xpRevoked)
+            ) ||
+            // C. Safe Respec (1st free, 7-day cooldown via trusted serverTimestamp)
+            (
+              playerId == request.auth.uid &&
+              incoming().xpEarned == existing().xpEarned &&
+              incoming().xpRevoked == existing().xpRevoked &&
+              incoming().verifiedMatchesCount == existing().verifiedMatchesCount &&
+              existing().spentAp > 0 &&
+              incoming().spentAp == 0 &&
+              isZeroGrowthStats(incoming().growthStats) &&
+              incoming().respecCount == existing().respecCount + 1 &&
+              incoming().lastRespecAt == request.time && (
+                existing().respecCount == 0 ||
+                (existing().get('lastRespecAt', null) is timestamp && request.time.toMillis() >= existing().lastRespecAt.toMillis() + 604800000)
+              )
+            ) ||
+            // D. Atomic Reset on Base-Card stats6 Change
+            (
+              (playerId == request.auth.uid || isMultiFounder(teamId)) &&
+              incoming().xpEarned == existing().xpEarned &&
+              incoming().xpRevoked == existing().xpRevoked &&
+              incoming().respecCount == existing().respecCount &&
+              incoming().get('lastRespecAt', null) == existing().get('lastRespecAt', null) &&
+              incoming().get('lastRespecAtMs', null) == existing().get('lastRespecAtMs', null) &&
+              incoming().verifiedMatchesCount == existing().verifiedMatchesCount &&
+              incoming().spentAp == 0 &&
+              isZeroGrowthStats(incoming().growthStats) &&
+              exists(/databases/$(database)/documents/teams/$(teamId)/members/$(playerId)) &&
+              existsAfter(/databases/$(database)/documents/teams/$(teamId)/members/$(playerId)) &&
+              getAfter(/databases/$(database)/documents/teams/$(teamId)/members/$(playerId)).data.get('stats6', {}) != get(/databases/$(database)/documents/teams/$(teamId)/members/$(playerId)).data.get('stats6', {})
+            ) ||
+            // E. Atomic Revocation on Report Deletion (Founder only)
+            (
+              isMultiFounder(teamId) &&
+              incoming().xpEarned == existing().xpEarned &&
+              incoming().respecCount == existing().respecCount &&
+              incoming().get('lastRespecAt', null) == existing().get('lastRespecAt', null) &&
+              incoming().get('lastRespecAtMs', null) == existing().get('lastRespecAtMs', null) &&
+              incoming().get('lastRevokedLedgerId', '') != '' &&
+              exists(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastRevokedLedgerId)) &&
+              get(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastRevokedLedgerId)).data.playerId == playerId &&
+              get(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastRevokedLedgerId)).data.status == 'active' &&
+              getAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastRevokedLedgerId)).data.status == 'revoked' &&
+              incoming().xpRevoked == existing().xpRevoked + get(/databases/$(database)/documents/teams/$(teamId)/evolutionLedger/$(incoming().lastRevokedLedgerId)).data.xpAwarded &&
+              incoming().verifiedMatchesCount == (existing().verifiedMatchesCount > 0 ? existing().verifiedMatchesCount - 1 : 0) && (
+                (
+                  incoming().spentAp == existing().spentAp &&
+                  incoming().growthStats == existing().growthStats &&
+                  incoming().spentAp <= evoAvailableAp(incoming().xpEarned, incoming().xpRevoked)
+                ) || (
+                  incoming().spentAp == 0 &&
+                  isZeroGrowthStats(incoming().growthStats)
+                )
+              )
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(playerId) && isMultiFounder(teamId);
+      }
+
+      // 4.23 Team-Scoped Player Evolution Ledger (Immutable Audit Log)
+      match /evolutionLedger/{entryId} {
+        allow get: if isVerifiedUser() && isValidId(entryId) && isMultiMember(teamId) && (resource.data.ownerUid == request.auth.uid || isMultiFounder(teamId));
+        allow list: if isVerifiedUser() && resource.data.teamId == teamId && isMultiMember(teamId) && (resource.data.ownerUid == request.auth.uid || isMultiFounder(teamId));
+
+        allow create: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
+          isMultiMember(teamId) &&
+          isValidEvolutionLedgerEntry(incoming(), entryId, teamId) && (
+            (
+              incoming().ownerUid == request.auth.uid &&
+              incoming().playerId == request.auth.uid &&
+              incoming().status == 'active' &&
+              incoming().createdAt == request.time &&
+              exists(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)) &&
+              get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.verified == true &&
+              get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.playerId == request.auth.uid &&
+              get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.matchSessionId == incoming().matchSessionId &&
+              exists(/databases/$(database)/documents/teams/$(teamId)/matchSessions/$(incoming().matchSessionId)) &&
+              isValidSessionLinkedReport(
+                get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data,
+                entryId,
+                get(/databases/$(database)/documents/teams/$(teamId)/matchSessions/$(incoming().matchSessionId)).data
+              ) &&
+              incoming().pitchMode == get(/databases/$(database)/documents/teams/$(teamId)/matchSessions/$(incoming().matchSessionId)).data.pitchMode &&
+              incoming().matchResult == get(/databases/$(database)/documents/teams/$(teamId)/matchSessions/$(incoming().matchSessionId)).data.result &&
+              incoming().roleAtMatch == evoCanonicalRole(
+                get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.get('roleAtMatch', ''),
+                get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.primaryPos,
+                get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.get('position6v6', '')
+              ) &&
+              incoming().scoreTenths == evoMatchScoreTenths(
+                incoming().roleAtMatch,
+                incoming().pitchMode,
+                incoming().matchResult,
+                get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.goals,
+                get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.assists,
+                get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.get('interceptions', 0),
+                get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.get('turnovers', 0),
+                get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.minutes,
+                get(/databases/$(database)/documents/teams/$(teamId)/matchSessions/$(incoming().matchSessionId)).data.oppScore
+              ) &&
+              incoming().xpAwarded == evoMatchXp(incoming().scoreTenths) &&
+              existsAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionProfiles/$(request.auth.uid)) &&
+              getAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionProfiles/$(request.auth.uid)).data.lastClaimLedgerId == entryId
+            ) || (
+              isLegacyMainMigrationTeam(teamId) &&
+              exists(/databases/$(database)/documents/evolutionLedger/$(entryId)) &&
+              incoming().playerId == get(/databases/$(database)/documents/evolutionLedger/$(entryId)).data.playerId &&
+              incoming().ownerUid == get(/databases/$(database)/documents/evolutionLedger/$(entryId)).data.ownerUid &&
+              incoming().matchSessionId == get(/databases/$(database)/documents/evolutionLedger/$(entryId)).data.matchSessionId &&
+              incoming().reportId == get(/databases/$(database)/documents/evolutionLedger/$(entryId)).data.reportId &&
+              incoming().roleAtMatch == get(/databases/$(database)/documents/evolutionLedger/$(entryId)).data.roleAtMatch &&
+              incoming().pitchMode == get(/databases/$(database)/documents/evolutionLedger/$(entryId)).data.pitchMode &&
+              incoming().matchResult == get(/databases/$(database)/documents/evolutionLedger/$(entryId)).data.matchResult &&
+              incoming().scoreTenths == get(/databases/$(database)/documents/evolutionLedger/$(entryId)).data.scoreTenths &&
+              incoming().xpAwarded == get(/databases/$(database)/documents/evolutionLedger/$(entryId)).data.xpAwarded &&
+              incoming().status == get(/databases/$(database)/documents/evolutionLedger/$(entryId)).data.status &&
+              incoming().createdAt == get(/databases/$(database)/documents/evolutionLedger/$(entryId)).data.createdAt
+            )
+          );
+
+        allow update: if isVerifiedUser() &&
+          isMultiFounder(teamId) &&
+          isValidEvolutionLedgerEntry(incoming(), entryId, teamId) &&
+          existing().status == 'active' &&
+          incoming().status == 'revoked' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+          existsAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionProfiles/$(existing().playerId)) &&
+          getAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionProfiles/$(existing().playerId)).data.lastRevokedLedgerId == entryId;
+
+        allow delete: if false;
       }
     }
   }

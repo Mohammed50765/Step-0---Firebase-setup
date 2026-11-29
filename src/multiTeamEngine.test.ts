@@ -193,7 +193,7 @@ test('availableStatus normalization round-trips cleanly between Firestore Arabic
   assert.equal(normalizeAppAvailableStatus(null), 'available');
 });
 
-test('Cost guard: every inline collection getDocs() call in src/backend.ts enforces explicit limit()', async () => {
+test('Cost guard: every collection getDocs() and fetchAllDocsPaginated() call in src/backend.ts enforces explicit limit()', async () => {
   const { readFileSync } = await import('node:fs');
   const { resolve } = await import('node:path');
   const src = readFileSync(resolve(process.cwd(), 'src/backend.ts'), 'utf8');
@@ -201,9 +201,38 @@ test('Cost guard: every inline collection getDocs() call in src/backend.ts enfor
   assert.equal(bareCollectionGetDocs.length, 0, 'Found unbounded getDocs(collection(...)) in src/backend.ts');
 
   const queryMatches = [...src.matchAll(/getDocs\(\s*query\(([\s\S]*?)\)\s*\)/g)];
-  assert.ok(queryMatches.length >= 25, 'Expected getDocs(query(...)) calls in src/backend.ts');
+  const paginatedMatches = [...src.matchAll(/this\.fetchAllDocsPaginated\(/g)];
+  assert.ok(
+    queryMatches.length + paginatedMatches.length >= 25,
+    'Expected bounded getDocs(query(...)) and fetchAllDocsPaginated() calls in src/backend.ts'
+  );
   for (const m of queryMatches) {
     assert.ok(/\blimit\s*\(/.test(m[0]), `Missing limit() in getDocs(query(...)): ${m[0].slice(0, 120)}`);
   }
+
+  // Verify fetchAllDocsPaginated itself enforces explicit limit(size) and orderBy(documentId())
+  const helperIdx = src.indexOf('private async fetchAllDocsPaginated(');
+  assert.ok(helperIdx > 0, 'Missing fetchAllDocsPaginated helper in src/backend.ts');
+  const helperSnippet = src.slice(helperIdx, helperIdx + 1200);
+  assert.ok(helperSnippet.includes('orderBy(documentId())'), 'fetchAllDocsPaginated must use orderBy(documentId())');
+  assert.ok(helperSnippet.includes('limit(size)'), 'fetchAllDocsPaginated must enforce limit(size)');
 });
 
+test('Multi-Team tenant isolation guard: list queries on team subcollections enforce where(teamId == ...)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const src = readFileSync(resolve(process.cwd(), 'src/backend.ts'), 'utf8');
+
+  // Verify key Multi-Team list queries include teamId filter matching firestore.rules
+  const mustHaveTeamFilter = [
+    "collection(db, 'teams', tid, 'members'), where('teamId', '==', tid)",
+    "collection(db, 'teams', tid, 'attendance'), where('teamId', '==', tid)",
+    "collection(db, 'teams', tid, 'adminRatings'), where('teamId', '==', tid)",
+    "collection(db, 'teams', tid, 'lineupVotes'), where('teamId', '==', tid)",
+    "collection(db, 'teams', tid, 'pitchPayments'), where('teamId', '==', tid)",
+    "collection(db, 'teams', tid, 'footballLibrary'), where('teamId', '==', tid)",
+  ];
+  for (const snippet of mustHaveTeamFilter) {
+    assert.ok(src.includes(snippet), `Missing Multi-Team teamId filter in src/backend.ts: ${snippet}`);
+  }
+});

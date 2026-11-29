@@ -3085,7 +3085,706 @@ test('Multi-Team Private Records: blocks cross-tenant outsider writes & writes o
   await assertSucceeds(deleteDoc(doc(memberDb, 'teams', deletedTid, 'members', 'member_u', 'private', 'rd_old_1')));
 });
 
+/// ==================== AUDIT & EVOLUTION #33: Multi-Team Founder Self-Verify Block & Session-Linked Reports ====================
+test('Audit #33: Multi-Team Founder cannot self-verify own report (create or update); session-linked reports enforce deterministic ID & cross-validation', async () => {
+  const tid = 'team_evo_sec_1';
+  const sid = 'ms_evo_1';
+  const nowMs = Date.now();
 
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'teams', tid), {
+      id: tid,
+      teamName: 'فريق التطور',
+      appName: 'ميدان 6v6',
+      founderUid: 'founder_e',
+      organizerUids: [],
+      primaryColor: '#FACC15',
+      secondaryColor: '#070709',
+      joinMode: 'approval',
+      lineupPublishMode: 'all',
+      maxMembersPerTeam: 25,
+      memberCount: 2,
+      inviteCode: 'MT-EVO1-1111',
+      memberShareCode: 'MS-EVO1-1111',
+      lockSkills: false,
+      deletedAt: null,
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+    });
+    await setDoc(doc(adminDb, 'teams', tid, 'members', 'founder_e'), {
+      id: 'founder_e',
+      uid: 'founder_e',
+      ownerUid: 'founder_e',
+      teamId: tid,
+      name: 'المؤسس',
+      role: 'founder',
+      isOrganizer: true,
+      jersey: 10,
+      age: 25,
+      height: 178,
+      weight: 74,
+      foot: 'يمين',
+      primaryPos: 'لاعب وسط',
+      secondaryPos: 'مهاجم',
+      stats6: { PAC: 60, SHO: 60, PAS: 60, DRI: 60, DEF: 60, PHY: 60 },
+      availableStatus: 'available',
+      joinedAtMs: nowMs,
+      updatedAtMs: nowMs,
+    });
+    await setDoc(doc(adminDb, 'teams', tid, 'members', 'player_e'), {
+      id: 'player_e',
+      uid: 'player_e',
+      ownerUid: 'player_e',
+      teamId: tid,
+      name: 'لاعب التطور',
+      role: 'member',
+      isOrganizer: false,
+      jersey: 9,
+      age: 22,
+      height: 176,
+      weight: 71,
+      foot: 'يمين',
+      primaryPos: 'مهاجم',
+      secondaryPos: 'جناح',
+      stats6: { PAC: 65, SHO: 70, PAS: 55, DRI: 65, DEF: 50, PHY: 55 },
+      availableStatus: 'available',
+      joinedAtMs: nowMs,
+      updatedAtMs: nowMs,
+    });
+    await setDoc(doc(adminDb, 'teams', tid, 'matchSessions', sid), {
+      id: sid,
+      teamId: tid,
+      date: '2026-11-28',
+      opponent: 'النسور',
+      pitchMode: '6v6',
+      ourScore: 4,
+      oppScore: 2,
+      result: 'فوز',
+      createdBy: 'founder_e',
+      participantIds: ['founder_e', 'player_e'],
+      confirmers: ['founder_e', 'player_e'],
+      status: 'verified',
+      votingOpen: true,
+      voterUids: [],
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+    });
+  });
 
+  const founderDb = testEnv.authenticatedContext('founder_e', { email_verified: true }).firestore();
+  const playerDb = testEnv.authenticatedContext('player_e', { email_verified: true }).firestore();
 
+  // 1a. Founder CANNOT create a pre-verified report on multi-team
+  const selfVerifyBatch = writeBatch(founderDb);
+  selfVerifyBatch.set(doc(founderDb, 'teams', tid, 'reports', `${sid}__founder_e`), {
+    teamId: tid,
+    playerId: 'founder_e',
+    ownerUid: 'founder_e',
+    playerName: 'المؤسس',
+    opponent: 'النسور',
+    matchSessionId: sid,
+    roleAtMatch: 'CM',
+    goals: 2,
+    assists: 1,
+    minutes: 50,
+    interceptions: 3,
+    turnovers: 1,
+    rating: 9,
+    pitchMode: '6v6',
+    matchResult: 'فوز',
+    goalsConceded: 2,
+    confirmedByUids: ['founder_e'],
+    verified: true,
+    createdAtMs: nowMs,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  selfVerifyBatch.set(doc(founderDb, 'teams', tid, 'reportThrottle', 'founder_e'), {
+    uid: 'founder_e',
+    teamId: tid,
+    lastReportAtMs: nowMs,
+    updatedAt: serverTimestamp(),
+  });
+  await assertFails(selfVerifyBatch.commit());
 
+  // 1b. Founder creates unverified report -> CANNOT self-confirm via update -> teammate CAN confirm
+  const founderUnverifiedBatch = writeBatch(founderDb);
+  founderUnverifiedBatch.set(doc(founderDb, 'teams', tid, 'reports', `${sid}__founder_e`), {
+    teamId: tid,
+    playerId: 'founder_e',
+    ownerUid: 'founder_e',
+    playerName: 'المؤسس',
+    opponent: 'النسور',
+    matchSessionId: sid,
+    roleAtMatch: 'CM',
+    goals: 1,
+    assists: 1,
+    minutes: 50,
+    interceptions: 2,
+    turnovers: 1,
+    rating: 8.5,
+    pitchMode: '6v6',
+    matchResult: 'فوز',
+    goalsConceded: 2,
+    confirmedByUids: [],
+    verified: false,
+    createdAtMs: nowMs,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  founderUnverifiedBatch.set(doc(founderDb, 'teams', tid, 'reportThrottle', 'founder_e'), {
+    uid: 'founder_e',
+    teamId: tid,
+    lastReportAtMs: nowMs,
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(founderUnverifiedBatch.commit());
+
+  await assertFails(
+    updateDoc(doc(founderDb, 'teams', tid, 'reports', `${sid}__founder_e`), {
+      confirmedByUids: ['founder_e'],
+      verified: true,
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    updateDoc(doc(playerDb, 'teams', tid, 'reports', `${sid}__founder_e`), {
+      confirmedByUids: ['player_e'],
+      verified: true,
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // 2. Player CANNOT forge goals > session.ourScore (5 > 4)
+  const forgedGoalsBatch = writeBatch(playerDb);
+  forgedGoalsBatch.set(doc(playerDb, 'teams', tid, 'reports', `${sid}__player_e`), {
+    teamId: tid,
+    playerId: 'player_e',
+    ownerUid: 'player_e',
+    playerName: 'لاعب التطور',
+    opponent: 'النسور',
+    matchSessionId: sid,
+    roleAtMatch: 'ST',
+    goals: 5,
+    assists: 0,
+    minutes: 50,
+    interceptions: 1,
+    turnovers: 1,
+    rating: 9,
+    pitchMode: '6v6',
+    matchResult: 'فوز',
+    goalsConceded: 2,
+    confirmedByUids: [],
+    verified: false,
+    createdAtMs: nowMs,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  forgedGoalsBatch.set(doc(playerDb, 'teams', tid, 'reportThrottle', 'player_e'), {
+    uid: 'player_e',
+    teamId: tid,
+    lastReportAtMs: nowMs,
+    updatedAt: serverTimestamp(),
+  });
+  await assertFails(forgedGoalsBatch.commit());
+
+  // 3. Valid deterministic session-linked report (unverified) MUST succeed
+  const okBatch = writeBatch(playerDb);
+  okBatch.set(doc(playerDb, 'teams', tid, 'reports', `${sid}__player_e`), {
+    teamId: tid,
+    playerId: 'player_e',
+    ownerUid: 'player_e',
+    playerName: 'لاعب التطور',
+    opponent: 'النسور',
+    matchSessionId: sid,
+    roleAtMatch: 'ST',
+    goals: 2,
+    assists: 1,
+    minutes: 50,
+    interceptions: 1,
+    turnovers: 1,
+    rating: 9,
+    pitchMode: '6v6',
+    matchResult: 'فوز',
+    goalsConceded: 2,
+    confirmedByUids: [],
+    verified: false,
+    createdAtMs: nowMs,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  okBatch.set(doc(playerDb, 'teams', tid, 'reportThrottle', 'player_e'), {
+    uid: 'player_e',
+    teamId: tid,
+    lastReportAtMs: nowMs,
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(okBatch.commit());
+});
+
+// ==================== AUDIT & EVOLUTION #34: Player Evolution Integrity, Monotonicity, Server-Timestamp Respec, Base Reset & Revocation ====================
+test('Audit #34: Evolution Profiles & Ledger enforce exact deterministic XP, monotonic spend, serverTimestamp Respec cooldown, base stats6 reset guard & atomic revocation', async () => {
+  const nowMs = Date.now();
+  const sid = 'ms_evo_single_1';
+  const repId = `${sid}__player_a`;
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await setDoc(doc(adminDb, 'players', 'player_a'), {
+      id: 'player_a',
+      ownerUid: 'player_a',
+      teamId: 'main',
+      name: 'لاعب أ',
+      role: 'player',
+      primaryPos: 'مهاجم',
+      stats6: { PAC: 65, SHO: 70, PAS: 55, DRI: 65, DEF: 50, PHY: 55 },
+      updatedAt: Timestamp.now(),
+    });
+    await setDoc(doc(adminDb, 'matchSessions', sid), {
+      id: sid,
+      teamId: 'main',
+      date: '2026-11-28',
+      opponent: 'النسور',
+      pitchMode: '6v6',
+      ourScore: 4,
+      oppScore: 2,
+      result: 'فوز',
+      createdBy: 'captain_uid',
+      participantIds: ['captain_uid', 'player_a', 'player_b'],
+      confirmers: ['captain_uid', 'player_a', 'player_b'],
+      status: 'verified',
+      votingOpen: true,
+      voterUids: [],
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+    await setDoc(doc(adminDb, 'reports', repId), {
+      teamId: 'main',
+      playerId: 'player_a',
+      ownerUid: 'player_a',
+      playerName: 'لاعب أ',
+      opponent: 'النسور',
+      matchSessionId: sid,
+      roleAtMatch: 'ST',
+      goals: 2,
+      assists: 1,
+      minutes: 50,
+      interceptions: 1,
+      turnovers: 1,
+      rating: 9,
+      pitchMode: '6v6',
+      matchResult: 'فوز',
+      goalsConceded: 2,
+      confirmedByUids: ['player_b'],
+      verified: true,
+      createdAtMs: nowMs,
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+  });
+
+  const playerADb = testEnv.authenticatedContext('player_a', { email_verified: true }).firestore();
+  const captainDb = testEnv.authenticatedContext('captain_uid', { email_verified: true }).firestore();
+
+  // Exact rules formula for ST, 6v6, 2G+1A, 1 INT, 1 TO, 50m, win:
+  // atk = (2*65 + 1*45)*100/100 = 175; def = 1*7 = 7; toPen = 1*10 = 10; indiv = 172; win = +40 => 600 + 212 = 812 tenths
+  // xp = 40 + int(((812 - 600) * 2) / 10) = 40 + 42 = 82 XP (>= 80 XP => 1 AP)
+
+  // 1. Inflated XP claim (100 instead of exact 82) -> MUST fail
+  const inflatedClaim = writeBatch(playerADb);
+  inflatedClaim.set(doc(playerADb, 'evolutionLedger', repId), {
+    id: repId,
+    teamId: 'main',
+    playerId: 'player_a',
+    ownerUid: 'player_a',
+    matchSessionId: sid,
+    reportId: repId,
+    roleAtMatch: 'ST',
+    pitchMode: '6v6',
+    matchResult: 'فوز',
+    scoreTenths: 990,
+    matchScore: 99.0,
+    xpAwarded: 100,
+    status: 'active',
+    createdAtMs: nowMs,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  inflatedClaim.set(doc(playerADb, 'evolutionProfiles', 'player_a'), {
+    schemaVersion: 1,
+    teamId: 'main',
+    playerId: 'player_a',
+    ownerUid: 'player_a',
+    xpEarned: 100,
+    xpRevoked: 0,
+    spentAp: 0,
+    verifiedMatchesCount: 1,
+    growthStats: { PAC: 0, SHO: 0, PAS: 0, DRI: 0, DEF: 0, PHY: 0 },
+    respecCount: 0,
+    lastRespecAt: null,
+    lastClaimAt: serverTimestamp(),
+    lastRespecAtMs: null,
+    lastClaimAtMs: nowMs,
+    lastClaimLedgerId: repId,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await assertFails(inflatedClaim.commit());
+
+  // 2. Exact deterministic XP claim (scoreTenths: 812, xpAwarded: 82) -> MUST succeed
+  const validClaim = writeBatch(playerADb);
+  validClaim.set(doc(playerADb, 'evolutionLedger', repId), {
+    id: repId,
+    teamId: 'main',
+    playerId: 'player_a',
+    ownerUid: 'player_a',
+    matchSessionId: sid,
+    reportId: repId,
+    roleAtMatch: 'ST',
+    pitchMode: '6v6',
+    matchResult: 'فوز',
+    scoreTenths: 812,
+    matchScore: 81.2,
+    xpAwarded: 82,
+    status: 'active',
+    createdAtMs: nowMs,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  validClaim.set(doc(playerADb, 'evolutionProfiles', 'player_a'), {
+    schemaVersion: 1,
+    teamId: 'main',
+    playerId: 'player_a',
+    ownerUid: 'player_a',
+    xpEarned: 82,
+    xpRevoked: 0,
+    spentAp: 0,
+    verifiedMatchesCount: 1,
+    growthStats: { PAC: 0, SHO: 0, PAS: 0, DRI: 0, DEF: 0, PHY: 0 },
+    respecCount: 0,
+    lastRespecAt: null,
+    lastClaimAt: serverTimestamp(),
+    lastRespecAtMs: null,
+    lastClaimAtMs: nowMs,
+    lastClaimLedgerId: repId,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(validClaim.commit());
+
+  // 3. Valid monotonic AP spend (+1 PAC at base 65 costs 1 AP <= 1 available AP) -> MUST succeed
+  await assertSucceeds(
+    updateDoc(doc(playerADb, 'evolutionProfiles', 'player_a'), {
+      growthStats: { PAC: 1, SHO: 0, PAS: 0, DRI: 0, DEF: 0, PHY: 0 },
+      spentAp: 1,
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // 4. Non-monotonic swap (lowering PAC to 0 and raising PAS to 1 without Respec) -> MUST fail
+  await assertFails(
+    updateDoc(doc(playerADb, 'evolutionProfiles', 'player_a'), {
+      growthStats: { PAC: 0, SHO: 0, PAS: 1, DRI: 0, DEF: 0, PHY: 0 },
+      spentAp: 1,
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // 4b. First Respec (free) with trusted serverTimestamp succeeds; immediate 2nd Respec fails 7-day cooldown
+  await assertSucceeds(
+    updateDoc(doc(playerADb, 'evolutionProfiles', 'player_a'), {
+      growthStats: { PAC: 0, SHO: 0, PAS: 0, DRI: 0, DEF: 0, PHY: 0 },
+      spentAp: 0,
+      respecCount: 1,
+      lastRespecAt: serverTimestamp(),
+      lastRespecAtMs: nowMs,
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    updateDoc(doc(playerADb, 'evolutionProfiles', 'player_a'), {
+      growthStats: { PAC: 1, SHO: 0, PAS: 0, DRI: 0, DEF: 0, PHY: 0 },
+      spentAp: 1,
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    updateDoc(doc(playerADb, 'evolutionProfiles', 'player_a'), {
+      growthStats: { PAC: 0, SHO: 0, PAS: 0, DRI: 0, DEF: 0, PHY: 0 },
+      spentAp: 0,
+      respecCount: 2,
+      lastRespecAt: serverTimestamp(),
+      lastRespecAtMs: nowMs,
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // 5. Editing base stats6 WITHOUT atomically resetting spentAp to 0 -> MUST fail
+  await assertFails(
+    updateDoc(doc(playerADb, 'players', 'player_a'), {
+      stats6: { PAC: 70, SHO: 65, PAS: 55, DRI: 65, DEF: 50, PHY: 55 },
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // 6. Captain deleting verified report WITHOUT atomically revoking ledger -> MUST fail
+  await assertFails(deleteDoc(doc(captainDb, 'reports', repId)));
+
+  // 7. Captain atomically deleting report + revoking ledger + adjusting profile (with deficit reset) -> MUST succeed
+  const revokeBatch = writeBatch(captainDb);
+  revokeBatch.delete(doc(captainDb, 'reports', repId));
+  revokeBatch.update(doc(captainDb, 'evolutionLedger', repId), {
+    status: 'revoked',
+    updatedAt: serverTimestamp(),
+  });
+  revokeBatch.update(doc(captainDb, 'evolutionProfiles', 'player_a'), {
+    xpRevoked: 82,
+    verifiedMatchesCount: 0,
+    spentAp: 0,
+    growthStats: { PAC: 0, SHO: 0, PAS: 0, DRI: 0, DEF: 0, PHY: 0 },
+    lastRevokedLedgerId: repId,
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(revokeBatch.commit());
+});
+
+// ==================== AUDIT #35: Hardening Regressions (Int Stats, Session Cancel/Delete, Former-Member Isolation, Multi-Team List Queries, Source-Verified Migration) ====================
+test('Audit #35: Hardened rules enforce integer stats, verified session deletion block & safe cancellation, former-member isolation, Multi-Team teamId list filters, and source-verified Legacy-to-Multi migration', async () => {
+  const nowMs = Date.now();
+  const migTid = 'team_mig_verified_1';
+  const legacyRepId = 'ms_mig_1__player_a';
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    // Seed verified + draft legacy matchSessions
+    await setDoc(doc(adminDb, 'matchSessions', 'ms_verified_lock'), {
+      id: 'ms_verified_lock',
+      teamId: 'main',
+      date: '2026-11-28',
+      opponent: 'الفرسان',
+      pitchMode: '6v6',
+      ourScore: 3,
+      oppScore: 1,
+      result: 'فوز',
+      createdBy: 'captain_uid',
+      participantIds: ['captain_uid', 'player_a'],
+      confirmers: ['captain_uid', 'player_a'],
+      status: 'verified',
+      votingOpen: true,
+      voterUids: [],
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+    await setDoc(doc(adminDb, 'matchSessions', 'ms_draft_del'), {
+      id: 'ms_draft_del',
+      teamId: 'main',
+      date: '2026-11-28',
+      opponent: 'التجربة',
+      pitchMode: '6v6',
+      ourScore: 2,
+      oppScore: 2,
+      result: 'تعادل',
+      createdBy: 'captain_uid',
+      participantIds: ['captain_uid', 'player_a'],
+      confirmers: ['captain_uid'],
+      status: 'draft',
+      votingOpen: false,
+      voterUids: [],
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+    // Seed a legacy verified report for source-verified migration test
+    await setDoc(doc(adminDb, 'reports', legacyRepId), {
+      teamId: 'main',
+      playerId: 'player_a',
+      ownerUid: 'player_a',
+      playerName: 'لاعب أ',
+      opponent: 'الفرسان',
+      matchSessionId: 'ms_verified_lock',
+      roleAtMatch: 'ST',
+      goals: 2,
+      assists: 0,
+      minutes: 50,
+      interceptions: 1,
+      turnovers: 1,
+      rating: 8.5,
+      pitchMode: '6v6',
+      matchResult: 'فوز',
+      goalsConceded: 1,
+      confirmedByUids: ['player_b'],
+      verified: true,
+      createdAtMs: nowMs,
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+    // Seed a migrated destination Multi-Team owned by legacy captain_uid
+    await setDoc(doc(adminDb, 'teams', migTid), {
+      id: migTid,
+      teamName: 'فريق الهجرة الموثق',
+      appName: 'ميدان 6v6',
+      founderUid: 'captain_uid',
+      organizerUids: [],
+      primaryColor: '#FACC15',
+      secondaryColor: '#070709',
+      joinMode: 'approval',
+      lineupPublishMode: 'all',
+      maxMembersPerTeam: 25,
+      memberCount: 2,
+      inviteCode: 'MT-MIG1-1111',
+      memberShareCode: 'MS-MIG1-1111',
+      lockSkills: false,
+      deletedAt: null,
+      migratedFrom: 'main',
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+    });
+    await setDoc(doc(adminDb, 'teams', migTid, 'members', 'captain_uid'), {
+      id: 'captain_uid',
+      uid: 'captain_uid',
+      ownerUid: 'captain_uid',
+      teamId: migTid,
+      name: 'الكابتن',
+      role: 'founder',
+      isOrganizer: true,
+      jersey: 1,
+      age: 28,
+      height: 180,
+      weight: 78,
+      foot: 'يمين',
+      primaryPos: 'حارس مرمى',
+      secondaryPos: 'مدافع',
+      availableStatus: 'available',
+      joinedAtMs: nowMs,
+      updatedAtMs: nowMs,
+    });
+    // Seed evolution profile & ledger for player_a (then test removed/former member access)
+    await setDoc(doc(adminDb, 'evolutionProfiles', 'former_member'), {
+      schemaVersion: 1,
+      teamId: 'main',
+      playerId: 'former_member',
+      ownerUid: 'former_member',
+      xpEarned: 80,
+      xpRevoked: 0,
+      spentAp: 0,
+      verifiedMatchesCount: 1,
+      growthStats: { PAC: 0, SHO: 0, PAS: 0, DRI: 0, DEF: 0, PHY: 0 },
+      respecCount: 0,
+      lastRespecAt: null,
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+    await setDoc(doc(adminDb, 'evolutionLedger', 'ms_old__former_member'), {
+      id: 'ms_old__former_member',
+      teamId: 'main',
+      playerId: 'former_member',
+      ownerUid: 'former_member',
+      matchSessionId: 'ms_old',
+      reportId: 'ms_old__former_member',
+      roleAtMatch: 'CM',
+      pitchMode: '6v6',
+      matchResult: 'فوز',
+      scoreTenths: 800,
+      xpAwarded: 80,
+      status: 'active',
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+  });
+
+  const captainDb = testEnv.authenticatedContext('captain_uid', { email_verified: true }).firestore();
+  const playerADb = testEnv.authenticatedContext('player_a', { email_verified: true }).firestore();
+  const formerDb = testEnv.authenticatedContext('former_member', { email_verified: true }).firestore();
+
+  // 1. Fractional report stats (goals: 1.5) MUST be rejected; integer stats + decimal rating accepted
+  const fracBatch = writeBatch(playerADb);
+  fracBatch.set(doc(playerADb, 'reports', 'rep_frac_1'), {
+    teamId: 'main',
+    playerId: 'player_a',
+    ownerUid: 'player_a',
+    playerName: 'لاعب أ',
+    opponent: 'الفرسان',
+    goals: 1.5,
+    assists: 0,
+    minutes: 45,
+    rating: 8.5,
+    confirmedByUids: [],
+    verified: false,
+    createdAtMs: nowMs,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  fracBatch.set(doc(playerADb, 'reportThrottle', 'player_a'), {
+    uid: 'player_a',
+    teamId: 'main',
+    lastReportAtMs: nowMs,
+    updatedAt: serverTimestamp(),
+  });
+  await assertFails(fracBatch.commit());
+
+  // 2. Verified matchSession deletion DENIED; draft deletion ALLOWED; Captain safe cancellation ALLOWED
+  await assertFails(deleteDoc(doc(captainDb, 'matchSessions', 'ms_verified_lock')));
+  await assertSucceeds(deleteDoc(doc(captainDb, 'matchSessions', 'ms_draft_del')));
+  await assertSucceeds(
+    updateDoc(doc(captainDb, 'matchSessions', 'ms_verified_lock'), {
+      status: 'cancelled',
+      votingOpen: false,
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // 3. Former/non-member CANNOT get or list evolutionProfiles or evolutionLedger (even own historical doc)
+  await assertFails(getDoc(doc(formerDb, 'evolutionProfiles', 'former_member')));
+  await assertFails(getDoc(doc(formerDb, 'evolutionLedger', 'ms_old__former_member')));
+
+  // 4. Multi-Team list query SUCCEEDS with where('teamId', '==', migTid) and FAILS without it
+  await assertSucceeds(
+    getDocs(query(collection(captainDb, 'teams', migTid, 'members'), where('teamId', '==', migTid)))
+  );
+  await assertFails(getDocs(query(collection(captainDb, 'teams', migTid, 'members'))));
+
+  // 5. Source-verified Legacy -> Multi-Team migration: genuine copy SUCCEEDS, forged verified report FAILS
+  await assertSucceeds(
+    setDoc(doc(captainDb, 'teams', migTid, 'reports', legacyRepId), {
+      teamId: migTid,
+      playerId: 'player_a',
+      ownerUid: 'player_a',
+      playerName: 'لاعب أ',
+      opponent: 'الفرسان',
+      matchSessionId: 'ms_verified_lock',
+      roleAtMatch: 'ST',
+      goals: 2,
+      assists: 0,
+      minutes: 50,
+      interceptions: 1,
+      turnovers: 1,
+      rating: 8.5,
+      pitchMode: '6v6',
+      matchResult: 'فوز',
+      goalsConceded: 1,
+      confirmedByUids: ['player_b'],
+      verified: true,
+      createdAtMs: nowMs,
+      createdAt: Timestamp.now(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(captainDb, 'teams', migTid, 'reports', 'forged_mig_rep'), {
+      teamId: migTid,
+      playerId: 'player_a',
+      ownerUid: 'player_a',
+      playerName: 'لاعب أ',
+      opponent: 'وهمي',
+      goals: 9,
+      assists: 5,
+      minutes: 50,
+      rating: 10,
+      confirmedByUids: ['player_b'],
+      verified: true,
+      createdAtMs: nowMs,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+});

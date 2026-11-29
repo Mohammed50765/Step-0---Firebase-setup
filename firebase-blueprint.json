@@ -394,7 +394,7 @@
         "createdBy": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "participantIds": { "type": "array", "items": { "type": "string" } },
         "confirmers": { "type": "array", "items": { "type": "string" } },
-        "status": { "type": "string", "enum": ["draft", "verified"] },
+        "status": { "type": "string", "enum": ["draft", "verified", "cancelled"] },
         "votingOpen": { "type": "boolean" },
         "voterUids": { "type": "array", "items": { "type": "string" } },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -649,6 +649,57 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["matchKey", "teamId", "date", "type", "responses", "updatedAtMs", "updatedAt"]
+    },
+    "EvolutionProfile": {
+      "title": "EvolutionProfile",
+      "description": "Materialized Player Evolution profile separating Base Card stats6 from earned match XP, AP, and Growth Stats.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "teamId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "schemaVersion": { "type": "number" },
+        "xpEarned": { "type": "number" },
+        "xpRevoked": { "type": "number" },
+        "spentAp": { "type": "number" },
+        "growthStats": { "type": "object" },
+        "respecCount": { "type": "number" },
+        "lastRespecAt": { "type": ["string", "null"], "format": "date-time" },
+        "lastClaimAt": { "type": ["string", "null"], "format": "date-time" },
+        "lastRespecAtMs": { "type": ["number", "null"] },
+        "lastClaimAtMs": { "type": ["number", "null"] },
+        "lastClaimLedgerId": { "type": "string", "maxLength": 160 },
+        "lastRevokedLedgerId": { "type": "string", "maxLength": 160 },
+        "verifiedMatchesCount": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["playerId", "ownerUid", "teamId", "schemaVersion", "xpEarned", "xpRevoked", "spentAp", "growthStats", "respecCount", "verifiedMatchesCount", "updatedAt"]
+    },
+    "EvolutionLedgerEntry": {
+      "title": "EvolutionLedgerEntry",
+      "description": "Immutable idempotent Evolution XP ledger entry keyed deterministically by {matchSessionId}__{playerId}.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 160 },
+        "playerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "teamId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "matchSessionId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "reportId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 160 },
+        "roleAtMatch": { "type": "string", "enum": ["GK", "DEF_CB", "CM", "CAM", "WINGER", "ST"] },
+        "pitchMode": { "type": "string", "enum": ["5v5", "6v6", "7v7", "11v11"] },
+        "matchResult": { "type": "string", "enum": ["فوز", "تعادل", "خسارة"] },
+        "scoreTenths": { "type": "number" },
+        "matchScore": { "type": "number" },
+        "xpAwarded": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "playerId", "ownerUid", "teamId", "matchSessionId", "reportId", "roleAtMatch", "pitchMode", "matchResult", "scoreTenths", "xpAwarded", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -768,6 +819,14 @@
       "schema": { "$ref": "#/entities/FootballLibraryArticle" },
       "description": "Legacy Single-Team translated educational football references."
     },
+    "/evolutionProfiles/{playerId}": {
+      "schema": { "$ref": "#/entities/EvolutionProfile" },
+      "description": "Legacy Single-Team materialized player evolution profiles."
+    },
+    "/evolutionLedger/{entryId}": {
+      "schema": { "$ref": "#/entities/EvolutionLedgerEntry" },
+      "description": "Legacy Single-Team immutable idempotent match XP audit ledger."
+    },
     "/teams/{teamId}": {
       "schema": { "$ref": "#/entities/MultiTeam" },
       "description": "Isolated Multi-Team metadata, founder leadership, organizer list, joinMode, capacity cap, and branding."
@@ -855,6 +914,14 @@
     "/teams/{teamId}/inviteAdminLogs/{code}": {
       "schema": { "$ref": "#/entities/InviteAdminLog" },
       "description": "Team-scoped founder-only audit logs for team invite codes."
+    },
+    "/teams/{teamId}/evolutionProfiles/{playerId}": {
+      "schema": { "$ref": "#/entities/EvolutionProfile" },
+      "description": "Team-scoped materialized player evolution profiles."
+    },
+    "/teams/{teamId}/evolutionLedger/{entryId}": {
+      "schema": { "$ref": "#/entities/EvolutionLedgerEntry" },
+      "description": "Team-scoped immutable idempotent match XP audit ledger."
     }
   }
 }

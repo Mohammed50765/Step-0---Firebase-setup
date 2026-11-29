@@ -23,6 +23,14 @@ import {
   type MinimalReadinessLog,
 } from './tacticsData';
 import {
+  reconcileLineupAndBench,
+  swapBenchWithPitchSlot,
+  moveStarterToBench,
+  transitionFormationLineup,
+  checkSetPieceBenchWarnings,
+  type LineupBenchSnapshot,
+} from './tacticsBench';
+import {
   getScenariosForFormat,
   getScenarioByIdMulti,
 } from './tacticsScenariosMulti';
@@ -269,12 +277,25 @@ interface CustomPlan {
   formationId: string;
   frames: TacticalKeyframe[];
   identityId?: string;
+  /** Independent saved starting lineup slots (backward-compatible optional) */
+  slots?: Record<string, string>;
+  /** Independent saved substitute bench order (backward-compatible optional) */
+  benchIds?: string[];
+  /** Independent saved set-piece & captain roles (backward-compatible optional) */
+  setPieces?: {
+    captainId: string;
+    cornerId: string;
+    freeKickId: string;
+    backupGkId: string;
+  };
 }
 
 interface StudioPrefs {
   size: PitchSizeId;
   formationBySize: Record<PitchSizeId, string>;
   extraSlots: Record<string, string>;
+  benchOrderByKey: Record<string, string[]>;
+  benchCollapsed: boolean;
   setPieces: {
     captainId: string;
     cornerId: string;
@@ -321,6 +342,8 @@ function defaultPrefs(): StudioPrefs {
       '11v11': '4-3-3',
     },
     extraSlots: {},
+    benchOrderByKey: {},
+    benchCollapsed: false,
     setPieces: { captainId: '', cornerId: '', freeKickId: '', backupGkId: '' },
     customPlans: [],
     rotationInterval: 12,
@@ -337,6 +360,9 @@ function loadPrefs(): StudioPrefs {
       size: (['5v5', '6v6', '7v7', '11v11'].includes(parsed.size) ? parsed.size : '6v6') as PitchSizeId,
       formationBySize: { ...base.formationBySize, ...(parsed.formationBySize || {}) },
       extraSlots: parsed.extraSlots && typeof parsed.extraSlots === 'object' ? parsed.extraSlots : {},
+      benchOrderByKey:
+        parsed.benchOrderByKey && typeof parsed.benchOrderByKey === 'object' ? parsed.benchOrderByKey : {},
+      benchCollapsed: Boolean(parsed.benchCollapsed),
       setPieces: { ...base.setPieces, ...(parsed.setPieces || {}) },
       customPlans: Array.isArray(parsed.customPlans) ? parsed.customPlans.slice(0, 12) : [],
       rotationInterval: [12, 14, 15].includes(Number(parsed.rotationInterval)) ? Number(parsed.rotationInterval) : 12,
@@ -1579,6 +1605,12 @@ class TacticsStudioController {
   private xrayBaseline: TacticalEvaluation | null = null;
   private pitWallCtrl: PitWallRotationController | null = null;
 
+  // Integrated Tactical Bench state (tap-to-swap & desktop drag-and-drop)
+  private selectedBenchPlayerId: string | null = null;
+  private draggingBenchPlayerId: string | null = null;
+  private draggingPitchSlotIdx: number | null = null;
+  private activeCustomPlanId: string | null = null;
+
   constructor() {
     this.sequence = getFormationPhaseSequence('6v6', '2-2-1', 'attack');
     this.setActiveSequence(this.sequence);
@@ -1814,7 +1846,11 @@ class TacticsStudioController {
   public setPitchSize(sz: PitchSizeId): void {
     if (!(['5v5', '6v6', '7v7', '11v11'] as PitchSizeId[]).includes(sz)) return;
     if (sz === this.prefs.size) return;
+    const prevForm = this.getCurrentFormation();
+    const prevSnap = this.getActiveLineupSnapshot();
+
     this.prefs.size = sz;
+    const nextForm = this.getCurrentFormation();
     const activeId = getIdentityById(this.activeIdentityId);
     if (activeId && activeId.formatId !== sz) {
       this.activeIdentityId = null;
@@ -1823,12 +1859,32 @@ class TacticsStudioController {
     if (isCoreTacticalFormat(sz)) {
       this.selectedCoachFormat = sz;
     }
+
+    // Preserve roster integrity across pitch sizes (shrink -> excess to bench; expand -> promote bench)
+    const players = this.ctx?.getPlayers() || [];
+    const existingTargetHasStarters = nextForm.slots.some((_, idx) =>
+      Boolean(this.getSlotPlayerId(nextForm.id, idx, nextForm.slots.length))
+    );
+    if (!existingTargetHasStarters && players.length > 0) {
+      const transitioned = transitionFormationLineup({
+        players,
+        fromSlotCount: prevForm.slots.length,
+        fromSlots: prevSnap.slots,
+        fromBenchIds: prevSnap.benchIds,
+        toSlotCount: nextForm.slots.length,
+        autoPromoteBench: true,
+      });
+      this.applyLineupBenchSnapshot(transitioned.snapshot, sz, nextForm.id, false);
+    }
+
+    this.selectedBenchPlayerId = null;
     savePrefs(this.prefs);
     this.activeScenarioId = null;
     this.activeComparisonId = null;
     this.spotlightSlotIdx = null;
     this.spotlightInfo = null;
     this.loadCurrentPhaseSequence(false);
+    this.pitWallCtrl?.syncRoster();
     if (this.mounted) this.renderAll();
     window.dispatchEvent(new CustomEvent('maydan:pitchSizeChanged', { detail: { size: sz } }));
   }
@@ -1837,23 +1893,37 @@ class TacticsStudioController {
     const size = this.prefs.size;
     const valid = FORMATIONS_CATALOG[size].some((f) => f.id === formationId);
     if (!valid) return;
+    const prevForm = this.getCurrentFormation();
+    const prevSnap = this.getActiveLineupSnapshot();
+
     this.prefs.formationBySize[size] = formationId;
+    const nextForm = this.getCurrentFormation();
     const activeId = getIdentityById(this.activeIdentityId);
     if (activeId && (activeId.formatId !== size || activeId.formationId !== formationId)) {
       this.activeIdentityId = null;
       this.prefs.activeIdentityId = null;
     }
+
+    // Carry starters + bench order cleanly into the newly selected formation
+    const players = this.ctx?.getPlayers() || [];
+    const transitioned = transitionFormationLineup({
+      players,
+      fromSlotCount: prevForm.slots.length,
+      fromSlots: prevSnap.slots,
+      fromBenchIds: prevSnap.benchIds,
+      toSlotCount: nextForm.slots.length,
+      autoPromoteBench: true,
+    });
+    this.applyLineupBenchSnapshot(transitioned.snapshot, size, formationId, false);
+    this.selectedBenchPlayerId = null;
     savePrefs(this.prefs);
 
-    if (size === '6v6' && this.ctx) {
-      const t = this.ctx.getTactics();
-      this.ctx.setTactics({ formation: formationId, slots: { ...(t.slots || {}) } });
-    }
     this.activeScenarioId = null;
     this.activeComparisonId = null;
     this.spotlightSlotIdx = null;
     this.spotlightInfo = null;
     this.loadCurrentPhaseSequence(false);
+    this.pitWallCtrl?.syncRoster();
     this.renderAll();
   }
 
@@ -1880,30 +1950,158 @@ class TacticsStudioController {
 
   private setSlotPlayerId(formId: string, slotIdx: number, playerId: string): void {
     const size = this.prefs.size;
+    const form = getFormationDef(size, formId);
+    const players = this.ctx ? this.ctx.getPlayers() : [];
+    const currentSlots: Record<number, string | undefined> = {};
+    form.slots.forEach((_, i) => {
+      const existing = this.getSlotPlayerId(formId, i, form.slots.length);
+      // Enforce zero duplicates: if assigning playerId to slotIdx, clear it from any other slot
+      if (existing && (!playerId || existing !== playerId || i === slotIdx)) {
+        currentSlots[i] = existing;
+      }
+    });
+    if (playerId) currentSlots[slotIdx] = playerId;
+    else delete currentSlots[slotIdx];
+
+    const key = this.getBenchStorageKey(size, formId);
+    const snap = reconcileLineupAndBench({
+      players,
+      slotCount: form.slots.length,
+      currentSlots,
+      preferredBenchIds: this.prefs.benchOrderByKey[key] || [],
+    });
+    this.applyLineupBenchSnapshot(snap, size, formId, true);
+  }
+
+  private getBenchStorageKey(size: PitchSizeId = this.prefs.size, formId: string = this.getCurrentFormationId()): string {
+    return `${size}_${formId}`;
+  }
+
+  public getActiveLineupSnapshot(): LineupBenchSnapshot {
+    const size = this.prefs.size;
+    const form = this.getCurrentFormation();
+    const players = this.ctx ? this.ctx.getPlayers() : [];
+    const currentSlots: Record<number, string | undefined> = {};
+    form.slots.forEach((_, idx) => {
+      const pid = this.getSlotPlayerId(form.id, idx, form.slots.length);
+      if (pid) currentSlots[idx] = pid;
+    });
+    const key = this.getBenchStorageKey(size, form.id);
+    return reconcileLineupAndBench({
+      players,
+      slotCount: form.slots.length,
+      currentSlots,
+      preferredBenchIds: this.prefs.benchOrderByKey[key] || [],
+    });
+  }
+
+  private applyLineupBenchSnapshot(
+    snapshot: LineupBenchSnapshot,
+    size: PitchSizeId = this.prefs.size,
+    formId: string = this.getCurrentFormationId(),
+    syncPitWall: boolean = true
+  ): void {
+    const form = getFormationDef(size, formId);
+    const key = this.getBenchStorageKey(size, formId);
+    this.prefs.benchOrderByKey[key] = snapshot.benchIds.slice();
+
     if (size === '6v6' && this.ctx) {
-      const t = this.ctx.getTactics();
       const nextSlots: Record<string, string> = {};
-      const form = this.getCurrentFormation();
-      // Normalize existing 6v6 keys cleanly (keep <= 20 entries for Firestore rules!)
-      form.slots.forEach((_, i) => {
-        const existing = this.getSlotPlayerId(formId, i, form.slots.length);
-        if (existing) nextSlots[`${formId}_${i}`] = existing;
+      form.slots.forEach((_, idx) => {
+        const pid = snapshot.slots[idx];
+        if (pid) nextSlots[`${formId}_${idx}`] = pid;
       });
-      if (playerId) nextSlots[`${formId}_${slotIdx}`] = playerId;
-      else delete nextSlots[`${formId}_${slotIdx}`];
       this.ctx.setTactics({ formation: formId, slots: nextSlots });
     } else {
-      if (playerId) this.prefs.extraSlots[`${size}_${formId}_${slotIdx}`] = playerId;
-      else delete this.prefs.extraSlots[`${size}_${formId}_${slotIdx}`];
-      savePrefs(this.prefs);
+      form.slots.forEach((_, idx) => {
+        const k = `${size}_${formId}_${idx}`;
+        const pid = snapshot.slots[idx];
+        if (pid) this.prefs.extraSlots[k] = pid;
+        else delete this.prefs.extraSlots[k];
+      });
     }
+    savePrefs(this.prefs);
+    if (syncPitWall) {
+      this.pitWallCtrl?.syncRoster();
+    }
+  }
+
+  private swapSelectedBenchIntoSlot(slotIdx: number, explicitBenchPlayerId?: string): boolean {
+    const benchPid = explicitBenchPlayerId || this.selectedBenchPlayerId;
+    if (!benchPid || !this.ctx) return false;
+    const players = this.ctx.getPlayers();
+    const form = this.getCurrentFormation();
+    const snap = this.getActiveLineupSnapshot();
+
+    const res = swapBenchWithPitchSlot({
+      players,
+      slotCount: form.slots.length,
+      currentSlots: snap.slots,
+      preferredBenchIds: snap.benchIds,
+      benchPlayerId: benchPid,
+      targetSlotIdx: slotIdx,
+    });
+    if (!res.changed) return false;
+
+    this.selectedBenchPlayerId = null;
+    this.applyLineupBenchSnapshot(res.snapshot, this.prefs.size, form.id, true);
+    this.renderAll();
+
+    const inP = players.find((p) => p.id === benchPid);
+    const outP = res.swappedOutPlayerId ? players.find((p) => p.id === res.swappedOutPlayerId) : null;
+    const slotLabel = form.slots[slotIdx]?.short || form.slots[slotIdx]?.label || `#${slotIdx + 1}`;
+    const isEn = this.studioLang === 'en';
+    if (outP) {
+      this.ctx.toast(
+        isEn
+          ? `Swapped (${slotLabel}): ${inP?.name || ''} IN ⇄ ${outP.name} OUT`
+          : `تم التبديل (${slotLabel}): دخول ${inP?.name || ''} ⇄ خروج ${outP.name} ✓`
+      );
+    } else {
+      this.ctx.toast(
+        isEn
+          ? `Assigned ${inP?.name || ''} to ${slotLabel} ✓`
+          : `تم إشراك ${inP?.name || ''} في مركز ${slotLabel} ✓`
+      );
+    }
+    return true;
+  }
+
+  private sendStarterSlotToBench(slotIdx: number): boolean {
+    if (!this.ctx) return false;
+    const players = this.ctx.getPlayers();
+    const form = this.getCurrentFormation();
+    const snap = this.getActiveLineupSnapshot();
+
+    const res = moveStarterToBench({
+      players,
+      slotCount: form.slots.length,
+      currentSlots: snap.slots,
+      preferredBenchIds: snap.benchIds,
+      fromSlotIdx: slotIdx,
+    });
+    if (!res.changed || !res.movedPlayerId) return false;
+
+    const movedP = players.find((p) => p.id === res.movedPlayerId);
+    this.selectedBenchPlayerId = null;
+    this.applyLineupBenchSnapshot(res.snapshot, this.prefs.size, form.id, true);
+    this.renderAll();
+
+    const isEn = this.studioLang === 'en';
+    this.ctx.toast(
+      isEn
+        ? `Moved ${movedP?.name || 'player'} to substitute bench ✓`
+        : `تم نقل ${movedP?.name || 'اللاعب'} إلى دكة البدلاء ✓`
+    );
+    return true;
   }
 
   private getAssignedPlayersForCurrentFormation(): Array<MinimalPlayer | undefined> {
     const form = this.getCurrentFormation();
     const players = this.ctx ? this.ctx.getPlayers() : [];
+    const snap = this.getActiveLineupSnapshot();
     return form.slots.map((_, idx) => {
-      const pid = this.getSlotPlayerId(form.id, idx, form.slots.length);
+      const pid = snap.slots[idx];
       return pid ? players.find((p) => p.id === pid) : undefined;
     });
   }
@@ -2946,9 +3144,13 @@ class TacticsStudioController {
     }
     this.renderSvgPitch();
 
-    // Short tap on one of our players opens Role Spotlight!
+    // Short tap on one of our players: if a bench player is selected, swap immediately; otherwise open Role Spotlight!
     if (!wasDrag && released.kind === 'our' && (!this.isProFullscreen || this.proTool === 'pointer')) {
-      this.enterRoleSpotlight(released.idx);
+      if (this.selectedBenchPlayerId) {
+        this.swapSelectedBenchIntoSlot(released.idx);
+      } else {
+        this.enterRoleSpotlight(released.idx);
+      }
     }
   };
 
@@ -3041,6 +3243,58 @@ class TacticsStudioController {
     this.play();
   }
 
+  private buildCurrentLineupPlanSnapshot(): {
+    slots: Record<string, string>;
+    benchIds: string[];
+    setPieces: StudioPrefs['setPieces'];
+  } {
+    const form = this.getCurrentFormation();
+    const snap = this.getActiveLineupSnapshot();
+    const slots: Record<string, string> = {};
+    form.slots.forEach((_, idx) => {
+      const pid = snap.slots[idx];
+      if (pid) slots[`${form.id}_${idx}`] = pid;
+    });
+    return {
+      slots,
+      benchIds: snap.benchIds.slice(),
+      setPieces: { ...this.prefs.setPieces },
+    };
+  }
+
+  private saveQuickLineupPlan(customName?: string): void {
+    const form = this.getCurrentFormation();
+    const isEn = this.studioLang === 'en';
+    const fallbackName = isEn
+      ? `Lineup ${form.id} (${this.prefs.size}) #${this.prefs.customPlans.length + 1}`
+      : `تشكيلة ${form.id} (${this.prefs.size}) #${this.prefs.customPlans.length + 1}`;
+    const name = (customName || '').trim() || fallbackName;
+    const lineupSnap = this.buildCurrentLineupPlanSnapshot();
+    const baseFrames = this.sequence?.frames?.length
+      ? [this.sequence.frames[0]]
+      : [];
+    const plan: CustomPlan = {
+      id: 'plan_' + Date.now(),
+      name,
+      size: this.prefs.size,
+      formationId: form.id,
+      frames: baseFrames.map((f) => ({ ...f })),
+      identityId: this.activeIdentityId || undefined,
+      slots: lineupSnap.slots,
+      benchIds: lineupSnap.benchIds,
+      setPieces: lineupSnap.setPieces,
+    };
+    this.prefs.customPlans.unshift(plan);
+    this.prefs.customPlans = this.prefs.customPlans.slice(0, 12);
+    this.activeCustomPlanId = plan.id;
+    savePrefs(this.prefs);
+    this.renderRecorderPanel();
+    this.renderIntegratedBenchPanel();
+    this.ctx?.toast(
+      isEn ? `Saved tactical plan "${name}" ✓` : `تم حفظ خطة التشكيلة «${name}» ✓`
+    );
+  }
+
   private saveRecordedPlan(): void {
     if (this.recordedFrames.length < 2) {
       this.ctx?.toast('التقط لقطتين على الأقل قبل حفظ الخطة', true);
@@ -3048,18 +3302,25 @@ class TacticsStudioController {
     }
     const nameEl = document.getElementById('tacRecName') as HTMLInputElement | null;
     const name = (nameEl?.value || '').trim() || `خطة الكابتن (${this.prefs.size}) #${this.prefs.customPlans.length + 1}`;
+    const lineupSnap = this.buildCurrentLineupPlanSnapshot();
     const plan: CustomPlan = {
       id: 'plan_' + Date.now(),
       name,
       size: this.prefs.size,
       formationId: this.getCurrentFormationId(),
       frames: this.recordedFrames.map((f) => ({ ...f })),
+      identityId: this.activeIdentityId || undefined,
+      slots: lineupSnap.slots,
+      benchIds: lineupSnap.benchIds,
+      setPieces: lineupSnap.setPieces,
     };
     this.prefs.customPlans.unshift(plan);
     this.prefs.customPlans = this.prefs.customPlans.slice(0, 12);
+    this.activeCustomPlanId = plan.id;
     savePrefs(this.prefs);
     if (nameEl) nameEl.value = '';
     this.renderRecorderPanel();
+    this.renderIntegratedBenchPanel();
     this.ctx?.toast(`تم حفظ خطة «${name}» في مكتبتك ✓`);
   }
 
@@ -3071,21 +3332,58 @@ class TacticsStudioController {
     this.prefs.formationBySize[plan.size] = plan.formationId;
     this.activeIdentityId = plan.identityId && getIdentityById(plan.identityId) ? plan.identityId : null;
     this.prefs.activeIdentityId = this.activeIdentityId;
-    savePrefs(this.prefs);
+    this.activeCustomPlanId = plan.id;
+    this.selectedBenchPlayerId = null;
+
+    // Restore independent saved starting lineup, substitute bench order, and set-piece roles
+    // Backward-compatible with legacy saved plans that lacked slots/benchIds/setPieces
+    const form = getFormationDef(plan.size, plan.formationId);
+    const players = this.ctx?.getPlayers() || [];
+    if (plan.setPieces) {
+      this.prefs.setPieces = { ...this.prefs.setPieces, ...plan.setPieces };
+    }
+    if (plan.slots || plan.benchIds) {
+      const numericSlots: Record<number, string | undefined> = {};
+      form.slots.forEach((_, idx) => {
+        const direct = plan.slots?.[`${plan.formationId}_${idx}`] || plan.slots?.[String(idx)];
+        if (direct) numericSlots[idx] = direct;
+      });
+      const restoredSnap = reconcileLineupAndBench({
+        players,
+        slotCount: form.slots.length,
+        currentSlots: numericSlots,
+        preferredBenchIds: plan.benchIds || [],
+      });
+      this.applyLineupBenchSnapshot(restoredSnap, plan.size, plan.formationId, true);
+    } else {
+      savePrefs(this.prefs);
+      this.pitWallCtrl?.syncRoster();
+    }
+
     this.activeScenarioId = null;
     this.activeComparisonId = null;
     this.spotlightSlotIdx = null;
     this.spotlightInfo = null;
-    this.setActiveSequence({
-      id: plan.id,
-      title: `🎥 ${plan.name}`,
-      subtitle: `خطة مسجّلة (${plan.size} • ${plan.frames.length} لقطات)`,
-      size: plan.size,
-      offsideEnabled: PITCH_SIZE_META[plan.size].offside,
-      frames: plan.frames,
-    });
-    this.renderAll();
-    this.play();
+    if (Array.isArray(plan.frames) && plan.frames.length >= 2) {
+      this.setActiveSequence({
+        id: plan.id,
+        title: `🎥 ${plan.name}`,
+        subtitle: `خطة مسجّلة (${plan.size} • ${plan.frames.length} لقطات)`,
+        size: plan.size,
+        offsideEnabled: PITCH_SIZE_META[plan.size].offside,
+        frames: plan.frames,
+      });
+      this.renderAll();
+      this.play();
+    } else {
+      this.loadCurrentPhaseSequence(false);
+      this.renderAll();
+      this.ctx?.toast(
+        this.studioLang === 'en'
+          ? `Loaded plan "${plan.name}" ✓`
+          : `تم تحميل الخطة «${plan.name}» بالتشكيلة والدكة المحفوظة ✓`
+      );
+    }
   }
 
   // ==================== 2x RETINA OFFICIAL LINEUP POSTER PNG ====================
@@ -3453,6 +3751,7 @@ class TacticsStudioController {
     this.renderActiveIdentityBanner();
     this.renderPitchShellClasses();
     this.renderActiveViewBody();
+    this.renderIntegratedBenchPanel();
     this.renderNarrationAndTimeline();
     this.renderYourRoleCard();
     this.renderScenarioGuideCard();
@@ -3466,6 +3765,159 @@ class TacticsStudioController {
     if (this.isProFullscreen) {
       this.renderProFullscreenOverlay();
     }
+  }
+
+  private renderIntegratedBenchPanel(): void {
+    const panel = document.getElementById('tacBenchPanel');
+    if (!panel || !this.ctx) return;
+
+    const players = this.ctx.getPlayers() || [];
+    const form = this.getCurrentFormation();
+    const snap = this.getActiveLineupSnapshot();
+    const playerById = new Map(players.map((p) => [p.id, p]));
+    const isEn = this.studioLang === 'en';
+
+    // Clear stale selection if player is no longer on the bench
+    if (this.selectedBenchPlayerId && snap.stateByPlayerId[this.selectedBenchPlayerId] !== 'bench') {
+      this.selectedBenchPlayerId = null;
+    }
+
+    const warnings = checkSetPieceBenchWarnings({
+      setPieces: this.prefs.setPieces,
+      snapshot: snap,
+      players,
+    });
+
+    const selectedPlayer = this.selectedBenchPlayerId ? playerById.get(this.selectedBenchPlayerId) : null;
+    const benchPlayers = snap.benchIds
+      .map((id) => playerById.get(id))
+      .filter((p): p is MinimalPlayer => Boolean(p));
+    const unavailablePlayers = snap.unavailableIds
+      .map((id) => playerById.get(id))
+      .filter((p): p is MinimalPlayer => Boolean(p));
+
+    const shortPosCode = (p: MinimalPlayer): string => {
+      const raw = String(p.primaryPos || '').trim();
+      if (raw.includes('حارس')) return 'GK';
+      if (raw.includes('مدافع')) return 'DEF';
+      if (raw.includes('جناح')) return 'WING';
+      if (raw.includes('مهاجم')) return 'ST';
+      if (raw.includes('وسط')) return 'MID';
+      return raw.slice(0, 4).toUpperCase() || 'MID';
+    };
+
+    const chipsHtml = benchPlayers.length
+      ? benchPlayers
+          .map((p) => {
+            const isSel = this.selectedBenchPlayerId === p.id;
+            const ovr = this.ctx?.getPlayerOvr ? this.ctx.getPlayerOvr(p) : computePlayerOvr(p);
+            const posCode = shortPosCode(p);
+            const roleBadges: string[] = [];
+            if (this.prefs.setPieces.captainId === p.id) roleBadges.push('©');
+            if (this.prefs.setPieces.cornerId === p.id) roleBadges.push('🚩');
+            if (this.prefs.setPieces.freeKickId === p.id) roleBadges.push('🎯');
+            if (this.prefs.setPieces.backupGkId === p.id) roleBadges.push('🧤');
+            return `<button
+              type="button"
+              class="tac-bench-chip ${isSel ? 'is-selected' : ''}"
+              draggable="true"
+              data-bench-player-id="${escapeHtml(p.id)}"
+              aria-pressed="${isSel ? 'true' : 'false'}"
+              title="${escapeHtml(isEn ? `Drag or tap ${p.name} to swap onto the pitch` : `اسحب أو اضغط ${p.name} للتبديل مع أي مركز في الملعب`)}"
+            >
+              <span class="tac-bench-jersey">#${escapeHtml(String(p.jersey || '★'))}</span>
+              <span class="tac-bench-meta">
+                <span class="tac-bench-name">${escapeHtml(p.name)}${roleBadges.length ? ` <span class="tac-bench-role-mark">${roleBadges.join('')}</span>` : ''}</span>
+                <span class="tac-bench-sub">${escapeHtml(posCode)}</span>
+              </span>
+              ${ovr ? `<span class="tac-bench-ovr">${ovr}</span>` : ''}
+            </button>`;
+          })
+          .join('')
+      : `<div class="tac-bench-empty">${
+          isEn
+            ? 'All available players are currently on the pitch.'
+            : 'جميع اللاعبين المتاحين في التشكيلة الأساسية حالياً.'
+        }</div>`;
+
+    const warningsHtml = warnings.length
+      ? `<div class="tac-bench-warnings" role="status" data-testid="tac-setpiece-warnings">
+          ${warnings
+            .map(
+              (w) =>
+                `<div class="tac-bench-warn-row">⚠️ ${escapeHtml(
+                  isEn
+                    ? `${w.labelEn} (${w.playerName}) is currently ${w.status === 'unavailable' ? 'unavailable' : 'on the bench'} — role preserved.`
+                    : `${w.labelAr} (${w.playerName}) ${w.status === 'unavailable' ? 'غير متاح حالياً' : 'على دكة البدلاء حالياً'} — تم الحفاظ على الدور.`
+                )}</div>`
+            )
+            .join('')}
+        </div>`
+      : '';
+
+    const unavailableHtml = unavailablePlayers.length
+      ? `<div class="tac-bench-unavail-row">
+          <span class="tac-bench-unavail-lbl">${isEn ? 'Unavailable:' : 'غير متاح:'}</span>
+          ${unavailablePlayers
+            .map(
+              (p) =>
+                `<span class="tac-bench-unavail-item">${escapeHtml(p.name)} (#${escapeHtml(String(p.jersey || '—'))})</span>`
+            )
+            .join('')}
+        </div>`
+      : '';
+
+    const savedPlansHtml = this.prefs.customPlans.length
+      ? `<div class="tac-bench-plans-bar" data-testid="tac-bench-plans-bar">
+          <span class="tac-bench-plans-lbl">${isEn ? 'Saved Plans:' : 'خططي المحفوظة:'}</span>
+          ${this.prefs.customPlans
+            .slice(0, 6)
+            .map(
+              (pl) => `<button type="button" class="tac-bench-plan-btn ${this.activeCustomPlanId === pl.id ? 'active' : ''}" data-bench-load-plan="${escapeHtml(pl.id)}">${escapeHtml(pl.name)} <span class="muted">(${escapeHtml(pl.size)})</span></button>`
+            )
+            .join('')}
+        </div>`
+      : '';
+
+    panel.innerHTML = `
+      <div class="tac-bench-head">
+        <div class="tac-bench-head-main">
+          <span class="tac-bench-title">${isEn ? 'Substitute Bench' : 'دكة البدلاء'}</span>
+          <span class="tac-bench-stats" dir="ltr">${snap.starterIds.length}/${form.slots.length} ${isEn ? 'XI' : 'أساسي'} • ${benchPlayers.length} ${isEn ? 'SUB' : 'احتياط'}</span>
+        </div>
+        <div class="tac-bench-head-actions">
+          <button type="button" id="btnTacSaveLineupPlan" class="tac-bench-action-btn" title="${escapeHtml(isEn ? 'Save current formation, starters, bench, and roles as an independent plan' : 'حفظ التشكيلة والبدلاء والأدوار الحالية كخطة مستقلة')}">
+            💾 ${isEn ? 'Save Plan' : 'حفظ خطة'}
+          </button>
+          <button type="button" id="btnTacBenchToggle" class="tac-bench-toggle-btn" aria-expanded="${!this.prefs.benchCollapsed}">
+            ${this.prefs.benchCollapsed ? (isEn ? 'Expand ▾' : 'إظهار ▾') : (isEn ? 'Hide ▴' : 'طي ▴')}
+          </button>
+        </div>
+      </div>
+
+      <div class="tac-bench-body ${this.prefs.benchCollapsed ? 'hidden' : ''}">
+        ${
+          selectedPlayer
+            ? `<div class="tac-bench-selection-bar" role="status" data-testid="tac-bench-selection-bar">
+                <span>${escapeHtml(
+                  isEn
+                    ? `Selected ${selectedPlayer.name} — tap any pitch slot to swap`
+                    : `تم اختيار ${selectedPlayer.name} — اضغط أي لاعب على الملعب للتبديل`
+                )}</span>
+                <button type="button" id="btnTacBenchCancelSel" class="tac-bench-cancel-btn">${isEn ? 'Cancel' : 'إلغاء'}</button>
+              </div>`
+            : `<div class="tac-bench-hint">${escapeHtml(
+                isEn
+                  ? 'Drag onto pitch or tap a substitute then tap any pitch slot to swap. Syncs live with Pit-Wall.'
+                  : 'اسحب اللاعب للملعب أو اضغط بديلاً ثم اضغط أي مركز على الملعب للتبديل — متزامن مع غرفة الدكة Pit-Wall.'
+              )}</div>`
+        }
+        <div class="tac-bench-chips" data-testid="tac-bench-chips">${chipsHtml}</div>
+        ${warningsHtml}
+        ${unavailableHtml}
+        ${savedPlansHtml}
+      </div>
+    `;
   }
 
   private renderActiveIdentityBanner(): void {
@@ -4396,6 +4848,7 @@ class TacticsStudioController {
         showTag: Boolean(tagLabel) && (!isLandscape || this.proShowNames),
         royal: royalState,
       });
+      fig.root.setAttribute('data-player-id', pl ? pl.id : '');
       depthList.push({ y: pt.y, node: fig.root });
     });
 
@@ -4987,7 +5440,7 @@ class TacticsStudioController {
       const numText = pl ? String(pl.jersey || slot?.short || '★') : slot ? slot.short : String(i + 1);
       const lbl = labelByIdx.get(i);
 
-      parts.push(`<g data-drag-kind="our" data-drag-idx="${i}" class="tac-disc tac-disc-our" opacity="${isDimmed ? '0.28' : '1'}">`);
+      parts.push(`<g data-drag-kind="our" data-drag-idx="${i}" data-player-id="${pl ? escapeHtml(pl.id) : ''}" class="tac-disc tac-disc-our" opacity="${isDimmed ? '0.28' : '1'}">`);
       // Soft ground shadow ellipse on grass
       parts.push(`<ellipse cx="${pt.x.toFixed(1)}" cy="${(pt.y + discR * 0.95).toFixed(1)}" rx="${(discR * 0.94).toFixed(1)}" ry="${(discR * 0.36).toFixed(1)}" fill="rgba(0,0,0,0.45)" pointer-events="none"/>`);
       if (isGrabbed) {
@@ -5449,6 +5902,11 @@ class TacticsStudioController {
         </div>
         <div class="row" style="gap:6px;">
           <button type="button" id="btnSpotAssign" class="btn-primary" style="min-height:40px;padding:6px 10px;font-size:0.78rem;">👤 تعيين لاعب</button>
+          ${
+            pl
+              ? `<button type="button" id="btnSpotToBench" class="icon-btn" style="min-height:40px;padding:6px 10px;font-size:0.76rem;" title="نقل اللاعب الأساسي إلى دكة البدلاء">⬇️ للدكة</button>`
+              : ''
+          }
           <button type="button" id="btnSpotClose" class="icon-btn" style="min-height:40px;">✕ إنهاء</button>
         </div>
       </div>
@@ -5475,6 +5933,10 @@ class TacticsStudioController {
     `;
 
     document.getElementById('btnSpotClose')?.addEventListener('click', () => this.exitRoleSpotlight());
+    document.getElementById('btnSpotToBench')?.addEventListener('click', () => {
+      if (this.spotlightSlotIdx === null) return;
+      this.sendStarterSlotToBench(this.spotlightSlotIdx);
+    });
     document.getElementById('btnSpotAssign')?.addEventListener('click', () => {
       if (this.spotlightSlotIdx === null || !this.ctx) return;
       const idx = this.spotlightSlotIdx;
@@ -5574,7 +6036,7 @@ class TacticsStudioController {
 
         const pos = mapSlotToBoardPct(s, this.isProFullscreen);
         const fallbackAvatar = pl ? (showNums ? '#' + escapeHtml(String(pl.jersey || '★')) : '★') : '+';
-        return `<button type="button" data-assign-slot="${idx}" class="poster-node ${this.prefs.size === '11v11' ? 'compact' : ''}" style="left:${pos.x}%;top:${pos.y}%;">
+        return `<button type="button" data-assign-slot="${idx}" ${pl ? 'draggable="true"' : ''} class="poster-node ${this.prefs.size === '11v11' ? 'compact' : ''}" style="left:${pos.x}%;top:${pos.y}%;">
           <div class="poster-avatar ${pl ? 'filled' : ''}">
             ${
               photo
@@ -5649,7 +6111,7 @@ class TacticsStudioController {
         const tierCls = ovr >= 84 ? 'mini-diamond' : ovr >= 74 ? 'mini-gold' : pl ? 'mini-emerald' : 'mini-empty';
         const pos = mapSlotToBoardPct(s, this.isProFullscreen);
         const fallbackAvatar = pl ? (showNums ? '#' + escapeHtml(String(pl.jersey || '★')) : '★') : '👤';
-        return `<button type="button" data-assign-slot="${idx}" class="mini-fifa-card ${tierCls} ${this.prefs.size === '11v11' ? 'compact' : ''}" style="left:${pos.x}%;top:${pos.y}%;">
+        return `<button type="button" data-assign-slot="${idx}" ${pl ? 'draggable="true"' : ''} class="mini-fifa-card ${tierCls} ${this.prefs.size === '11v11' ? 'compact' : ''}" style="left:${pos.x}%;top:${pos.y}%;">
           <div class="mini-fifa-top">
             ${showNums ? `<span class="mini-fifa-ovr">${pl ? ovr : '+'}</span>` : '<span class="mini-fifa-ovr">•</span>'}
             <span class="mini-fifa-pos">${escapeHtml(s.short)}</span>
@@ -6109,6 +6571,7 @@ class TacticsStudioController {
           this.prefs.setPieces[key] = (e.target as HTMLSelectElement).value;
           savePrefs(this.prefs);
           if (this.viewMode === 'poster') this.renderOfficialPosterView();
+          this.renderIntegratedBenchPanel();
           this.ctx?.toast('تم تحديث الأدوار الثابتة ✓');
         });
       };
@@ -6147,6 +6610,10 @@ class TacticsStudioController {
         getPlayers: () => this.ctx?.getPlayers() || [],
         getReadiness: () => (this.ctx?.getReadiness ? this.ctx.getReadiness() : []),
         getStartersCount: () => PITCH_SIZE_META[this.prefs.size].count,
+        getActiveLineup: () => {
+          const snap = this.getActiveLineupSnapshot();
+          return { starterIds: snap.starterIds, benchIds: snap.benchIds };
+        },
         toast: (msg, isErr) => this.ctx?.toast(msg, isErr),
         onTimerDisplaySync: (formattedClock, isRunning) => {
           this.timerRunning = isRunning;
@@ -6655,18 +7122,26 @@ class TacticsStudioController {
       const delBtn = target.closest<HTMLButtonElement>('[data-del-plan]');
       if (delBtn?.dataset.delPlan) {
         this.prefs.customPlans = this.prefs.customPlans.filter((p) => p.id !== delBtn.dataset.delPlan);
+        if (this.activeCustomPlanId === delBtn.dataset.delPlan) this.activeCustomPlanId = null;
         savePrefs(this.prefs);
         this.renderRecorderPanel();
+        this.renderIntegratedBenchPanel();
         this.ctx?.toast('تم حذف الخطة المحفوظة');
       }
     });
 
-    // Poster & Mini FIFA click-to-assign slot delegation
+    // Poster & Mini FIFA click-to-assign & drag-drop delegation
     const bindAssignBoard = (id: string) => {
-      document.getElementById(id)?.addEventListener('click', (e) => {
+      const boardEl = document.getElementById(id);
+      if (!boardEl) return;
+      boardEl.addEventListener('click', (e) => {
         const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-assign-slot]');
         if (!btn || !this.ctx) return;
         const idx = Number(btn.dataset.assignSlot);
+        if (this.selectedBenchPlayerId) {
+          this.swapSelectedBenchIntoSlot(idx);
+          return;
+        }
         const form = this.getCurrentFormation();
         const slot = form.slots[idx];
         if (!slot) return;
@@ -6676,9 +7151,167 @@ class TacticsStudioController {
           this.renderAll();
         });
       });
+
+      boardEl.addEventListener('dragstart', (e) => {
+        const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-assign-slot]');
+        if (!btn) return;
+        const idx = Number(btn.dataset.assignSlot);
+        if (!Number.isFinite(idx)) return;
+        this.draggingPitchSlotIdx = idx;
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/maydan-pitch-slot', String(idx));
+        }
+      });
+      boardEl.addEventListener('dragend', () => {
+        this.draggingPitchSlotIdx = null;
+        document.getElementById('tacBenchPanel')?.classList.remove('is-drop-target');
+      });
+
+      boardEl.addEventListener('dragover', (e) => {
+        const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-assign-slot]');
+        if (!btn || !this.draggingBenchPlayerId) return;
+        e.preventDefault();
+        btn.classList.add('is-drop-target');
+      });
+      boardEl.addEventListener('dragleave', (e) => {
+        const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-assign-slot]');
+        btn?.classList.remove('is-drop-target');
+      });
+      boardEl.addEventListener('drop', (e) => {
+        const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-assign-slot]');
+        if (!btn) return;
+        btn.classList.remove('is-drop-target');
+        const pid = e.dataTransfer?.getData('text/maydan-bench-pid') || this.draggingBenchPlayerId;
+        if (!pid) return;
+        e.preventDefault();
+        this.draggingBenchPlayerId = null;
+        this.swapSelectedBenchIntoSlot(Number(btn.dataset.assignSlot), pid);
+      });
     };
     bindAssignBoard('tacPosterBoard');
     bindAssignBoard('tacFifaBoard');
+
+    // Integrated Substitute Bench interactions (Desktop Drag & Drop + Mobile Tap-to-Select)
+    const benchPanel = document.getElementById('tacBenchPanel');
+    if (benchPanel) {
+      benchPanel.addEventListener('click', (e) => {
+        const t = e.target as HTMLElement;
+        if (t.closest('#btnTacBenchToggle')) {
+          this.prefs.benchCollapsed = !this.prefs.benchCollapsed;
+          savePrefs(this.prefs);
+          this.renderIntegratedBenchPanel();
+          return;
+        }
+        if (t.closest('#btnTacBenchCancelSel')) {
+          this.selectedBenchPlayerId = null;
+          this.renderIntegratedBenchPanel();
+          return;
+        }
+        if (t.closest('#btnTacSaveLineupPlan')) {
+          this.saveQuickLineupPlan();
+          return;
+        }
+        const loadPlanBtn = t.closest<HTMLButtonElement>('[data-bench-load-plan]');
+        if (loadPlanBtn?.dataset.benchLoadPlan) {
+          this.loadCustomPlan(loadPlanBtn.dataset.benchLoadPlan);
+          return;
+        }
+        const chip = t.closest<HTMLButtonElement>('[data-bench-player-id]');
+        if (chip?.dataset.benchPlayerId) {
+          const pid = chip.dataset.benchPlayerId;
+          this.selectedBenchPlayerId = this.selectedBenchPlayerId === pid ? null : pid;
+          this.renderIntegratedBenchPanel();
+        }
+      });
+
+      benchPanel.addEventListener('dragstart', (e) => {
+        const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-bench-player-id]');
+        const pid = chip?.dataset.benchPlayerId;
+        if (!pid) return;
+        this.draggingBenchPlayerId = pid;
+        this.selectedBenchPlayerId = pid;
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/maydan-bench-pid', pid);
+        }
+      });
+
+      benchPanel.addEventListener('dragend', () => {
+        this.draggingBenchPlayerId = null;
+        document.getElementById('tacPitchStage')?.classList.remove('is-drop-target');
+        document.querySelectorAll('.is-drop-target').forEach((el) => el.classList.remove('is-drop-target'));
+      });
+
+      benchPanel.addEventListener('dragover', (e) => {
+        if (this.draggingPitchSlotIdx !== null) {
+          e.preventDefault();
+          benchPanel.classList.add('is-drop-target');
+        }
+      });
+      benchPanel.addEventListener('dragleave', () => {
+        benchPanel.classList.remove('is-drop-target');
+      });
+      benchPanel.addEventListener('drop', (e) => {
+        benchPanel.classList.remove('is-drop-target');
+        if (this.draggingPitchSlotIdx !== null) {
+          e.preventDefault();
+          const slotIdx = this.draggingPitchSlotIdx;
+          this.draggingPitchSlotIdx = null;
+          this.sendStarterSlotToBench(slotIdx);
+        }
+      });
+    }
+
+    // Desktop Drag & Drop from Substitute Bench onto Interactive SVG Pitch Stage
+    const pitchStage = document.getElementById('tacPitchStage');
+    if (pitchStage) {
+      pitchStage.addEventListener('dragover', (e) => {
+        if (!this.draggingBenchPlayerId) return;
+        e.preventDefault();
+        pitchStage.classList.add('is-drop-target');
+      });
+      pitchStage.addEventListener('dragleave', () => {
+        pitchStage.classList.remove('is-drop-target');
+      });
+      pitchStage.addEventListener('drop', (e) => {
+        pitchStage.classList.remove('is-drop-target');
+        const pid = e.dataTransfer?.getData('text/maydan-bench-pid') || this.draggingBenchPlayerId;
+        if (!pid) return;
+        e.preventDefault();
+        this.draggingBenchPlayerId = null;
+
+        const pitchSvg = document.getElementById('tacPitchSvg') as unknown as SVGSVGElement | null;
+        if (!pitchSvg || !this.currentOur.length) return;
+        const rect = pitchSvg.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const relX = ((e.clientX - rect.left) / rect.width) * SVG_W;
+        const relY = ((e.clientY - rect.top) / rect.height) * SVG_H;
+
+        let nearestIdx = 0;
+        let bestDist = Infinity;
+        this.currentOur.forEach((pt, idx) => {
+          const sx = toSvgX(pt.x);
+          const sy = toSvgY(pt.y);
+          const d = Math.hypot(relX - sx, relY - sy);
+          if (d < bestDist) {
+            bestDist = d;
+            nearestIdx = idx;
+          }
+        });
+        this.swapSelectedBenchIntoSlot(nearestIdx, pid);
+      });
+    }
+
+    // Sync bench/studio language with global app AR/EN switcher
+    window.addEventListener('maydan:langChanged', (ev: Event) => {
+      const detail = (ev as CustomEvent<{ lang?: string }>).detail;
+      if (detail?.lang === 'en' || detail?.lang === 'ar') {
+        this.studioLang = detail.lang;
+        setSavedTacticsLang(this.studioLang);
+        if (this.mounted) this.renderIntegratedBenchPanel();
+      }
+    });
 
     // Export Official Lineup Poster PNG
     document.getElementById('btnExportPosterPng')?.addEventListener('click', () => {
@@ -7800,7 +8433,11 @@ class TacticsStudioController {
     this.renderSvgPitch();
 
     if (!wasDrag && released.kind === 'our' && this.proTool === 'pointer') {
-      this.enterRoleSpotlight(released.idx);
+      if (this.selectedBenchPlayerId) {
+        this.swapSelectedBenchIntoSlot(released.idx);
+      } else {
+        this.enterRoleSpotlight(released.idx);
+      }
     }
   };
 

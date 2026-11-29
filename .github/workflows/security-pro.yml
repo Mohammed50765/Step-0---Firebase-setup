@@ -14,8 +14,9 @@ jobs:
   semgrep:
     name: فحص الكود والثغرات (Semgrep)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     container:
-      image: semgrep/semgrep
+      image: semgrep/semgrep:1.185.0
     steps:
       - uses: actions/checkout@v4
       - name: تشغيل فحص Semgrep
@@ -24,10 +25,11 @@ jobs:
   trivy:
     name: فحص المكتبات والأسرار والإعدادات (Trivy)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: تشغيل فحص Trivy الشامل
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'

@@ -374,5 +374,135 @@ describe('Maydan Realistic Anti-Inflation Rating Engine (Phase A)', () => {
       });
     }
   });
+
+  it('Rating Engine v2: calibrates 6 roles fairly, 4 pitch modes, cameo dampening, poor-game-in-win, and missing-data honesty', () => {
+    // 1) All 4 pitch modes scale monotonically: 5v5 < 6v6 < 7v7 < 11v11
+    assert.equal(getPitchModeMultiplier('5v5'), 0.85);
+    assert.equal(getPitchModeMultiplier('6v6'), 1.0);
+    assert.equal(getPitchModeMultiplier('7v7'), 1.25);
+    assert.equal(getPitchModeMultiplier('11v11'), 2.2);
+
+    const s5 = computeMatchPerformanceScore({ goals: 1, assists: 1, matchResult: 'تعادل', pitchMode: '5v5' }, 'مهاجم');
+    const s6 = computeMatchPerformanceScore({ goals: 1, assists: 1, matchResult: 'تعادل', pitchMode: '6v6' }, 'مهاجم');
+    const s7 = computeMatchPerformanceScore({ goals: 1, assists: 1, matchResult: 'تعادل', pitchMode: '7v7' }, 'مهاجم');
+    const s11 = computeMatchPerformanceScore({ goals: 1, assists: 1, matchResult: 'تعادل', pitchMode: '11v11' }, 'مهاجم');
+    assert.ok(s5.realStatsScore < s6.realStatsScore);
+    assert.ok(s6.realStatsScore < s7.realStatsScore);
+    assert.ok(s7.realStatsScore < s11.realStatsScore);
+
+    // 2) CM invisible tax eliminated: active CM (0G, 0A, 7 INT, 1 TO, win) scores well above 70
+    const cmActive = computeMatchPerformanceScore(
+      { goals: 0, assists: 0, interceptions: 7, turnovers: 1, minutes: 50, matchResult: 'فوز', pitchMode: '6v6' },
+      'لاعب وسط'
+    );
+    assert.ok(cmActive.realStatsScore >= 72, `Active CM should score >=72, got ${cmActive.realStatsScore}`);
+
+    // 3) Involvement-gated clean sheet: active DEF (6 INT + CS) >> passive DEF (0 INT + CS)
+    const defActive = computeMatchPerformanceScore(
+      { goals: 0, assists: 0, interceptions: 6, turnovers: 0, goalsConceded: 0, minutes: 50, matchResult: 'فوز', pitchMode: '6v6' },
+      'مدافع'
+    );
+    const defPassive = computeMatchPerformanceScore(
+      { goals: 0, assists: 0, interceptions: 0, turnovers: 1, goalsConceded: 0, minutes: 50, matchResult: 'فوز', pitchMode: '6v6' },
+      'مدافع'
+    );
+    assert.ok(defActive.cleanSheetBonus > defPassive.cleanSheetBonus + 6);
+    assert.ok(defActive.realStatsScore >= 76);
+
+    // 4) GK with 6 saves + CS scores strong (>= 78)
+    const gkHero = computeMatchPerformanceScore(
+      { goals: 0, assists: 0, saves: 6, turnovers: 0, goalsConceded: 0, minutes: 50, matchResult: 'فوز', pitchMode: '6v6' },
+      'حارس مرمى'
+    );
+    assert.ok(gkHero.realStatsScore >= 78);
+
+    // 5) Poor game in a win (< 60, win bonus zeroed)
+    const poorWin = computeMatchPerformanceScore(
+      { goals: 0, assists: 0, interceptions: 0, turnovers: 10, minutes: 50, matchResult: 'فوز', pitchMode: '6v6' },
+      'مهاجم'
+    );
+    assert.ok(poorWin.realStatsScore < 60);
+
+    // 6) Cameo dampening (5 min match dampened sharply toward 60)
+    const fullMatch = computeMatchPerformanceScore(
+      { goals: 2, assists: 1, minutes: 50, matchResult: 'فوز', pitchMode: '6v6' },
+      'مهاجم'
+    );
+    const cameoMatch = computeMatchPerformanceScore(
+      { goals: 2, assists: 1, minutes: 5, matchResult: 'فوز', pitchMode: '6v6' },
+      'مهاجم'
+    );
+    assert.ok(cameoMatch.cameoFactor < 1);
+    assert.ok(cameoMatch.matchScore < fullMatch.matchScore - 10);
+
+    // 7) Missing-data honesty: missing goalsConceded & peerVoteScore reduces dataCompleteness without fabricating CS
+    const missingDataDef = computeMatchPerformanceScore(
+      { goals: 0, assists: 0, interceptions: 3, goalsConceded: null, peerVoteScore: null, matchResult: 'تعادل', pitchMode: '6v6' },
+      'مدافع'
+    );
+    assert.equal(missingDataDef.cleanSheetBonus, 0);
+    assert.ok(missingDataDef.dataCompleteness < 1);
+  });
+
+  it('Rating Engine v2: enforces strict verified===true, preserves roleAtMatch, computes Confidence %, and prevents double-counting with evolutionGrowth', () => {
+    const baseStats: Stats6 = { PAC: 66, SHO: 68, DRI: 66, PAS: 54, DEF: 50, PHY: 56 };
+
+    // Strict verified === true: omitting verified or using pending/rejected/cancelled/deleted MUST exclude match
+    const unverifiedRes = computeRealisticCardRating({
+      stats6: baseStats,
+      primaryPos: 'مهاجم',
+      verifiedMatches: [
+        { goals: 4, assists: 2, matchResult: 'فوز', pitchMode: '6v6' }, // verified omitted
+        { goals: 4, assists: 2, matchResult: 'فوز', pitchMode: '6v6', verified: true, status: 'pending' },
+        { goals: 4, assists: 2, matchResult: 'فوز', pitchMode: '6v6', verified: true, status: 'cancelled' },
+      ],
+    });
+    assert.equal(unverifiedRes.windowMatchesUsed, 0);
+    assert.equal(unverifiedRes.confidencePct, 15);
+    assert.equal(unverifiedRes.confidenceTier, 'low');
+
+    // Historical roleAtMatch preserved: player now ST, played historical match as GK with 6 saves + CS
+    const gkHist = computeMatchPerformanceScore(
+      { goals: 0, assists: 0, saves: 6, goalsConceded: 0, matchResult: 'فوز', pitchMode: '6v6', roleAtMatch: 'GK' },
+      'مهاجم'
+    );
+    assert.equal(gkHist.roleEvaluated, 'GK');
+    assert.ok(gkHist.cleanSheetBonus > 0);
+
+    // Confidence % increases cleanly with verified matches + peer votes + captain rating
+    const eightMatches: VerifiedMatchInput[] = Array.from({ length: 8 }, () => ({
+      goals: 1,
+      assists: 1,
+      interceptions: 2,
+      goalsConceded: 1,
+      minutes: 50,
+      matchResult: 'فوز',
+      pitchMode: '6v6',
+      peerVoteScore: 8.5,
+      verified: true,
+    }));
+    const highConf = computeRealisticCardRating({
+      stats6: baseStats,
+      primaryPos: 'مهاجم',
+      verifiedMatches: eightMatches,
+      captainRatingScore: 8,
+    });
+    assert.ok(highConf.confidencePct >= 85, `Expected high confidence >=85%, got ${highConf.confidencePct}`);
+    assert.equal(highConf.confidenceTier, 'high');
+
+    // 4-Layer Separation: passing evolutionGrowth uses permanent growth for effectiveOvr WITHOUT double-counting deltaFromMatches
+    const withEvo = computeRealisticCardRating({
+      stats6: baseStats,
+      primaryPos: 'مهاجم',
+      verifiedMatches: eightMatches,
+      evolutionGrowth: { PAC: 5, SHO: 5, DRI: 5 },
+    });
+    assert.equal(withEvo.usedEvolutionLayer, true);
+    assert.ok(withEvo.evolutionDelta > 0);
+    assert.equal(withEvo.effectiveOvr, withEvo.baseOvr + withEvo.evolutionDelta);
+    assert.equal(withEvo.finalOvr, withEvo.effectiveOvr); // Zero double-counting with deltaFromMatches!
+    assert.equal(withEvo.effectiveStats6.SHO, 73);
+  });
 });
+
 

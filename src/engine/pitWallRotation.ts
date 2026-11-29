@@ -11,6 +11,10 @@ export interface PitWallConfig {
   readinessLogs?: MinimalReadinessLog[];
   /** Optional explicit substitution minutes from Dual Match & Substitution Timer (interval or manual mode) */
   customScheduleMinutes?: number[];
+  /** Optional explicit starting lineup player IDs from Tactical Studio (overrides auto-split) */
+  explicitStarterIds?: string[];
+  /** Optional explicit substitute bench player IDs from Tactical Studio (preserves bench order) */
+  explicitBenchIds?: string[];
 }
 
 export interface RotationPlayerSummary {
@@ -283,8 +287,44 @@ export function generatePitWallPlan(
     plannedMinutes: 0,
   });
 
-  const starters = ordered.slice(0, startersCount).map(toSummary);
-  const bench = ordered.slice(startersCount).map(toSummary);
+  const availById = new Map(available.map((p) => [p.id, p]));
+  let startersRaw: MinimalPlayer[];
+  let benchRaw: MinimalPlayer[];
+
+  const hasExplicitStarters =
+    Array.isArray(config.explicitStarterIds) && config.explicitStarterIds.some((id) => availById.has(id));
+
+  if (hasExplicitStarters) {
+    const used = new Set<string>();
+    startersRaw = [];
+    for (const id of config.explicitStarterIds || []) {
+      const pl = availById.get(id);
+      if (pl && !used.has(pl.id) && startersRaw.length < startersCount) {
+        startersRaw.push(pl);
+        used.add(pl.id);
+      }
+    }
+    benchRaw = [];
+    for (const id of config.explicitBenchIds || []) {
+      const pl = availById.get(id);
+      if (pl && !used.has(pl.id)) {
+        benchRaw.push(pl);
+        used.add(pl.id);
+      }
+    }
+    // Any remaining available players not yet placed go to bench (or fill empty starter slots only if none left)
+    for (const pl of ordered) {
+      if (used.has(pl.id)) continue;
+      benchRaw.push(pl);
+      used.add(pl.id);
+    }
+  } else {
+    startersRaw = ordered.slice(0, startersCount);
+    benchRaw = ordered.slice(startersCount);
+  }
+
+  const starters = startersRaw.map(toSummary);
+  const bench = benchRaw.map(toSummary);
 
   // Build timed substitution slots for outfield players (plus GK swap at halftime only if 2+ GKs)
   const events: RotationSubEvent[] = [];
