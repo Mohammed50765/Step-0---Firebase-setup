@@ -192,3 +192,18 @@ test('availableStatus normalization round-trips cleanly between Firestore Arabic
   assert.equal(normalizeAppAvailableStatus(''), 'available');
   assert.equal(normalizeAppAvailableStatus(null), 'available');
 });
+
+test('Cost guard: every inline collection getDocs() call in src/backend.ts enforces explicit limit()', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const src = readFileSync(resolve(process.cwd(), 'src/backend.ts'), 'utf8');
+  const bareCollectionGetDocs = src.match(/getDocs\(\s*collection\(/g) || [];
+  assert.equal(bareCollectionGetDocs.length, 0, 'Found unbounded getDocs(collection(...)) in src/backend.ts');
+
+  const queryMatches = [...src.matchAll(/getDocs\(\s*query\(([\s\S]*?)\)\s*\)/g)];
+  assert.ok(queryMatches.length >= 25, 'Expected getDocs(query(...)) calls in src/backend.ts');
+  for (const m of queryMatches) {
+    assert.ok(/\blimit\s*\(/.test(m[0]), `Missing limit() in getDocs(query(...)): ${m[0].slice(0, 120)}`);
+  }
+});
+

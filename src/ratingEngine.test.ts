@@ -334,4 +334,45 @@ describe('Maydan Realistic Anti-Inflation Rating Engine (Phase A)', () => {
     assert.equal(cmp.playerA.strengths.length, 2);
     assert.equal(cmp.playerB.strengths.length, 2);
   });
+
+  it('appendPlayerRatingHistory preserves selfOvr, performanceOvr, and matchesCount across saves', async () => {
+    const { appendPlayerRatingHistory, getPlayerRatingMeta } = await import('./ratingEngine');
+    const store = new Map<string, string>();
+    const prevLs = (globalThis as { localStorage?: unknown }).localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, String(v));
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    });
+    try {
+      const list = appendPlayerRatingHistory('p_hist_test', {
+        date: '2026-11-28',
+        selfOvr: 78,
+        performanceOvr: 82,
+        finalOvr: 79,
+        matchesCount: 4,
+        reason: 'تحديث بطاقة اللاعب (360 نقطة)',
+      });
+      assert.equal(list.length, 1);
+      assert.equal(list[0].selfOvr, 78);
+      assert.equal(list[0].performanceOvr, 82);
+      assert.equal(list[0].finalOvr, 79);
+      assert.equal(list[0].matchesCount, 4);
+      const saved = getPlayerRatingMeta('p_hist_test');
+      assert.equal(saved?.ratingHistory?.[0]?.selfOvr, 78);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: prevLs,
+      });
+    }
+  });
 });
+

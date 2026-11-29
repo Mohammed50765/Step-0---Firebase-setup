@@ -140,6 +140,8 @@ export interface RealisticCardRatingInput {
   legacySkills?: Record<string, number> | null;
   primaryPos?: string;
   roleOverride?: PositionRole | '' | null;
+  /** Optional granular 6v6 tactical role ID (e.g., st_poacher, st_false_9, wing_inverted) refining 70%/30% OVR weights. */
+  tacticalRoleId?: string | null;
   verifiedMatches?: VerifiedMatchInput[] | null;
   /** Optional official Captain rating (1–10 scale from adminRatings), clearly separated from Self & Peer. */
   captainRatingScore?: number | null;
@@ -428,12 +430,40 @@ export function hasExplicitStats6(raw: unknown): raw is Stats6 {
   return STAT6_KEYS.every((k) => Number.isFinite(Number(obj[k])));
 }
 
+// ==================== TACTICAL-ROLE WEIGHT OVERRIDES (70% PRIMARY / 30% SECONDARY) ====================
+const TACTICAL_ROLE_WEIGHT_MAP: Record<string, { primary: readonly Stat6Key[]; secondary: readonly Stat6Key[]; weightSummaryAr: string }> = {
+  gk_shot_stopper: { primary: ['DEF', 'PHY'], secondary: ['PAS', 'PAC'], weightSummaryAr: '70% (تصدّي وتمركز + ردّة فعل) + 30% (توزيع + خروج)' },
+  gk_sweeper_keeper: { primary: ['DEF', 'PAC', 'PHY'], secondary: ['PAS', 'DRI'], weightSummaryAr: '70% (تمركز + سرعة خروج + ردّة فعل) + 30% (تمرير + تحكم)' },
+  gk_ball_distributor: { primary: ['DEF', 'PAS', 'PHY'], secondary: ['DRI', 'PAC'], weightSummaryAr: '70% (تمركز + توزيع + ردّة فعل) + 30% (تحكم + سرعة)' },
+  def_stopper: { primary: ['DEF', 'PHY'], secondary: ['PAC', 'PAS', 'DRI', 'SHO'], weightSummaryAr: '70% (دفاع + التحام بدني) + 30% (سرعة + تمرير + بقية الإحصائيات)' },
+  def_cover: { primary: ['DEF', 'PAC', 'PHY'], secondary: ['PAS', 'DRI', 'SHO'], weightSummaryAr: '70% (دفاع + سرعة تغطية + لياقة) + 30% (تمرير + تحكم + تسديد)' },
+  def_ball_playing: { primary: ['DEF', 'PAS', 'DRI'], secondary: ['PHY', 'PAC', 'SHO'], weightSummaryAr: '70% (دفاع + تمرير + هدوء بالكرة) + 30% (لياقة + سرعة + تسديد)' },
+  dm_anchor: { primary: ['DEF', 'PHY', 'PAS'], secondary: ['DRI', 'PAC', 'SHO'], weightSummaryAr: '70% (دفاع + لياقة + تمرير) + 30% (تحكم + سرعة + تسديد)' },
+  dm_ball_winner: { primary: ['DEF', 'PHY', 'PAC'], secondary: ['PAS', 'DRI', 'SHO'], weightSummaryAr: '70% (دفاع + لياقة + سرعة ضغط) + 30% (تمرير + مراوغة + تسديد)' },
+  dm_deep_playmaker: { primary: ['PAS', 'DRI', 'DEF'], secondary: ['PHY', 'PAC', 'SHO'], weightSummaryAr: '70% (تمرير + تحكم + تمركز دفاعي) + 30% (لياقة + سرعة + تسديد)' },
+  cm_box_to_box: { primary: ['PHY', 'PAS', 'DRI', 'DEF'], secondary: ['PAC', 'SHO'], weightSummaryAr: '70% (لياقة + تمرير + تحكم + دفاع) + 30% (سرعة + تسديد)' },
+  cm_tempo_controller: { primary: ['PAS', 'DRI', 'PHY'], secondary: ['DEF', 'PAC', 'SHO'], weightSummaryAr: '70% (تمرير + تحكم + لياقة) + 30% (دفاع + سرعة + تسديد)' },
+  cam_free_10: { primary: ['PAS', 'DRI'], secondary: ['SHO', 'PAC', 'PHY', 'DEF'], weightSummaryAr: '70% (تمرير + مراوغة وتحكم) + 30% (تسديد + سرعة + لياقة + دفاع)' },
+  cam_advanced_creator: { primary: ['DRI', 'PAS', 'SHO'], secondary: ['PAC', 'PHY', 'DEF'], weightSummaryAr: '70% (مراوغة + تمرير + تسديد) + 30% (سرعة + لياقة + دفاع)' },
+  cam_shadow_playmaker: { primary: ['SHO', 'DRI', 'PAS'], secondary: ['PAC', 'PHY', 'DEF'], weightSummaryAr: '70% (تسديد + تحكم + تمرير) + 30% (سرعة + لياقة + دفاع)' },
+  wing_inverted: { primary: ['DRI', 'SHO', 'PAC'], secondary: ['PAS', 'PHY', 'DEF'], weightSummaryAr: '70% (مراوغة + تسديد + سرعة) + 30% (تمرير + لياقة + دفاع)' },
+  wing_touchline: { primary: ['PAC', 'DRI', 'PAS'], secondary: ['SHO', 'PHY', 'DEF'], weightSummaryAr: '70% (سرعة + مراوغة + تمرير) + 30% (تسديد + لياقة + دفاع)' },
+  wing_wide_creator: { primary: ['PAS', 'DRI'], secondary: ['PAC', 'SHO', 'PHY', 'DEF'], weightSummaryAr: '70% (تمرير + تحكم ومراوغة) + 30% (سرعة + تسديد + لياقة + دفاع)' },
+  wing_pressing: { primary: ['PAC', 'PHY', 'DRI'], secondary: ['DEF', 'SHO', 'PAS'], weightSummaryAr: '70% (سرعة + لياقة + مراوغة) + 30% (دفاع + تسديد + تمرير)' },
+  st_poacher: { primary: ['SHO', 'PAC', 'DRI'], secondary: ['PHY', 'PAS', 'DEF'], weightSummaryAr: '70% (تسديد + سرعة + تحكم) + 30% (لياقة + تمرير + دفاع)' },
+  st_false_9: { primary: ['PAS', 'DRI', 'SHO'], secondary: ['PAC', 'PHY', 'DEF'], weightSummaryAr: '70% (تمرير + تحكم ومراوغة + تسديد) + 30% (سرعة + لياقة + دفاع)' },
+  st_mobile_forward: { primary: ['PAC', 'SHO', 'DRI'], secondary: ['PHY', 'PAS', 'DEF'], weightSummaryAr: '70% (سرعة + تسديد + مراوغة) + 30% (لياقة + تمرير + دفاع)' },
+  st_pressing_forward: { primary: ['PHY', 'SHO', 'PAC'], secondary: ['DEF', 'DRI', 'PAS'], weightSummaryAr: '70% (لياقة + تسديد + سرعة) + 30% (دفاع + تحكم + تمرير)' },
+  st_linkup_striker: { primary: ['PHY', 'SHO', 'PAS'], secondary: ['DRI', 'PAC', 'DEF'], weightSummaryAr: '70% (بدنية وتثبيت + تسديد + تمرير ربط) + 30% (تحكم + سرعة + دفاع)' },
+};
+
 // ==================== POSITION-WEIGHTED OVR ====================
 
 export function computePositionWeightedOvr(
   stats6: Partial<Stats6> | null | undefined,
   primaryPos?: string | null,
-  roleOverride?: PositionRole | '' | null
+  roleOverride?: PositionRole | '' | null,
+  tacticalRoleId?: string | null
 ): number {
   const role = resolvePositionRole(primaryPos, roleOverride);
   const s: Stats6 = {
@@ -450,9 +480,10 @@ export function computePositionWeightedOvr(
     return safeDivide(sum, keys.length, 60);
   };
 
+  const tacWeights = tacticalRoleId ? TACTICAL_ROLE_WEIGHT_MAP[tacticalRoleId] : undefined;
   const info = POSITION_ROLE_META[role];
-  const primaryAvg = avg(info.primaryStats);
-  const secondaryAvg = avg(info.secondaryStats);
+  const primaryAvg = avg(tacWeights ? tacWeights.primary : info.primaryStats);
+  const secondaryAvg = avg(tacWeights ? tacWeights.secondary : info.secondaryStats);
   const weighted = primaryAvg * 0.7 + secondaryAvg * 0.3;
 
   return Math.round(clamp(weighted, OVR_MIN, OVR_MAX));
@@ -584,7 +615,16 @@ export function computeRealisticCardRating(
   input: RealisticCardRatingInput
 ): RealisticCardRatingResult {
   const role = resolvePositionRole(input.primaryPos, input.roleOverride);
-  const roleInfo = POSITION_ROLE_META[role];
+  const baseRoleInfo = POSITION_ROLE_META[role];
+  const tacWeights = input.tacticalRoleId ? TACTICAL_ROLE_WEIGHT_MAP[input.tacticalRoleId] : undefined;
+  const roleInfo: PositionRoleInfo = tacWeights
+    ? {
+        ...baseRoleInfo,
+        primaryStats: tacWeights.primary,
+        secondaryStats: tacWeights.secondary,
+        weightSummaryAr: tacWeights.weightSummaryAr,
+      }
+    : baseRoleInfo;
 
   const isLegacyDerived = !hasExplicitStats6(input.stats6);
   const stats6: Stats6 = isLegacyDerived
@@ -598,7 +638,7 @@ export function computeRealisticCardRating(
         PHY: Math.round(clamp(safeNum(input.stats6?.PHY, 60), OVR_MIN, OVR_MAX)),
       };
 
-  const baseOvr = computePositionWeightedOvr(stats6, input.primaryPos, role);
+  const baseOvr = computePositionWeightedOvr(stats6, input.primaryPos, role, input.tacticalRoleId);
   const diminishing = getDiminishingReturnsConfig(baseOvr);
 
   // Filter verified matches only (drafts excluded; training XP/streaks intentionally ignored!)
@@ -808,6 +848,27 @@ const RATING_SIDECAR_KEY = 'maydan_rating_meta_v1';
 export interface PlayerRatingMeta {
   stats6?: Stats6;
   roleOverride?: PositionRole | '';
+  /** Granular 6v6 position code (GK | DEF | DM | CM | CAM | LW | RW | ST) persisted cleanly alongside canonical Firestore primaryPos */
+  position6v6?: string;
+  secondaryPos6v6?: string;
+  /** Selected Tactical Role ID (e.g. cam_free_10, wing_inverted, st_poacher) */
+  tacticalRoleId?: string;
+  /** Tracks first-entry player card creation status so onboarding shows once for new players and respects skip */
+  cardOnboardingStatus?: 'completed' | 'skipped';
+  /** Saved Player DNA Scout Draft result snapshot */
+  scoutProfile?: {
+    archetypeId: string;
+    archetypeEn: string;
+    archetypeAr: string;
+    weaknessAr: string;
+    tacticalSignatureAr: string;
+    playStyleIds?: string[];
+    gkTraitsAr?: string[];
+    decisionAxes?: Record<string, number>;
+    consistencyScore?: number;
+    consistencyNoteAr?: string;
+    completedAt?: string;
+  };
   legacySkillsBackup?: Record<string, number>;
   ratingHistory?: RatingHistoryEntry[];
   updatedAt?: number;

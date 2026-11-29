@@ -2198,6 +2198,21 @@
       50% { opacity: 0.44; stroke-width: 2.9; }
     }
     .tac-active-pulse { animation: tacGoldPulse 1.8s ease-in-out infinite; }
+    @keyframes royalCoreBreath {
+      0%, 100% { opacity: 0.96; }
+      50% { opacity: 0.68; }
+    }
+    .tac-pitch-stage.is-cinematic.cam-cinematic .royal-core-pulse {
+      animation: royalCoreBreath 2.9s ease-in-out infinite;
+    }
+    body.data-saver .tac-pitch-stage.is-cinematic.cam-cinematic .royal-core-pulse {
+      animation: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .tac-pitch-stage.is-cinematic.cam-cinematic .royal-core-pulse {
+        animation: none;
+      }
+    }
     .tac-svg {
       display: block; width: 100%; height: auto;
       touch-action: none; user-select: none; -webkit-user-select: none;
@@ -2434,6 +2449,324 @@
       border-color: #FACC15;
       color: #FACC15;
       background: rgba(250, 204, 21, 0.16);
+    }
+
+    /* Tactical Voice Engine: emphasis, live sentence/word highlights, controls, settings modal, recording mode */
+    .tac-emph-phrase {
+      color: #FEF08A;
+      font-weight: 800;
+    }
+    mark.tac-speech-sentence {
+      background: rgba(250, 204, 21, 0.22);
+      color: #FFFBEB;
+      border-radius: 5px;
+      padding: 1px 4px;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
+    mark.tac-speech-sentence.is-emphasized {
+      background: rgba(250, 204, 21, 0.36);
+      color: #FEF08A;
+      font-weight: 800;
+    }
+    mark.tac-speech-word {
+      background: rgba(250, 204, 21, 0.58);
+      color: #090A0E;
+      font-weight: 900;
+      border-radius: 4px;
+      padding: 0 3px;
+    }
+    .tac-voice-action-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin: 8px 0 10px;
+    }
+    .tac-voice-action-btn {
+      flex: 1 1 auto;
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: rgba(12, 14, 20, 0.92);
+      color: #e4e4e7;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 0.74rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .tac-voice-action-btn.active {
+      border-color: rgba(250, 204, 21, 0.55);
+      color: #FEF08A;
+      background: rgba(250, 204, 21, 0.12);
+    }
+    .tac-voice-action-btn.is-gold {
+      border-color: rgba(250, 204, 21, 0.65);
+      color: #090A0E;
+      background: linear-gradient(135deg, #FEF08A 0%, #FACC15 58%, #EAB308 100%);
+    }
+    .tac-voice-list {
+      display: grid;
+      gap: 7px;
+      max-height: 220px;
+      overflow-y: auto;
+      margin: 8px 0 12px;
+      padding-left: 2px;
+    }
+    .tac-voice-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: rgba(15, 17, 24, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .tac-voice-item.selected {
+      border-color: #FACC15;
+      background: rgba(250, 204, 21, 0.12);
+    }
+    .tac-voice-select-btn {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      color: inherit;
+      text-align: right;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      cursor: pointer;
+    }
+    .tac-voice-name {
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #f8fafc;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tac-voice-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.69rem;
+      color: #a1a1aa;
+    }
+    .tac-voice-tag {
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 0.66rem;
+      font-weight: 800;
+    }
+    .tac-voice-tag-local {
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+    .tac-voice-tag-net {
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .tac-voice-tag-rec {
+      background: rgba(250, 204, 21, 0.18);
+      color: #FEF08A;
+      border: 1px solid rgba(250, 204, 21, 0.45);
+    }
+    .tac-voice-test-btn {
+      min-height: 34px;
+      padding: 4px 10px;
+      border-radius: 9px;
+      background: rgba(250, 204, 21, 0.16);
+      color: #FEF08A;
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      font-size: 0.74rem;
+      font-weight: 800;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .tac-voice-slider-row {
+      display: grid;
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+    .tac-voice-slider-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.77rem;
+      font-weight: 800;
+      color: #e4e4e7;
+    }
+    .tac-voice-guide-box {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(250, 204, 21, 0.08);
+      border: 1px solid rgba(250, 204, 21, 0.38);
+      margin-bottom: 12px;
+      font-size: 0.76rem;
+      line-height: 1.65;
+      color: #f4f4f5;
+    }
+    .tac-voice-guide-box strong { color: #FEF08A; }
+    .tac-voice-quality-note {
+      font-size: 0.71rem;
+      line-height: 1.5;
+      color: #a1a1aa;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* Fullscreen Recording Mode Overlay (وضع التسجيل 🎬) */
+    .tac-rec-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9800;
+      background: radial-gradient(circle at 50% 15%, #111926 0%, #07090e 72%, #040507 100%);
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      padding: env(safe-area-inset-top, 12px) 14px env(safe-area-inset-bottom, 16px);
+      overflow-y: auto;
+    }
+    .tac-rec-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 4px 10px;
+      max-width: 720px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .tac-rec-seq-title {
+      font-size: 0.88rem;
+      font-weight: 900;
+      color: #FEF08A;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tac-rec-center {
+      flex: 1;
+      width: 100%;
+      max-width: 680px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+    .tac-rec-intro-card {
+      width: 100%;
+      max-width: 440px;
+      background: rgba(12, 14, 21, 0.94);
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      border-radius: 18px;
+      padding: 18px;
+      text-align: right;
+    }
+    .tac-rec-countdown {
+      font-size: 5.5rem;
+      font-weight: 950;
+      color: #FACC15;
+      text-shadow: 0 0 36px rgba(250, 204, 21, 0.65);
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      animation: tacRecPop 0.85s ease-out;
+    }
+    @keyframes tacRecPop {
+      0% { transform: scale(0.55); opacity: 0.25; }
+      35% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(0.96); opacity: 0.92; }
+    }
+    body.data-saver .tac-rec-countdown { animation: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .tac-rec-countdown { animation: none; }
+    }
+    .tac-rec-stage {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .tac-rec-pitch-shell {
+      width: 100%;
+      max-width: 390px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+      background: #0a2016;
+    }
+    .tac-rec-pitch-shell svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .tac-rec-caption-box {
+      width: 100%;
+      background: rgba(9, 11, 16, 0.94);
+      border: 1px solid rgba(250, 204, 21, 0.36);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+    .tac-rec-frame-title {
+      font-size: 0.78rem;
+      font-weight: 900;
+      color: #FACC15;
+      margin-bottom: 5px;
+    }
+    .tac-rec-caption-text {
+      font-size: 0.95rem;
+      line-height: 1.7;
+      font-weight: 700;
+      color: #f8fafc;
+      margin: 0;
+    }
+    .tac-rec-progress-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    .tac-rec-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #EAB308, #FEF08A);
+      transition: width 0.12s linear;
+    }
+    .tac-rec-outro-card {
+      width: 100%;
+      max-width: 420px;
+      padding: 26px 20px;
+      border-radius: 20px;
+      text-align: center;
+      background: linear-gradient(160deg, rgba(18, 20, 28, 0.96), rgba(9, 10, 14, 0.98));
+      border: 1px solid rgba(250, 204, 21, 0.55);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+    }
+    .tac-rec-outro-team {
+      font-size: 1.55rem;
+      font-weight: 950;
+      color: #FEF08A;
+      margin: 10px 0 6px;
     }
 
     /* Collapsible Details Drawer for Sequence Steps (Prevents 3x visual repetition) */
@@ -3079,6 +3412,60 @@
       border-radius: 8px;
       font-size: 0.68rem;
       font-weight: 800;
+    }
+    .team-member-ovr-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: linear-gradient(135deg, rgba(250, 204, 21, 0.22), rgba(161, 98, 7, 0.25));
+      color: #FEF08A;
+      border: 1px solid rgba(250, 204, 21, 0.5);
+      padding: 3px 9px;
+      border-radius: 10px;
+      font-size: 0.74rem;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .demo-legend-switcher-card {
+      margin-bottom: 12px;
+      padding: 12px 14px;
+      border-color: rgba(216, 178, 86, 0.36);
+      background: linear-gradient(135deg, rgba(16, 18, 26, 0.94), rgba(10, 11, 16, 0.96));
+    }
+    .demo-legend-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 8px;
+    }
+    .demo-legend-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(18, 20, 28, 0.9);
+      color: #E5E7EB;
+      font-size: 0.76rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+    }
+    .demo-legend-chip:hover {
+      border-color: rgba(250, 204, 21, 0.55);
+      transform: translateY(-1px);
+    }
+    .demo-legend-chip.active {
+      background: linear-gradient(135deg, rgba(250, 204, 21, 0.24), rgba(202, 138, 4, 0.26));
+      border-color: #FACC15;
+      color: #FEF08A;
+    }
+    .demo-legend-chip-ovr {
+      color: #FACC15;
+      font-variant-numeric: tabular-nums;
+      font-weight: 900;
     }
     .role-badge-org {
       background: rgba(56, 189, 248, 0.16);
@@ -4905,6 +5292,1026 @@
         max-width: 64vw;
       }
     }
+    /* ==================== WORKSTREAM A & B: OBSIDIAN / CHAMPAGNE GOLD HIERARCHY & INTELLIGENCE HUB ==================== */
+    .tac-pro-cta-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 0 15px;
+      border-radius: 10px;
+      border: 1px solid rgba(235, 207, 148, 0.72);
+      background: linear-gradient(135deg, #D4B475 0%, #B89348 100%);
+      color: #0B0B0D;
+      font-weight: 900;
+      font-size: 0.8rem;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(212, 180, 117, 0.28);
+      transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+    }
+    .tac-pro-cta-primary:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+    .tac-pro-cta-primary.playing {
+      background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
+      color: #0B0B0D;
+    }
+    .tac-pro-cta-secondary-gold {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 0 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(212, 180, 117, 0.45);
+      background: rgba(212, 180, 117, 0.1);
+      color: #E8D5A8;
+      font-weight: 800;
+      font-size: 0.78rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+    .tac-pro-cta-secondary-gold:hover {
+      background: rgba(212, 180, 117, 0.2);
+      border-color: rgba(212, 180, 117, 0.72);
+    }
+    .tac-pro-action-subtle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-height: 40px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(226, 232, 240, 0.16);
+      background: rgba(18, 19, 24, 0.9);
+      color: #D4D4D8;
+      font-weight: 700;
+      font-size: 0.77rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+    }
+    .tac-pro-action-subtle:hover {
+      border-color: rgba(212, 180, 117, 0.45);
+      color: #F4F4F5;
+    }
+    .tac-pro-action-subtle.active,
+    .tac-pro-action-subtle[aria-pressed="true"] {
+      border-color: rgba(212, 180, 117, 0.75);
+      background: rgba(212, 180, 117, 0.18);
+      color: #F5E6C4;
+    }
+    .tac-pro-drawer-launcher {
+      background: rgba(24, 25, 31, 0.96) !important;
+      border: 1px dashed rgba(212, 180, 117, 0.5) !important;
+      color: #E8D5A8 !important;
+      border-radius: 9px !important;
+      min-height: 40px;
+      padding: 0 10px !important;
+      font-size: 0.74rem !important;
+      font-weight: 800 !important;
+    }
+    .tac-pro-drawer-launcher.open {
+      background: rgba(212, 180, 117, 0.18) !important;
+      border-style: solid !important;
+      border-color: #D4B475 !important;
+    }
+    .tac-pro-dock-cluster {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 6px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .tac-pro-dock-cluster-lbl {
+      font-size: 0.63rem;
+      font-weight: 800;
+      color: #9CA3AF;
+      padding: 0 4px;
+      white-space: nowrap;
+    }
+    .tac-pro-more-btn {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-height: 42px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(212, 180, 117, 0.48);
+      background: rgba(212, 180, 117, 0.14);
+      color: #F3E4BE;
+      font-weight: 800;
+      font-size: 0.77rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tac-pro-pop-more {
+      position: fixed;
+      bottom: 68px;
+      left: 12px;
+      right: 12px;
+      max-width: 420px;
+      margin: 0 auto;
+      z-index: 1200;
+      padding: 12px;
+      border-radius: 14px;
+      background: rgba(11, 11, 13, 0.98);
+      border: 1px solid rgba(212, 180, 117, 0.42);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72);
+    }
+    .tac-pro-more-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .tac-pro-more-item {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(22, 23, 29, 0.92);
+      color: #E4E4E7;
+      font-size: 0.78rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .tac-pro-more-item:hover,
+    .tac-pro-more-item.active {
+      border-color: rgba(212, 180, 117, 0.65);
+      background: rgba(212, 180, 117, 0.16);
+      color: #F5E6C4;
+    }
+    /* Tactical Intelligence Hub (Embedded & Pro Left Panel) */
+    .tac-intel-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+    .tac-intel-tab {
+      min-height: 40px;
+      padding: 6px 6px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(15, 16, 21, 0.92);
+      color: #D4D4D8;
+      font-size: 0.72rem;
+      font-weight: 800;
+      cursor: pointer;
+      text-align: center;
+      line-height: 1.25;
+      transition: all 0.15s ease;
+    }
+    .tac-intel-tab.active {
+      border-color: rgba(212, 180, 117, 0.72);
+      background: linear-gradient(135deg, rgba(212, 180, 117, 0.22), rgba(184, 147, 72, 0.1));
+      color: #F6E7C2;
+    }
+    .tac-intel-body {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    /* Coach Philosophy & Tactical Identity System (Obsidian & Champagne Gold) */
+    .tac-coach-hub {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .tac-coach-hub-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tac-coach-hub-sub {
+      font-size: 0.72rem;
+      color: #D4B475;
+      font-weight: 700;
+      line-height: 1.4;
+    }
+    .tac-id-lang-toggle {
+      display: inline-flex;
+      border-radius: 9px;
+      padding: 2px;
+      background: rgba(11, 13, 18, 0.94);
+      border: 1px solid rgba(212, 180, 117, 0.36);
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .tac-id-lang-btn {
+      min-height: 28px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: #A1A1AA;
+      font-size: 0.7rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .tac-id-lang-btn.active {
+      background: linear-gradient(135deg, #D4AF37, #B58C2B);
+      color: #0B0D12;
+    }
+    .tac-id-lang-toggle.is-compact .tac-id-lang-btn {
+      min-height: 24px;
+      padding: 2px 7px;
+      font-size: 0.66rem;
+    }
+    .tac-coach-route-switch {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .tac-coach-route-btn {
+      min-height: 40px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(14, 16, 22, 0.94);
+      color: #D4D4D8;
+      font-size: 0.76rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tac-coach-route-btn.active {
+      border-color: rgba(232, 196, 104, 0.8);
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.24), rgba(181, 140, 43, 0.08));
+      color: #FBF0CE;
+      box-shadow: 0 0 0 1px rgba(232, 196, 104, 0.22) inset;
+    }
+    .tac-id-step-block {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 9px 10px;
+      border-radius: 11px;
+      background: rgba(12, 14, 19, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .tac-id-step-label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #E8D5A8;
+      margin-bottom: 2px;
+    }
+    .tac-id-mini-count {
+      opacity: 0.75;
+      font-size: 0.68rem;
+    }
+    .tac-coach-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .tac-coach-card {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 9px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: rgba(13, 15, 21, 0.94);
+      color: #F4F4F5;
+      text-align: start;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      min-width: 0;
+    }
+    .tac-coach-card:hover {
+      border-color: rgba(212, 180, 117, 0.45);
+    }
+    .tac-coach-card.active {
+      border-color: rgba(232, 196, 104, 0.85);
+      background: linear-gradient(155deg, rgba(30, 26, 18, 0.96), rgba(13, 15, 21, 0.96));
+    }
+    .tac-coach-card-mark {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tac-coach-card-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+    }
+    .tac-coach-card-meta strong {
+      font-size: 0.75rem;
+      color: #F9EBC8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tac-coach-card-phil {
+      font-size: 0.66rem;
+      color: #A1A1AA;
+      line-height: 1.3;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .tac-coach-card-fmts {
+      font-size: 0.64rem;
+      font-weight: 800;
+      color: #D4B475;
+    }
+    .tac-id-card-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .tac-id-card {
+      padding: 10px 11px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: linear-gradient(160deg, rgba(16, 18, 24, 0.96), rgba(11, 13, 18, 0.96));
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: border-color 0.15s ease;
+    }
+    .tac-id-card.is-selected {
+      border-color: rgba(212, 180, 117, 0.55);
+    }
+    .tac-id-card.is-applied {
+      border-color: rgba(232, 196, 104, 0.88);
+      background: linear-gradient(160deg, rgba(31, 26, 16, 0.96), rgba(13, 15, 20, 0.96));
+      box-shadow: 0 0 0 1px rgba(232, 196, 104, 0.25) inset;
+    }
+    .tac-id-card-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+    }
+    .tac-id-mark-wrap {
+      flex-shrink: 0;
+      display: inline-flex;
+    }
+    .tac-id-mark-wrap.is-sm svg {
+      width: 32px;
+      height: 32px;
+    }
+    .tac-id-card-head {
+      flex: 1;
+      min-width: 0;
+    }
+    .tac-id-card-badges {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-bottom: 3px;
+    }
+    .tac-id-coach-tag {
+      font-size: 0.66rem;
+      font-weight: 800;
+      color: #F6DF9F;
+      background: rgba(212, 175, 55, 0.16);
+      border: 1px solid rgba(212, 175, 55, 0.38);
+      padding: 1px 7px;
+      border-radius: 6px;
+    }
+    .tac-id-fmt-pill {
+      font-size: 0.65rem;
+      font-weight: 800;
+      color: #E4E4E7;
+      background: rgba(255, 255, 255, 0.08);
+      padding: 1px 7px;
+      border-radius: 6px;
+    }
+    .tac-id-applied-pill {
+      font-size: 0.65rem;
+      font-weight: 800;
+      color: #0B0D12;
+      background: #E8C468;
+      padding: 1px 7px;
+      border-radius: 6px;
+    }
+    .tac-id-card-title {
+      margin: 0 0 2px;
+      font-size: 0.82rem;
+      color: #FAFAFA;
+      line-height: 1.35;
+    }
+    .tac-id-card-sub {
+      margin: 0;
+      font-size: 0.72rem;
+      color: #A1A1AA;
+      line-height: 1.4;
+    }
+    .tac-id-disclaimer {
+      font-size: 0.66rem;
+      color: #A89A78;
+      line-height: 1.4;
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: rgba(212, 175, 55, 0.06);
+      border: 1px solid rgba(212, 175, 55, 0.16);
+    }
+    .tac-id-card-actions {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 6px;
+    }
+    .tac-id-btn-primary {
+      min-height: 36px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(232, 196, 104, 0.85);
+      background: linear-gradient(135deg, #E2BE62, #B88E2E);
+      color: #0B0D12;
+      font-size: 0.74rem;
+      font-weight: 900;
+      cursor: pointer;
+      transition: filter 0.14s ease;
+    }
+    .tac-id-btn-primary:hover {
+      filter: brightness(1.07);
+    }
+    .tac-id-btn-ghost {
+      min-height: 36px;
+      padding: 6px 9px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      color: #E4E4E7;
+      font-size: 0.72rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .tac-id-btn-ghost:hover {
+      border-color: rgba(212, 180, 117, 0.45);
+      color: #F9EBC8;
+    }
+    .tac-id-inspector {
+      padding: 11px;
+      border-radius: 12px;
+      border: 1px solid rgba(212, 180, 117, 0.4);
+      background: linear-gradient(170deg, rgba(20, 19, 16, 0.96), rgba(11, 13, 18, 0.97));
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .tac-id-inspector-head {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .tac-id-inspector-title {
+      display: block;
+      font-size: 0.82rem;
+      color: #FAF3DC;
+      line-height: 1.35;
+    }
+    .tac-id-phase-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .tac-id-phase-btn {
+      min-height: 34px;
+      padding: 5px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(14, 16, 22, 0.92);
+      color: #D4D4D8;
+      font-size: 0.7rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .tac-id-phase-btn.active {
+      border-color: rgba(232, 196, 104, 0.8);
+      background: rgba(212, 175, 55, 0.22);
+      color: #FEF0C3;
+    }
+    .tac-id-detail-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .tac-id-detail-tab {
+      min-height: 32px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(15, 17, 23, 0.9);
+      color: #C4C4CC;
+      font-size: 0.69rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .tac-id-detail-tab.active {
+      border-color: rgba(232, 196, 104, 0.78);
+      background: rgba(212, 175, 55, 0.2);
+      color: #FBF0CE;
+    }
+    .tac-id-detail-body {
+      font-size: 0.74rem;
+      line-height: 1.55;
+      color: #E4E4E7;
+    }
+    .tac-id-list {
+      margin: 3px 0 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .tac-id-role-spotlight {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .tac-id-role-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(212, 175, 55, 0.1);
+      border: 1px solid rgba(212, 175, 55, 0.34);
+    }
+    .tac-id-role-base {
+      font-size: 0.72rem;
+      color: #D4D4D8;
+    }
+    .tac-id-role-behavior {
+      font-size: 0.76rem;
+      color: #F7E1A0;
+      margin-top: 2px;
+    }
+    .tac-id-slot-code {
+      display: inline-block;
+      font-size: 0.65rem;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #F4F4F5;
+      margin-inline-start: 4px;
+    }
+    /* Active Identity Banner above Pitch Stage */
+    .tac-id-banner {
+      margin-bottom: 8px;
+      border-radius: 12px;
+      border: 1px solid rgba(232, 196, 104, 0.55);
+      background: linear-gradient(145deg, rgba(26, 22, 14, 0.96), rgba(12, 14, 19, 0.97));
+      padding: 9px 11px;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+    }
+    .tac-id-banner-inner {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .tac-id-banner-main {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .tac-id-banner-text {
+      flex: 1;
+      min-width: 0;
+    }
+    .tac-id-banner-kicker {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-bottom: 2px;
+    }
+    .tac-id-banner-title {
+      display: block;
+      font-size: 0.82rem;
+      color: #FAF1D2;
+      line-height: 1.3;
+    }
+    .tac-id-banner-disc {
+      font-size: 0.65rem;
+      color: #B6A782;
+      margin-top: 1px;
+    }
+    .tac-id-banner-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tac-id-banner-phases {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .tac-id-mini-phase {
+      min-height: 28px;
+      padding: 3px 8px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      background: rgba(14, 16, 22, 0.92);
+      color: #D4D4D8;
+      font-size: 0.68rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .tac-id-mini-phase.active {
+      border-color: rgba(232, 196, 104, 0.82);
+      background: rgba(212, 175, 55, 0.24);
+      color: #FEF3C7;
+    }
+    .tac-id-banner-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .tac-id-clear-btn {
+      min-height: 26px;
+      padding: 3px 8px;
+      border-radius: 7px;
+      border: 1px solid rgba(248, 113, 113, 0.42);
+      background: rgba(239, 68, 68, 0.12);
+      color: #FCA5A5;
+      font-size: 0.67rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    /* Pro Fullscreen Coach Identity Panel */
+    .tac-pro-coach-wrap {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(212, 180, 117, 0.24);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .tac-pro-active-id-box {
+      padding: 8px;
+      border-radius: 10px;
+      background: rgba(212, 175, 55, 0.11);
+      border: 1px solid rgba(232, 196, 104, 0.45);
+    }
+    .tac-pro-coach-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .tac-pro-id-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .tac-pro-id-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(14, 16, 22, 0.94);
+      color: #F4F4F5;
+      text-align: start;
+      cursor: pointer;
+      width: 100%;
+    }
+    .tac-pro-id-item.active {
+      border-color: rgba(232, 196, 104, 0.85);
+      background: rgba(212, 175, 55, 0.16);
+    }
+    .tac-pro-id-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+    }
+    .tac-pro-id-text strong {
+      font-size: 0.74rem;
+      color: #FAF1D2;
+    }
+    .tac-pro-id-text span {
+      font-size: 0.67rem;
+      color: #A1A1AA;
+    }
+    /* Spotlight Behavior Profile Extension */
+    .tac-id-spotlight-ext {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(232, 196, 104, 0.52);
+      background: linear-gradient(155deg, rgba(28, 23, 14, 0.96), rgba(14, 16, 21, 0.96));
+    }
+    .tac-id-spotlight-ext-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #E8C468;
+      margin-bottom: 5px;
+    }
+    .tac-id-spotlight-profile {
+      font-size: 0.78rem;
+      color: #FEF0C3;
+      margin-bottom: 6px;
+    }
+    .tac-id-spotlight-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 5px;
+      font-size: 0.74rem;
+      color: #E4E4E7;
+      line-height: 1.5;
+    }
+    @media (max-width: 520px) {
+      .tac-coach-grid {
+        grid-template-columns: 1fr;
+      }
+      .tac-id-card-actions {
+        grid-template-columns: 1fr;
+      }
+    }
+    .tac-intel-card {
+      padding: 10px 11px;
+      border-radius: 11px;
+      background: rgba(13, 14, 19, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 0.75rem;
+      line-height: 1.58;
+      color: #E4E4E7;
+    }
+    .tac-intel-card-gold {
+      border-color: rgba(212, 180, 117, 0.42);
+      background: linear-gradient(160deg, rgba(24, 21, 15, 0.95), rgba(13, 14, 19, 0.95));
+    }
+    .tac-intel-kv {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 5px;
+    }
+    .tac-intel-row {
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .tac-intel-row strong {
+      color: #E8D5A8;
+      display: block;
+      font-size: 0.72rem;
+      margin-bottom: 2px;
+    }
+    .tac-intel-chip-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 6px;
+    }
+    .tac-intel-chip {
+      min-height: 36px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      background: rgba(20, 21, 27, 0.9);
+      color: #D4D4D8;
+      font-size: 0.72rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .tac-intel-chip.active {
+      border-color: rgba(212, 180, 117, 0.72);
+      background: rgba(212, 180, 117, 0.18);
+      color: #F6E7C2;
+    }
+    .tac-intel-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .tac-intel-btn {
+      min-height: 40px;
+      padding: 7px 12px;
+      border-radius: 9px;
+      border: 1px solid rgba(212, 180, 117, 0.52);
+      background: rgba(212, 180, 117, 0.14);
+      color: #F6E7C2;
+      font-size: 0.74rem;
+      font-weight: 800;
+      cursor: pointer;
+      flex: 1;
+      min-width: 120px;
+    }
+    .tac-intel-btn-primary {
+      background: linear-gradient(135deg, #D4B475, #B89348);
+      color: #0B0B0D;
+      border-color: #EBCF94;
+      font-weight: 900;
+    }
+    .tac-intel-select {
+      width: 100%;
+      min-height: 42px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(212, 180, 117, 0.32);
+      background: #0F1015;
+      color: #F4F4F5;
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+    .tac-role9-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .tac-role9-item {
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 0.74rem;
+      line-height: 1.5;
+    }
+    .tac-role9-item summary {
+      cursor: pointer;
+      font-weight: 800;
+      color: #E8D5A8;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 30px;
+    }
+    @media (max-width: 900px) {
+      .tac-pro-dock-cluster-lbl {
+        display: none;
+      }
+    }
+    @media (max-width: 768px) {
+      .tac-pro-native-host {
+        padding: 42px 6px 8px;
+      }
+      .tac-pro-native-host > #tacStudioViewport,
+      .tac-pro-native-host > #tacPosterViewport,
+      .tac-pro-native-host > #tacFifaViewport {
+        margin: 0 auto;
+      }
+      .tac-pro-bottombar {
+        justify-content: space-between;
+        gap: 3px;
+        padding: 4px 5px;
+        overflow-x: hidden;
+      }
+      .tac-pro-dock-cluster {
+        gap: 3px;
+        padding: 2px 3px;
+      }
+      .tac-pro-icon-pill {
+        width: 34px;
+        min-width: 34px;
+        padding: 0;
+      }
+      .tac-pro-dock-btn {
+        padding: 0 7px;
+        gap: 4px;
+        font-size: 0.7rem;
+      }
+      .tac-pro-dock-btn svg {
+        width: 13px;
+        height: 13px;
+      }
+      .tac-pro-mob-hide {
+        display: none !important;
+      }
+      .tac-pro-more-btn {
+        display: inline-flex;
+        min-height: 44px;
+        padding: 0 8px;
+        font-size: 0.7rem;
+        flex-shrink: 0;
+      }
+      .tac-pro-cta-primary,
+      .tac-pro-cta-secondary-gold,
+      .tac-pro-action-subtle,
+      .tac-pro-dock-btn,
+      .tac-pro-icon-pill,
+      .tac-cam-btn,
+      .tac-view-tab {
+        min-height: 44px;
+      }
+      .tac-intel-tabs {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 600px) {
+      .tac-pro-cta-secondary-gold .tac-pro-save-lbl,
+      .tac-pro-action-subtle span {
+        display: none;
+      }
+    }
+    @media (max-height: 460px) and (orientation: landscape) {
+      .tac-pro-topbar {
+        min-height: 42px;
+        padding: 2px 8px;
+      }
+      .tac-pro-secbar {
+        min-height: 34px;
+        padding: 2px 8px;
+      }
+      .tac-pro-stage {
+        padding: 3px 6px;
+      }
+      .tac-pro-live-caption {
+        display: none !important;
+      }
+      .tac-pro-view-bar {
+        top: 3px;
+        padding: 2px 4px;
+      }
+      .tac-pro-view-btn {
+        min-height: 26px;
+        font-size: 0.66rem;
+        padding: 0 8px !important;
+      }
+      .tac-pro-native-host {
+        padding: 34px 6px 4px;
+        overflow-y: auto;
+      }
+      .tac-pro-native-host > #tacStudioViewport,
+      .tac-pro-native-host > #tacPosterViewport,
+      .tac-pro-native-host > #tacFifaViewport {
+        margin: 0 auto;
+      }
+      .tac-pro-native-host .tac-camera-bar {
+        margin-bottom: 3px;
+        padding: 2px 6px;
+        gap: 4px;
+      }
+      .tac-pro-native-host .tac-cam-btn {
+        min-height: 28px;
+        padding: 2px 8px;
+        font-size: 0.66rem;
+      }
+      .tac-pro-native-host .tac-pitch-stage {
+        width: min(680px, 100%, calc((100dvh - 190px) * 1.6538));
+        margin: 0 auto !important;
+      }
+      .tac-pro-native-host .tac-pitch-callout {
+        display: none;
+      }
+      .tac-pro-bottombar {
+        min-height: 40px;
+        padding: 2px 8px;
+        justify-content: center;
+        gap: 6px;
+        overflow-x: hidden;
+      }
+      .tac-pro-mob-hide {
+        display: none !important;
+      }
+      .tac-pro-more-btn {
+        display: inline-flex;
+        min-height: 34px;
+        padding: 0 10px;
+        font-size: 0.72rem;
+      }
+      .tac-pro-bottombar .tac-pro-dock-btn,
+      .tac-pro-bottombar .tac-pro-icon-pill,
+      .tac-pro-bottombar .tac-pro-share-cta {
+        min-height: 34px;
+      }
+      .tac-pro-brand-copy,
+      .tac-pro-title-plaque {
+        display: none;
+      }
+    }
     /* ==================== TACTICAL INTELLIGENCE LAB (ROYAL BLACK & GOLD) ==================== */
     .tac-pitch-inner,
     .tac-pro-pitch-wrap {
@@ -5705,242 +7112,45 @@
         </div>
       </section>
 
-      <!-- 1. FIFA CARD & PROFILE (STEP 3: GOLD & CRYSTAL SHIELD + SEAMLESS PHOTO + POINT BUDGET) -->
+      <!-- 1. FIFA CARD & PROFILE (CARD-FIRST HIERARCHY: ROYAL CRYSTAL SHIELD + DNA + TRANSPARENCY + SOCIAL + COLLAPSIBLE ADVANCED EDITOR) -->
       <section id="tab-fifa" class="tab-panel hidden">
-        <div class="split-2">
+        <!-- Skipped First-Entry Onboarding Reminder Banner (shown only if player previously clicked Skip) -->
+        <div id="cardOnboardingReminderBanner" class="card-onboarding-reminder hidden">
           <div>
-            <!-- AAA 3D Protruding Faceted Crystal Shield (درع ميدان الأسطوري) -->
+            <div style="font-size:0.68rem;font-weight:900;letter-spacing:0.12em;color:#EDD07A;">WELCOME TO MAYDAN • CREATE YOUR PLAYER CARD</div>
+            <div style="font-weight:900;font-size:0.94rem;color:#FFFDF5;">👑 لم تكمل إعداد بطاقتك الكريستالية الملكية وحمضك الكروي بعد</div>
+            <div class="muted" style="font-size:0.75rem;">اختر مركزك في 6v6 ودورك التكتيكي وأجب عن 9 مواقف كروية لتوليد بطاقتك وهويتك بدقة (360 نقطة).</div>
+          </div>
+          <button id="btnResumeCardOnboarding" type="button" class="btn-primary" style="white-space:nowrap;">👑 أكمل إنشاء بطاقتك الآن</button>
+        </div>
+
+        <!-- Local Demo Legends Preview Switcher (hidden outside pure local demo mode) -->
+        <div id="demoLegendSwitcher" class="card demo-legend-switcher-card hidden" role="region" aria-label="معاينة بطاقات نجوم العرض التجريبي">
+          <div class="row between" style="gap:8px;">
+            <div>
+              <strong style="color:#EDD07A;font-size:0.86rem;">👑 معاينة بطاقات تشكيلة ميدان ليجندز (الوضع التجريبي)</strong>
+              <div class="muted" style="font-size:0.72rem;">اختر أي أسطورة لاستعراض بطاقته الكريستالية وتقييمه ومهاراته الست فوراً</div>
+            </div>
+            <span id="demoLegendSquadBadge" class="badge">6 أساسي + 2 احتياط</span>
+          </div>
+          <div id="demoLegendChips" class="demo-legend-chips"></div>
+        </div>
+
+        <!-- HERO ROW: 1. Royal Crystal Player Card (Primary Centerpiece) + 2–6. Player DNA, Tactical Role, Top 3 PlayStyles, Main Strength & Main Weakness -->
+        <div class="card-first-hero-grid">
+          <div>
+            <!-- 1. MAYDAN ROYAL CRYSTAL SHIELD (Obsidian + 3D Faceted Crystal + Metallic Gold Polyhedral Cage) -->
             <div class="shield-stage">
-              <div id="fifaShieldOuter" class="fifa-shield-outer">
-                <!-- Protruding 3D Faceted Crystals & Diamond Star Flares (extends beyond shield edges) -->
-                <svg class="shield-crystals-svg" viewBox="0 0 376 572" preserveAspectRatio="none" aria-hidden="true">
-                  <!-- TOP ROYAL CROWN CRYSTAL CLUSTER (5 Sculpted 3D Faceted Spires + Center Diamond) -->
-                  <g>
-                    <!-- Outer-Left Mini Crown Shard -->
-                    <polygon points="122,22 146,44 139,47" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.65;" />
-                    <polygon points="122,22 152,38 146,44" style="fill:var(--crys-mid);stroke:var(--crys-edge);stroke-width:0.55;" />
-                    <polygon points="139,47 146,44 152,38 149,49" style="fill:var(--crys-deep);" />
-
-                    <!-- Outer-Right Mini Crown Shard -->
-                    <polygon points="254,22 230,44 237,47" style="fill:var(--crys-mid);stroke:var(--crys-edge);stroke-width:0.65;" />
-                    <polygon points="254,22 224,38 230,44" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.55;" />
-                    <polygon points="237,47 230,44 224,38 227,49" style="fill:var(--crys-deep);" />
-
-                    <!-- Inner-Left Crown Spire -->
-                    <polygon points="151,10 169,36 157,46" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.75;" />
-                    <polygon points="151,10 177,39 169,36" style="fill:var(--crys-mid);stroke:var(--crys-edge);stroke-width:0.6;" />
-                    <polygon points="157,46 169,36 177,39 171,48" style="fill:var(--crys-deep);" />
-
-                    <!-- Inner-Right Crown Spire -->
-                    <polygon points="225,10 207,36 219,46" style="fill:var(--crys-mid);stroke:var(--crys-edge);stroke-width:0.75;" />
-                    <polygon points="225,10 199,39 207,36" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.6;" />
-                    <polygon points="219,46 207,36 199,39 205,48" style="fill:var(--crys-deep);" />
-
-                    <!-- Center Tall Crown Obelisk Crystal -->
-                    <polygon points="188,2 188,36 175,26" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.85;" />
-                    <polygon points="188,2 201,26 188,36" style="fill:var(--crys-mid);stroke:var(--crys-edge);stroke-width:0.85;" />
-                    <polygon points="175,26 188,36 179,45" style="fill:var(--crys-mid);" />
-                    <polygon points="201,26 188,36 197,45" style="fill:var(--crys-deep);" />
-                    <polygon points="179,45 188,36 197,45 188,50" style="fill:var(--crys-deep);stroke:var(--crys-edge);stroke-width:0.6;" />
-
-                    <!-- Embedded Center Crown Faceted Diamond Jewel -->
-                    <polygon points="188,25 196,35 188,45 180,35" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.8;" />
-                    <polygon points="188,25 196,35 188,35" style="fill:#FFFFFF;opacity:0.92;" />
-                    <polygon points="188,35 196,35 188,45" style="fill:var(--crys-mid);opacity:0.85;" />
-                  </g>
-
-                  <!-- RIGHT SHOULDER PROTRUDING 3D CRYSTAL WINGS -->
-                  <g>
-                    <!-- Primary Upper Right Wing Blade -->
-                    <polygon points="373,50 347,76 333,53" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.85;" />
-                    <polygon points="373,50 356,88 347,76" style="fill:var(--crys-mid);stroke:var(--crys-edge);stroke-width:0.7;" />
-                    <polygon points="333,53 347,76 356,88 346,94" style="fill:var(--crys-deep);" />
-                    <!-- Secondary Right Wing Shard -->
-                    <polygon points="370,104 353,115 352,88" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.75;" />
-                    <polygon points="370,104 353,134 353,115" style="fill:var(--crys-mid);stroke:var(--crys-edge);stroke-width:0.65;" />
-                    <polygon points="352,126 353,115 353,134 348,140" style="fill:var(--crys-deep);" />
-                    <!-- Micro Accent Spur Right -->
-                    <polygon points="364,152 352,158 353,142" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.6;" />
-                    <polygon points="364,152 353,167 352,158" style="fill:var(--crys-deep);" />
-                  </g>
-
-                  <!-- LEFT SHOULDER PROTRUDING 3D CRYSTAL WINGS -->
-                  <g>
-                    <!-- Primary Upper Left Wing Blade -->
-                    <polygon points="3,50 29,76 43,53" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.85;" />
-                    <polygon points="3,50 20,88 29,76" style="fill:var(--crys-mid);stroke:var(--crys-edge);stroke-width:0.7;" />
-                    <polygon points="43,53 29,76 20,88 30,94" style="fill:var(--crys-deep);" />
-                    <!-- Secondary Left Wing Shard -->
-                    <polygon points="6,104 23,115 24,88" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.75;" />
-                    <polygon points="6,104 23,134 23,115" style="fill:var(--crys-mid);stroke:var(--crys-edge);stroke-width:0.65;" />
-                    <polygon points="24,126 23,115 23,134 28,140" style="fill:var(--crys-deep);" />
-                    <!-- Micro Accent Spur Left -->
-                    <polygon points="12,152 24,158 23,142" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.6;" />
-                    <polygon points="12,152 23,167 24,158" style="fill:var(--crys-deep);" />
-                  </g>
-
-                  <!-- LOWER FLANK 3D CRYSTAL SHARDS (RIGHT & LEFT) -->
-                  <g>
-                    <!-- Lower Right Blade -->
-                    <polygon points="366,426 347,424 353,396" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.75;" />
-                    <polygon points="366,426 339,450 347,424" style="fill:var(--crys-mid);stroke:var(--crys-edge);stroke-width:0.65;" />
-                    <polygon points="339,450 347,424 335,442" style="fill:var(--crys-deep);" />
-                    <!-- Lower Right Taper Spur -->
-                    <polygon points="338,476 318,476 332,456" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.65;" />
-                    <polygon points="338,476 304,487 318,476" style="fill:var(--crys-deep);" />
-
-                    <!-- Lower Left Blade -->
-                    <polygon points="10,426 29,424 23,396" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.75;" />
-                    <polygon points="10,426 37,450 29,424" style="fill:var(--crys-mid);stroke:var(--crys-edge);stroke-width:0.65;" />
-                    <polygon points="37,450 29,424 41,442" style="fill:var(--crys-deep);" />
-                    <!-- Lower Left Taper Spur -->
-                    <polygon points="38,476 58,476 44,456" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.65;" />
-                    <polygon points="38,476 72,487 58,476" style="fill:var(--crys-deep);" />
-                  </g>
-
-                  <!-- BOTTOM CRYSTAL SPEARHEAD PINNACLE + FLANKING DIAMOND SPURS -->
-                  <g>
-                    <!-- Left Flanking Bottom Spur -->
-                    <polygon points="154,545 174,536 169,527" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.65;" />
-                    <polygon points="154,545 178,543 174,536" style="fill:var(--crys-deep);" />
-                    <!-- Right Flanking Bottom Spur -->
-                    <polygon points="222,545 202,536 207,527" style="fill:var(--crys-mid);stroke:var(--crys-edge);stroke-width:0.65;" />
-                    <polygon points="222,545 198,543 202,536" style="fill:var(--crys-deep);" />
-                    <!-- Center Hanging 3D Spearhead Crystal -->
-                    <polygon points="188,570 176,536 188,529" style="fill:var(--crys-hi);stroke:var(--crys-edge);stroke-width:0.85;" />
-                    <polygon points="188,570 200,536 188,529" style="fill:var(--crys-mid);stroke:var(--crys-edge);stroke-width:0.85;" />
-                    <polygon points="176,536 188,529 182,524" style="fill:var(--crys-mid);" />
-                    <polygon points="200,536 188,529 194,524" style="fill:var(--crys-deep);" />
-                  </g>
-
-                  <!-- 6 FOUR-POINT DIAMOND STAR FLARES (✦) ON CRYSTAL PEAKS & OVR CORNER -->
-                  <g class="crystal-flare f1">
-                    <path d="M188,-1 L190,6 L197,8 L190,10 L188,17 L186,10 L179,8 L186,6 Z" style="fill:var(--crys-spark);" />
-                    <circle cx="188" cy="8" r="2.2" fill="#FFFFFF" />
-                  </g>
-                  <g class="crystal-flare f2">
-                    <path d="M368,42 L370,48 L376,50 L370,52 L368,58 L366,52 L360,50 L366,48 Z" style="fill:var(--crys-spark);" />
-                  </g>
-                  <g class="crystal-flare f3">
-                    <path d="M8,42 L10,48 L16,50 L10,52 L8,58 L6,52 L0,50 L6,48 Z" style="fill:var(--crys-spark);" />
-                  </g>
-                  <g class="crystal-flare f4">
-                    <path d="M332,76 L334,83 L341,85 L334,87 L332,94 L330,87 L323,85 L330,83 Z" style="fill:var(--crys-spark);" />
-                    <circle cx="332" cy="85" r="1.8" fill="#FFFFFF" />
-                  </g>
-                  <g class="crystal-flare f5">
-                    <path d="M13,419 L14.5,424 L19.5,425.5 L14.5,427 L13,432 L11.5,427 L6.5,425.5 L11.5,424 Z" style="fill:var(--crys-spark);" />
-                  </g>
-                  <g class="crystal-flare f6">
-                    <path d="M188,558 L190,564 L196,566 L190,568 L188,574 L186,568 L180,566 L186,564 Z" style="fill:var(--crys-spark);" />
-                  </g>
-                </svg>
-
+              <div id="fifaShieldOuter" class="fifa-shield-outer royal-crystal-shield">
                 <div class="fifa-shield">
-                  <!-- Tier-Matched Obsidian Crystal Interior: Radiant Sunburst Core + Glowing Faceted Polygons + Light Veins -->
-                  <svg class="shield-interior-svg" viewBox="0 0 340 500" preserveAspectRatio="none" aria-hidden="true">
-                    <defs>
-                      <radialGradient id="maydanSunburstCore" cx="34%" cy="24%" r="58%">
-                        <stop offset="0%" style="stop-color:var(--crys-hi);stop-opacity:0.34;" />
-                        <stop offset="38%" style="stop-color:var(--crys-mid);stop-opacity:0.16;" />
-                        <stop offset="100%" style="stop-color:var(--shield-bg-mid);stop-opacity:0;" />
-                      </radialGradient>
-                      <linearGradient id="maydanFacetLit" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" style="stop-color:var(--crys-hi);stop-opacity:0.2;" />
-                        <stop offset="100%" style="stop-color:var(--shield-bg-mid);stop-opacity:0.02;" />
-                      </linearGradient>
-                      <linearGradient id="maydanFacetMid" x1="100%" y1="0%" x2="0%" y2="100%">
-                        <stop offset="0%" style="stop-color:var(--crys-mid);stop-opacity:0.22;" />
-                        <stop offset="100%" style="stop-color:var(--shield-bg-mid);stop-opacity:0;" />
-                      </linearGradient>
-                      <linearGradient id="maydanFacetDark" x1="50%" y1="0%" x2="50%" y2="100%">
-                        <stop offset="0%" style="stop-color:#000000;stop-opacity:0.46;" />
-                        <stop offset="100%" style="stop-color:var(--crys-mid);stop-opacity:0.08;" />
-                      </linearGradient>
-                    </defs>
-
-                    <!-- Radiant Core Glow + Diagonal Sunburst Rays Behind Player Portrait -->
-                    <rect x="0" y="0" width="340" height="500" fill="url(#maydanSunburstCore)" />
-                    <g style="fill:var(--crys-ray);">
-                      <polygon points="116,120 34,0 78,0" opacity="0.65" />
-                      <polygon points="116,120 148,0 192,0" opacity="0.55" />
-                      <polygon points="116,120 264,0 318,0" opacity="0.45" />
-                      <polygon points="116,120 340,62 340,108" opacity="0.42" />
-                      <polygon points="116,120 340,178 340,226" opacity="0.32" />
-                      <polygon points="116,120 0,76 0,124" opacity="0.48" />
-                      <polygon points="116,120 0,204 0,256" opacity="0.34" />
-                    </g>
-
-                    <!-- High-Contrast Obsidian Crystal Polygons with Illuminated Gold/Tier Facet Edges -->
-                    <g style="stroke:var(--crys-facet-stroke);stroke-width:0.9;">
-                      <polygon points="170,4 282,18 214,116 116,94" fill="url(#maydanFacetLit)" />
-                      <polygon points="2,38 116,94 60,202 2,178" fill="url(#maydanFacetMid)" />
-                      <polygon points="282,18 338,44 338,176 214,116" fill="url(#maydanFacetMid)" />
-                      <polygon points="116,94 214,116 258,236 138,216" fill="url(#maydanFacetDark)" />
-                      <polygon points="214,116 338,176 306,312 258,236" fill="url(#maydanFacetLit)" />
-                      <polygon points="2,178 60,202 112,324 2,352" fill="url(#maydanFacetDark)" />
-                      <polygon points="60,202 138,216 170,318 112,324" fill="url(#maydanFacetMid)" />
-                      <polygon points="34,372 170,318 306,372 170,494" fill="url(#maydanFacetMid)" />
-                      <polygon points="170,318 306,372 254,462 170,494" fill="url(#maydanFacetLit)" />
-                    </g>
-
-                    <!-- Razor Diagonal Gold/Tier Lightning Veins -->
-                    <g style="stroke:var(--shield-vein);" stroke-linecap="round">
-                      <line x1="0" y1="128" x2="340" y2="276" stroke-width="1.25" opacity="0.82" />
-                      <line x1="340" y1="74" x2="0" y2="246" stroke-width="1.05" opacity="0.72" />
-                      <line x1="28" y1="376" x2="312" y2="222" stroke-width="0.95" opacity="0.58" />
-                      <polyline points="20,44 92,102 68,148 164,196" fill="none" stroke-width="0.9" opacity="0.55" />
-                      <polyline points="326,64 264,132 288,166 212,248" fill="none" stroke-width="0.9" opacity="0.55" />
-                    </g>
-                  </svg>
+                  <!-- Dynamic Obsidian Facets + Position Geometric Signature + 3D Crystal + Metallic Polyhedral Cage -->
+                  <svg id="royalInteriorSvg" class="shield-interior-svg" viewBox="0 0 340 500" preserveAspectRatio="none" aria-hidden="true"></svg>
 
                   <div class="crystal-sheen"></div>
 
-                  <!-- 3D Forged Metallic Bevel Rim SVG -->
-                  <svg class="shield-frame-svg" viewBox="0 0 340 500" preserveAspectRatio="none" aria-hidden="true">
-                    <defs>
-                      <linearGradient id="maydanShieldRimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" style="stop-color:var(--shield-rim-a);" />
-                        <stop offset="22%" style="stop-color:var(--shield-rim-b);" />
-                        <stop offset="44%" style="stop-color:var(--shield-rim-c);" />
-                        <stop offset="64%" style="stop-color:var(--shield-rim-d);" />
-                        <stop offset="84%" style="stop-color:var(--shield-rim-e);" />
-                        <stop offset="100%" style="stop-color:var(--shield-rim-a);" />
-                      </linearGradient>
-                      <linearGradient id="maydanShieldBevelHi" x1="0%" y1="0%" x2="0%" y2="100%">
-                        <stop offset="0%" style="stop-color:var(--shield-rim-a);stop-opacity:0.95;" />
-                        <stop offset="50%" style="stop-color:var(--shield-rim-b);stop-opacity:0.4;" />
-                        <stop offset="100%" style="stop-color:var(--shield-rim-a);stop-opacity:0.85;" />
-                      </linearGradient>
-                    </defs>
-                    <!-- Forged Outer 24K Bevel Rim -->
-                    <polygon
-                      points="170,4 244,17 305,13 334,43 334,367 319,415 255,463 170,496 85,463 21,415 6,367 6,43 35,13 96,17"
-                      fill="none"
-                      stroke="url(#maydanShieldRimGrad)"
-                      stroke-width="5.2"
-                      stroke-linejoin="miter"
-                    />
-                    <!-- Carved Dark Metallic Channel for 3D Bevel Depth -->
-                    <polygon
-                      points="170,8.5 242,20.5 302,16.5 330,45.5 330,365.5 315.5,412.5 253,459 170,491.5 87,459 24.5,412.5 10,365.5 10,45.5 38,16.5 98,20.5"
-                      fill="none"
-                      stroke="rgba(0,0,0,0.72)"
-                      stroke-width="2"
-                      stroke-linejoin="miter"
-                    />
-                    <!-- Crisp Specular Inner Filigree Rim -->
-                    <polygon
-                      points="170,12 240.5,23.5 299.5,19.5 326.5,47.5 326.5,363.5 312.5,409.5 250.5,455.5 170,487.5 89.5,455.5 27.5,409.5 13.5,363.5 13.5,47.5 40.5,19.5 99.5,23.5"
-                      fill="none"
-                      stroke="url(#maydanShieldBevelHi)"
-                      stroke-width="1.3"
-                      stroke-linejoin="miter"
-                    />
-                    <!-- Inner Crown & Tip Micro-Gems -->
-                    <polygon points="170,15 174,20 170,25 166,20" style="fill:var(--shield-rim-a);" />
-                    <polygon points="170,475 174,481 170,487 166,481" style="fill:var(--shield-rim-b);" />
-                  </svg>
+                  <!-- Sleek Dual-Thin Forged Metallic Rim SVG -->
+                  <svg id="royalFrameSvg" class="shield-frame-svg" viewBox="0 0 340 500" preserveAspectRatio="none" aria-hidden="true"></svg>
+
                   <div class="shield-inner">
                     <div class="shield-hero">
                       <div class="shield-meta">
@@ -5972,7 +7182,8 @@
                           </svg>
                         </button>
                       </div>
-                      <div id="fifaLevel" class="shield-level-text">المستوى 1 • 0 XP</div>
+                      <div id="fifaArchetypeLine" class="royal-archetype-line">THE TEMPO ARCHITECT</div>
+                      <div id="fifaLevel" class="royal-role-line">وسط ميدان • المستوى 1 • 0 XP</div>
                     </div>
 
                     <div class="shield-diamond-divider" aria-hidden="true"><span class="shield-diamond-gem"></span></div>
@@ -5995,8 +7206,8 @@
                 </div>
               </div>
 
-              <!-- Seamless Photo Controls -->
-              <div class="card" style="width:100%;max-width:336px;margin-top:12px;padding:12px;">
+              <!-- Seamless Photo & Quick Card Share Controls -->
+              <div class="card" style="width:100%;max-width:348px;margin-top:12px;padding:12px;">
                 <div class="row between">
                   <label for="pfPhotoInput" class="btn-primary" style="flex:1;text-align:center;padding:9px 12px;border-radius:12px;cursor:pointer;font-size:0.82rem;">
                     📷 رفع صورتي (مدمجة بالدرع)
@@ -6016,23 +7227,121 @@
                     </div>
                   </div>
                 </div>
-                <p class="muted" style="margin-top:6px;font-size:0.72rem;">تُدمج صورتك بتدرّج ناعم داخل الدرع بدون إطار مربع، وتُضغط تلقائياً.</p>
+                <p class="muted" style="margin-top:6px;font-size:0.72rem;">تُدمج صورتك بتدرّج ناعم داخل الدرع الكريستالي بدون إطار مربع، وتُضغط تلقائياً.</p>
                 <div class="grid-2" style="margin-top:10px;">
                   <button id="btnExportCardPng" type="button" class="btn-amber" style="font-size:0.78rem;padding:8px 10px;">📸 تصدير البطاقة PNG</button>
                   <button id="btnOpenCelebrate" type="button" class="btn-emerald" style="font-size:0.78rem;padding:8px 10px;">🎙️ احتفالية البطاقة</button>
                 </div>
               </div>
             </div>
-
-            <div class="card" style="text-align:center;">
-              <h3>الرسم العنكبوتي للمهارات</h3>
-              <div id="playerRadarSvg"></div>
-            </div>
           </div>
 
-          <div class="card">
+          <!-- 2. Player DNA Summary + 3. Tactical Role + 4. Top 3 PlayStyles + 5. Main Strength + 6. Main Weakness -->
+          <div class="card" id="playerDnaCard" style="margin:0;">
+            <div class="dna-discover-cta" style="margin-bottom:12px;">
+              <div style="flex:1 1 220px;">
+                <div class="dna-discover-kicker">MAYDAN PLAYER DNA • SCOUTING DRAFT</div>
+                <div class="dna-discover-title">اكتشف أو حدّث حمضك الكروي ودورك التكتيكي</div>
+                <div class="dna-discover-sub">اختر مركزك في 6v6 ودورك التكتيكي، وأجب عن 9 مواقف كروية لمعاينة هويتك قبل اعتمادها (360 نقطة).</div>
+              </div>
+              <button id="btnOpenScoutDraft" type="button" class="dna-discover-btn">🧬 DISCOVER MY PLAYER DNA</button>
+            </div>
+
+            <div class="row between" style="margin-bottom:8px;">
+              <h2>🧬 الهوية الكروية والدور التكتيكي (Player DNA)</h2>
+              <span class="badge">بطاقتك التكتيكية</span>
+            </div>
+            <div id="playerDnaBody"></div>
+          </div>
+        </div>
+
+        <!-- 7. EVIDENCE LEVEL & 3-LAYER RATING TRANSPARENCY -->
+        <div class="card" id="ratingLayersCard" style="margin-top:12px;">
+          <div class="row between" style="margin-bottom:8px;">
+            <div>
+              <h2>📐 مستوى الإثبات وشفافية تقييم البطاقة (3 طبقات)</h2>
+              <p class="muted" style="font-size:0.74rem;">فصل واضح بين التقييم الذاتي الأولي والأداء الميداني وتقييم البطاقة الحالي</p>
+            </div>
+            <span id="ratingMaturityBadge" class="badge">تقييم أولي</span>
+          </div>
+          <div class="layers-grid">
+            <div class="layer-tile">
+              <div id="layerSelfVal" class="layer-val">—</div>
+              <div class="layer-lbl">1. الذاتي الأساسي</div>
+              <div class="layer-sub">نقطة بداية (360)</div>
+            </div>
+            <div class="layer-tile">
+              <div id="layerPerfVal" class="layer-val">—</div>
+              <div class="layer-lbl">2. الأداء الميداني</div>
+              <div id="layerPerfSub" class="layer-sub">مباريات + زملاء + كابتن</div>
+            </div>
+            <div class="layer-tile layer-final">
+              <div id="layerCardVal" class="layer-val">—</div>
+              <div class="layer-lbl">3. البطاقة الحالية</div>
+              <div id="layerCardSub" class="layer-sub">محمي من القفزات المفاجئة</div>
+            </div>
+          </div>
+          <div id="ratingReasonsList" style="display:flex;flex-direction:column;gap:5px;margin-bottom:8px;"></div>
+
+          <!-- 8. CARD EVOLUTION & RATING HISTORY -->
+          <details class="legacy-skills-details" id="ratingHistoryDetails" open>
+            <summary>📈 تطور البطاقة وتاريخ التقييم (Card Evolution & Rating History)</summary>
+            <div id="ratingHistoryList" style="margin-top:8px;display:flex;flex-direction:column;gap:5px;"></div>
+          </details>
+        </div>
+
+        <!-- SKILLS RADAR + 30 GLOBAL STARS TWIN & ROLE MODEL -->
+        <div class="split-eq" style="margin-top:12px;">
+          <div class="card" style="text-align:center;margin:0;">
+            <h3>🕸️ الرسم العنكبوتي للمهارات</h3>
+            <div id="playerRadarSvg"></div>
+          </div>
+
+          <div class="card" id="globalTwinCard" style="margin:0;">
+            <div class="row between" style="margin-bottom:8px;">
+              <h2>🌍 توأمك العالمي (30 نجماً)</h2>
+              <button id="btnOpenStarsExplorer" type="button" class="icon-btn">⭐ كل الـ 30 نجماً</button>
+            </div>
+            <div id="globalTwinList"></div>
+          </div>
+        </div>
+
+        <div class="card" id="roleModelCard" style="margin-top:12px;">
+          <div class="row between" style="margin-bottom:8px;">
+            <div>
+              <h2>🎯 قدوتي العالمية وخريطة الفجوة</h2>
+              <p class="muted">اختر نجمك المفضل من قاعدة الـ 30 نجماً لتعرف أقرب 3 مهارات توصلك لأسلوبه في 6v6</p>
+            </div>
+            <select id="roleModelSelect" style="max-width:220px;"></select>
+          </div>
+          <div id="roleModelBody"></div>
+        </div>
+
+        <!-- 9. RESPECTFUL SOCIAL & VIRAL CARD CHALLENGES (Guess My DNA, Self vs Team, Duo Chemistry) -->
+        <div class="card" id="socialDnaHubCard" style="margin-top:12px;">
+          <div class="row between" style="margin-bottom:10px;">
+            <div>
+              <h2>⚡ المشاركة والتحديات الاجتماعية وكيمياء الفريق</h2>
+              <p class="muted" style="font-size:0.74rem;">خمّن حمضي الكروي • نظرتي مقابل الفريق • كيمياء الثنائيات في 6v6</p>
+            </div>
+            <span class="badge">اختياري • احترام وتنافس شريف</span>
+          </div>
+          <div id="socialDnaHubBody"></div>
+        </div>
+
+        <!-- 10. COLLAPSIBLE ADVANCED CARD EDITOR (360-POINT MANUAL ALLOCATION — CLOSED BY DEFAULT) -->
+        <details id="advancedCardEditorDetails" class="card advanced-card-editor-details">
+          <summary class="advanced-card-editor-summary">
+            <div>
+              <strong style="color:#EDD07A;font-size:0.95rem;">⚙️ محرر البطاقة المتقدم (Advanced Card Editor — 360 نقطة)</strong>
+              <div class="muted" style="font-size:0.73rem;">تخصيص يدوي للإحصائيات الست (360 نقطة)، قوالب المراكز، الموازنة التلقائية، وتفاصيل الـ10 مهارات</div>
+            </div>
+            <span class="badge">اضغط للفتح ▾</span>
+          </summary>
+
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);">
             <div class="row between" style="margin-bottom:6px;">
-              <h2>تحديث بطاقة اللاعب (10 مهارات)</h2>
+              <h2>تحديث بطاقة اللاعب (تعديل يدوي متقدم)</h2>
               <span id="skillsLockTag" class="badge hidden" style="background:rgba(244,63,94,0.18);color:#fecdd3;">🔒 المهارات مقفولة من الكابتن — يمكنك تعديل بياناتك الأساسية وحفظها</span>
             </div>
 
@@ -6093,70 +7402,7 @@
               <button id="btnSaveProfile" type="submit" class="btn-primary">حفظ وتحديث البطاقة</button>
             </form>
           </div>
-        </div>
-
-        <!-- 3-LAYER RATING TRANSPARENCY & LIGHTWEIGHT RATING HISTORY -->
-        <div class="card" id="ratingLayersCard" style="margin-top:2px;">
-          <div class="row between" style="margin-bottom:8px;">
-            <div>
-              <h2>📐 شفافية تقييم البطاقة (3 طبقات)</h2>
-              <p class="muted" style="font-size:0.74rem;">فصل واضح بين التقييم الذاتي الأولي والأداء الميداني وتقييم البطاقة الحالي</p>
-            </div>
-            <span id="ratingMaturityBadge" class="badge">تقييم أولي</span>
-          </div>
-          <div class="layers-grid">
-            <div class="layer-tile">
-              <div id="layerSelfVal" class="layer-val">—</div>
-              <div class="layer-lbl">1. الذاتي الأساسي</div>
-              <div class="layer-sub">نقطة بداية (360)</div>
-            </div>
-            <div class="layer-tile">
-              <div id="layerPerfVal" class="layer-val">—</div>
-              <div class="layer-lbl">2. الأداء الميداني</div>
-              <div id="layerPerfSub" class="layer-sub">مباريات + زملاء + كابتن</div>
-            </div>
-            <div class="layer-tile layer-final">
-              <div id="layerCardVal" class="layer-val">—</div>
-              <div class="layer-lbl">3. البطاقة الحالية</div>
-              <div id="layerCardSub" class="layer-sub">محمي من القفزات المفاجئة</div>
-            </div>
-          </div>
-          <div id="ratingReasonsList" style="display:flex;flex-direction:column;gap:5px;margin-bottom:8px;"></div>
-          <details class="legacy-skills-details" id="ratingHistoryDetails">
-            <summary>🕒 سجل تطوّر تقييمك الأخير</summary>
-            <div id="ratingHistoryList" style="margin-top:8px;display:flex;flex-direction:column;gap:5px;"></div>
-          </details>
-        </div>
-
-        <!-- STEP 4: PLAYER DNA, PLAYSTYLE+, 30 GLOBAL STARS TWIN & ROLE MODEL -->
-        <div class="split-eq" style="margin-top:2px;">
-          <div class="card" id="playerDnaCard">
-            <div class="row between" style="margin-bottom:8px;">
-              <h2>🧬 بصمة اللاعب (Player DNA)</h2>
-              <span class="badge">تحديث فوري</span>
-            </div>
-            <div id="playerDnaBody"></div>
-          </div>
-
-          <div class="card" id="globalTwinCard">
-            <div class="row between" style="margin-bottom:8px;">
-              <h2>🌍 توأمك العالمي (30 نجماً)</h2>
-              <button id="btnOpenStarsExplorer" type="button" class="icon-btn">⭐ كل الـ 30 نجماً</button>
-            </div>
-            <div id="globalTwinList"></div>
-          </div>
-        </div>
-
-        <div class="card" id="roleModelCard">
-          <div class="row between" style="margin-bottom:8px;">
-            <div>
-              <h2>🎯 قدوتي العالمية وخريطة الفجوة</h2>
-              <p class="muted">اختر نجمك المفضل من قاعدة الـ 30 نجماً لتعرف أقرب 3 مهارات توصلك لأسلوبه في 6v6</p>
-            </div>
-            <select id="roleModelSelect" style="max-width:220px;"></select>
-          </div>
-          <div id="roleModelBody"></div>
-        </div>
+        </details>
       </section>
 
       <!-- 2. LIVE MATCH & REPORT -->
@@ -6328,21 +7574,21 @@
               </select>
 
               <div class="tac-view-box">
-                <span class="tac-view-box-lbl">طريقة العرض</span>
-                <div class="tac-view-strip" role="group" aria-label="طريقة العرض">
-                  <button type="button" data-tac-view="cinematic" class="tac-view-tab" title="المشهد السينمائي — مجسمات ذهبية وفضية متحركة">
+                <span class="tac-view-box-lbl">نمط العرض</span>
+                <div class="tac-view-strip" role="group" aria-label="نمط العرض">
+                  <button type="button" data-tac-view="cinematic" class="tac-view-tab" title="نمط العرض السينمائي — ملعب حي مع مجسمات وزوايا متعددة">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5.5" r="2.5"/><path d="M9 11.5l3-1.5 3 1.5"/><path d="M12 10v5.5"/><path d="M9.5 21l2.5-5.5 2.5 5.5"/></svg>
                     <span>سينمائي</span>
                   </button>
-                  <button type="button" data-tac-view="studio" class="tac-view-tab active">
+                  <button type="button" data-tac-view="studio" class="tac-view-tab active" title="نمط العرض المبسّط السريع">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>
-                    <span>بسيط</span>
+                    <span>مبسّط</span>
                   </button>
-                  <button type="button" data-tac-view="fifa" class="tac-view-tab">
+                  <button type="button" data-tac-view="fifa" class="tac-view-tab" title="بطاقات ميدان وخطوط التناغم">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M9 7h6"/><circle cx="12" cy="13" r="2.2"/></svg>
                     <span>بطاقات ميدان</span>
                   </button>
-                  <button type="button" data-tac-view="poster" class="tac-view-tab">
+                  <button type="button" data-tac-view="poster" class="tac-view-tab" title="بوستر التشكيلة الرسمية القابل للتصدير">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                     <span>بوستر</span>
                   </button>
@@ -6401,13 +7647,16 @@
               <!-- Phase C: Educational Mistake vs Correct Comparison Banner (visible when active) -->
               <div id="tacCompareBanner" class="tac-compare-banner hidden" role="region" aria-label="مقارنة الصحيح مقابل الخطأ الشائع"></div>
 
-              <!-- Cinematic Multi-Angle Camera Bar (visible in Cinematic View) -->
-              <div id="tacCameraBar" class="tac-camera-bar hidden" role="group" aria-label="زاوية الكاميرا السينمائية">
-                <span class="tac-camera-lbl">الكاميرا:</span>
+              <!-- Active Tactical Identity Status Banner (visible when a Coach Philosophy Identity is applied) -->
+              <div id="tacActiveIdentityBanner" class="tac-id-banner hidden" role="region" aria-label="الهوية التكتيكية المفعّلة على الملعب"></div>
+
+              <!-- Multi-Angle Pitch Camera Bar (distinct from Display Mode: زاوية الملعب) -->
+              <div id="tacCameraBar" class="tac-camera-bar hidden" role="group" aria-label="زاوية الملعب">
+                <span class="tac-camera-lbl">زاوية الملعب:</span>
                 <div class="tac-camera-pills">
-                  <button type="button" data-tac-cam="cinematic" class="tac-cam-btn active" aria-pressed="true">سينمائي 2.5D</button>
-                  <button type="button" data-tac-cam="top" class="tac-cam-btn" aria-pressed="false">من الأعلى</button>
-                  <button type="button" data-tac-cam="wide" class="tac-cam-btn" aria-pressed="false">واسع</button>
+                  <button type="button" data-tac-cam="cinematic" class="tac-cam-btn active" aria-pressed="true" title="زاوية بث 2.5D مائلة بالمجسمات الملكية">منظور 2.5D</button>
+                  <button type="button" data-tac-cam="top" class="tac-cam-btn" aria-pressed="false" title="زاوية عمودية من الأعلى للتحليل المكاني">من الأعلى</button>
+                  <button type="button" data-tac-cam="wide" class="tac-cam-btn" aria-pressed="false" title="زاوية بانورامية عريضة للملعب">واسع</button>
                 </div>
               </div>
 
@@ -6485,6 +7734,12 @@
                 <button type="button" id="btnTacVoice" class="tac-voice-pill" title="التعليق الصوتي" aria-label="التعليق الصوتي">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
                 </button>
+              </div>
+
+              <!-- Tactical Voice Engine Action Strip (Voice Settings & Optional Web Audio SFX Mute) -->
+              <div class="tac-voice-action-strip" role="group" aria-label="أدوات محرك الصوت">
+                <button type="button" id="btnTacVoiceSettings" class="tac-voice-action-btn">⚙️ إعدادات الصوت</button>
+                <button type="button" id="btnTacSfxMute" class="tac-voice-action-btn active" aria-pressed="true">🔔 مؤثرات: مفعّلة</button>
               </div>
 
               <!-- Bottom 2-Column «دورك في الخطة» Role Card (Right: Duties + Focus, Left: Golden Shield + Role Summary) -->
@@ -6655,17 +7910,49 @@
               </div>
             </details>
 
+            <details id="tacCoachIdentityAccordion" class="tac-side-accordion" open>
+              <summary>
+                <span class="row" style="gap:8px;flex-wrap:wrap;">
+                  <span id="tacCoachAccordionTitle">🎓 فلسفة المدربين والهوية التكتيكية</span>
+                  <span class="badge">10 Coaches • 6v6 • 7v7 • 11v11</span>
+                </span>
+                <span class="tac-acc-chev" aria-hidden="true">▾</span>
+              </summary>
+              <div class="tac-side-accordion-body">
+                <div id="tacCoachIdentityBody"></div>
+              </div>
+            </details>
+
+            <details id="tacIntelAccordion" class="tac-side-accordion" open>
+              <summary>
+                <span class="row" style="gap:8px;flex-wrap:wrap;">
+                  <span>🧭 الموسوعة ومستشار التكتيك (<bdi id="tacIntelFormatBadge" dir="ltr">6v6</bdi>)</span>
+                  <span class="badge">6v6 • 7v7 • 11v11</span>
+                </span>
+                <span class="tac-acc-chev" aria-hidden="true">▾</span>
+              </summary>
+              <div class="tac-side-accordion-body">
+                <div class="tac-intel-tabs" role="tablist" aria-label="أقسام الذكاء التكتيكي">
+                  <button type="button" data-intel-tab="formation" class="tac-intel-tab active" role="tab" aria-selected="true">دليل التشكيلة</button>
+                  <button type="button" data-intel-tab="counter" class="tac-intel-tab" role="tab" aria-selected="false">رد الخصم</button>
+                  <button type="button" data-intel-tab="advisor" class="tac-intel-tab" role="tab" aria-selected="false">مستشار المباراة</button>
+                  <button type="button" data-intel-tab="academy" class="tac-intel-tab" role="tab" aria-selected="false">المبادئ والتعلّم</button>
+                </div>
+                <div id="tacIntelBody" class="tac-intel-body"></div>
+              </div>
+            </details>
+
             <details id="tacScenariosAccordion" class="tac-side-accordion" open>
               <summary>
                 <span class="row" style="gap:8px;flex-wrap:wrap;">
-                  <span>📚 الحالات التكتيكية الـ 10 (بالأنيميشن)</span>
+                  <span>📚 مكتبة السيناريوهات التكتيكية (<span id="tacScenariosCountBadge">13</span> • <bdi id="tacScenariosFormatBadge" dir="ltr">6v6</bdi>)</span>
                   <span class="badge">خطوة بخطوة</span>
                 </span>
                 <span class="tac-acc-chev" aria-hidden="true">▾</span>
               </summary>
               <div class="tac-side-accordion-body">
                 <button type="button" id="btnTacCompareInline" class="tac-compare-inline-btn">
-                  <span>⚖️ مقارنة: ✓ الصحيح ⇄ ⚠️ الخطأ (<bdi dir="ltr">6v6</bdi>)</span>
+                  <span>⚖️ مقارنة: ✓ الصحيح ⇄ ⚠️ الخطأ (<bdi id="tacCompareFormatBadge" dir="ltr">6v6</bdi>)</span>
                   <span class="tac-compare-inline-cta">ابدأ ←</span>
                 </button>
                 <div id="tacScenarioFilters" class="star-filter-bar" style="margin-bottom:6px;"></div>
@@ -7965,6 +9252,51 @@
     </div>
   </div>
 
+  <!-- ==================== TACTICAL VOICE SETTINGS MODAL (⚙️ إعدادات الصوت) ==================== -->
+  <div id="tacVoiceSettingsModal" class="modal-bg hidden" role="dialog" aria-modal="true" aria-label="إعدادات محرك الصوت التكتيكي" dir="rtl">
+    <div class="card modal-box" style="max-width:460px;background:rgba(10,14,22,0.98);border:1px solid rgba(250,204,21,0.34);box-shadow:0 24px 64px rgba(0,0,0,0.85);">
+      <div class="row between" style="margin-bottom:8px;">
+        <h3 style="margin:0;color:var(--primary);">⚙️ إعدادات الصوت التكتيكي</h3>
+        <button id="btnCloseTacVoiceSettings" type="button" class="icon-btn" aria-label="إغلاق إعدادات الصوت">✕</button>
+      </div>
+      <p class="muted" style="font-size:0.75rem;line-height:1.55;margin-bottom:8px;">
+        اختر الصوت العربي المفضّل من أصوات متصفحك (بدون أي استهلاك بيانات إضافي)، وجرّبه مباشرة قبل بدء المحاكاة.
+      </p>
+
+      <div id="tacNoArabicVoiceBox" class="tac-voice-guide-box hidden"></div>
+      <div id="tacVoiceList" class="tac-voice-list" role="radiogroup" aria-label="الأصوات العربية المتاحة"></div>
+
+      <div class="tac-voice-slider-row">
+        <div class="tac-voice-slider-head">
+          <label for="tacVoiceRateRange">سرعة النطق</label>
+          <span id="tacVoiceRateVal" class="badge" dir="ltr">0.95x</span>
+        </div>
+        <input id="tacVoiceRateRange" type="range" min="0.8" max="1.2" step="0.05" value="0.95" />
+      </div>
+
+      <div class="tac-voice-slider-row">
+        <div class="tac-voice-slider-head">
+          <label for="tacVoicePitchRange">نبرة الصوت (Pitch)</label>
+          <span id="tacVoicePitchVal" class="badge" dir="ltr">0.95</span>
+        </div>
+        <input id="tacVoicePitchRange" type="range" min="0.8" max="1.1" step="0.02" value="0.95" />
+      </div>
+
+      <div class="row between" style="gap:8px;margin-top:8px;flex-wrap:wrap;">
+        <button type="button" id="btnTacVoiceQuickTest" class="btn-primary" style="flex:1;min-height:42px;white-space:nowrap;">🔊 اختبر الصوت الآن</button>
+        <button type="button" id="btnTacVoiceTestSelected" class="icon-btn" style="min-height:42px;white-space:nowrap;">▶ جرّب جملة تكتيكية</button>
+      </div>
+      <div class="row between" style="gap:8px;margin-top:6px;">
+        <button type="button" id="btnTacVoiceModalSfx" class="icon-btn" style="width:100%;">🔔 المؤثرات الصوتية الخفيفة: مفعّلة</button>
+      </div>
+      <div id="tacVoiceLiveStatus" class="badge" style="display:inline-flex;margin-top:8px;" aria-live="polite">جاهز للنطق</div>
+      <div id="tacVoiceCalInfo" class="muted" style="font-size:0.71rem;margin-top:6px;"></div>
+      <div class="tac-voice-quality-note">
+        ملاحظة صريحة: جودة ووضوح الصوت المبرمج تختلف حسب محرّك الصوت المثبّت في جهازك ومتصفحك. يعمل الشرح النصي المتزامن بالكامل في جميع الحالات.
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== TACTICS STUDIO FULL-SCREEN PRO OVERLAY ==================== -->
   <div id="tacFullscreenOverlay" class="tac-pro-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-label="استوديو الخطط التكتيكية بملء الشاشة" dir="ltr">
     <!-- 1) Top Royal Bar (Exact visual placement: Left=Back+Brand, Center=Title Plaque, Right=Save+Play+Settings) -->
@@ -7999,15 +9331,15 @@
       </div>
 
       <div class="tac-pro-top-right">
-        <button type="button" id="btnTacProXray" class="tac-pro-gold-pill" aria-pressed="false" title="تبديل طبقة أشعة X للسيطرة والمساحات" dir="rtl">
+        <button type="button" id="btnTacProXray" class="tac-pro-action-subtle" aria-pressed="false" title="تبديل طبقة أشعة X للسيطرة والمساحات" dir="rtl">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>
           <span>أشعة X</span>
         </button>
-        <button type="button" id="btnTacProSave" class="tac-pro-gold-pill" title="حفظ الخطة الحالية في مكتبة الخطط" dir="rtl">
+        <button type="button" id="btnTacProSave" class="tac-pro-cta-secondary-gold" title="حفظ الخطة الحالية في مكتبة الخطط" dir="rtl">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
           <span class="tac-pro-save-lbl">حفظ الخطة</span>
         </button>
-        <button type="button" id="btnTacProPlay" class="tac-pro-gold-pill" title="تشغيل أو إيقاف التحريك التكتيكي" dir="rtl">
+        <button type="button" id="btnTacProPlay" class="tac-pro-cta-primary" title="تشغيل أو إيقاف التحريك التكتيكي" dir="rtl">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
           <span id="tacProPlayLbl">تشغيل الخطة</span>
         </button>
@@ -8017,16 +9349,16 @@
       </div>
     </header>
 
-    <!-- 2) 5 Luxury Section Tabs (Exact visual L->R order: التشكيلات -> خطط اللعب -> الحركات التكتيكية -> المراحل التعليمية -> أدوات الكابتن) -->
+    <!-- 2) 6 Primary Section Tabs + Distinct Mobile Side-Panel Drawer Launchers -->
     <nav class="tac-pro-secbar" role="tablist" aria-label="أقسام استوديو التكتيك">
-      <div class="tac-pro-mob-triggers">
-        <button type="button" id="btnTacProMobLeft" class="tac-pro-mob-btn" dir="rtl" style="display:inline-flex;align-items:center;gap:5px;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-          <span>التشكيلات</span>
+      <div class="tac-pro-mob-triggers" role="group" aria-label="فتح الألواح الجانبية">
+        <button type="button" id="btnTacProMobLeft" class="tac-pro-mob-btn tac-pro-drawer-launcher" dir="rtl" aria-label="فتح لوحة التشكيلة والمحتوى التكتيكي" style="display:inline-flex;align-items:center;gap:5px;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+          <span>لوحة التشكيلة</span>
         </button>
-        <button type="button" id="btnTacProMobRight" class="tac-pro-mob-btn" dir="rtl" style="display:inline-flex;align-items:center;gap:5px;">
+        <button type="button" id="btnTacProMobRight" class="tac-pro-mob-btn tac-pro-drawer-launcher" dir="rtl" aria-label="فتح لوحة أدوات الرسم والملعب" style="display:inline-flex;align-items:center;gap:5px;">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-          <span>الأدوات</span>
+          <span>أدوات الملعب</span>
         </button>
       </div>
       <button type="button" data-pro-section="formations" class="tac-pro-sec-tab active" role="tab" aria-selected="true" dir="rtl">
@@ -8043,7 +9375,7 @@
       </button>
       <button type="button" data-pro-section="learn" class="tac-pro-sec-tab" role="tab" aria-selected="false" dir="rtl">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5"/></svg>
-        <span>المراحل التعليمية</span>
+        <span>التعلّم والتدريب</span>
       </button>
       <button type="button" data-pro-section="captain" class="tac-pro-sec-tab" role="tab" aria-selected="false" dir="rtl">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polygon points="12 8 13.4 10.8 16.5 11.2 14.2 13.4 14.8 16.5 12 15 9.2 16.5 9.8 13.4 7.5 11.2 10.6 10.8 12 8"/></svg>
@@ -8060,20 +9392,20 @@
       <div id="tacProDrawerBackdrop" class="tac-pro-drawer-backdrop" aria-hidden="true"></div>
 
       <!-- LEFT PANEL: Formations / Active Section Content -->
-      <aside id="tacProLeftPanel" class="tac-pro-panel tac-pro-panel-left" aria-label="قائمة التشكيلات والأقسام">
+      <aside id="tacProLeftPanel" class="tac-pro-panel tac-pro-panel-left" aria-label="لوحة التشكيلة والأقسام التكتيكية">
         <div id="tacProLeftBody" class="tac-pro-panel-body"></div>
       </aside>
 
       <!-- CENTER STAGE: Dominant Horizontal Stadium Pitch + Original 4 Display Modes -->
       <main id="tacProStage" class="tac-pro-stage" aria-label="ملعب التكتيك بملء الشاشة" data-pro-view="studio">
-        <div class="tac-pro-view-bar" role="group" aria-label="طريقة عرض الملعب والخطة">
-          <button type="button" data-tac-view="cinematic" class="tac-pro-view-btn" title="المشهد السينمائي — مجسمات ذهبية وفضية متحركة">
+        <div class="tac-pro-view-bar" role="group" aria-label="نمط العرض">
+          <button type="button" data-tac-view="cinematic" class="tac-pro-view-btn" title="نمط العرض السينمائي — ملعب حي مع مجسمات وزوايا متعددة">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5.5" r="2.5"/><path d="M9 11.5l3-1.5 3 1.5"/><path d="M12 10v5.5"/><path d="M9.5 21l2.5-5.5 2.5 5.5"/></svg>
             <span>سينمائي</span>
           </button>
-          <button type="button" data-tac-view="studio" class="tac-pro-view-btn active" title="العرض التكتيكي المبسط والملعب الأفقي">
+          <button type="button" data-tac-view="studio" class="tac-pro-view-btn active" title="نمط العرض المبسّط والملعب الأفقي">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>
-            <span>بسيط</span>
+            <span>مبسّط</span>
           </button>
           <button type="button" data-tac-view="fifa" class="tac-pro-view-btn" title="بطاقات ميدان وخطوط التناغم">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M9 7h6"/><circle cx="12" cy="13" r="2.2"/></svg>
@@ -8194,19 +9526,11 @@
       </aside>
     </div>
 
-    <!-- 4) Bottom Action Dock (Exact visual L->R order matching reference image) -->
-    <footer class="tac-pro-bottombar">
-      <button type="button" id="btnTacProLibrary" class="tac-pro-dock-btn" dir="rtl">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-        <span>مكتبة الخطط</span>
-      </button>
-
-      <button type="button" id="btnTacProScenarios" class="tac-pro-dock-btn" dir="rtl">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-        <span>سيناريوهات تدريبية</span>
-      </button>
-
-      <div class="tac-pro-dock-group" role="group" aria-label="تراجع وإعادة">
+    <!-- 4) Semantically Grouped Bottom Action Dock (Editing / View / Learning & Analysis / Plan Management + Mobile More Menu) -->
+    <footer class="tac-pro-bottombar" aria-label="شريط أدوات الاستوديو السفلي">
+      <!-- Group 1: Editing -->
+      <div class="tac-pro-dock-cluster" data-dock-group="editing" role="group" aria-label="التحرير">
+        <span class="tac-pro-dock-cluster-lbl">التحرير</span>
         <button type="button" id="btnTacProUndo" class="tac-pro-icon-pill" title="تراجع (Undo)" aria-label="تراجع" disabled>
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
         </button>
@@ -8215,35 +9539,79 @@
         </button>
       </div>
 
-      <div class="tac-pro-dock-group" role="group" aria-label="تكبير وتصغير الملعب">
+      <!-- Group 2: View / Zoom -->
+      <div class="tac-pro-dock-cluster tac-pro-mob-hide" data-dock-group="view" role="group" aria-label="العرض والتكبير">
+        <span class="tac-pro-dock-cluster-lbl">العرض</span>
         <button type="button" id="btnTacProZoomOut" class="tac-pro-icon-pill" title="تصغير الملعب" aria-label="تصغير">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
         </button>
-        <button type="button" id="tacProZoomLabel" class="tac-pro-zoom-val" title="إعادة الزووم إلى 100%">100%</button>
+        <button type="button" id="tacProZoomLabel" class="tac-pro-zoom-val" title="ملاءمة الملعب 100%">100%</button>
         <button type="button" id="btnTacProZoomIn" class="tac-pro-icon-pill" title="تكبير الملعب" aria-label="تكبير">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
         </button>
       </div>
 
-      <button type="button" id="btnTacProCompare" class="tac-pro-dock-btn" dir="rtl">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-        <span>المقارنة</span>
-      </button>
+      <!-- Group 3: Learning & Analysis -->
+      <div class="tac-pro-dock-cluster" data-dock-group="analysis" role="group" aria-label="التعلّم والتحليل">
+        <span class="tac-pro-dock-cluster-lbl">التعلّم</span>
+        <button type="button" id="btnTacProScenarios" class="tac-pro-dock-btn" dir="rtl">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span>السيناريوهات</span>
+        </button>
+        <button type="button" id="btnTacProCompare" class="tac-pro-dock-btn tac-pro-mob-hide" dir="rtl">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>المقارنة</span>
+        </button>
+        <button type="button" id="btnTacProVoice" class="tac-pro-dock-btn" dir="rtl">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <span>الصوت</span>
+        </button>
+        <button type="button" id="btnTacProBottomXray" class="tac-pro-dock-btn tac-pro-mob-hide" dir="rtl" aria-pressed="false" title="أشعة X للسيطرة">
+          <span>أشعة X</span>
+        </button>
+      </div>
 
-      <button type="button" id="btnTacProVoice" class="tac-pro-dock-btn" dir="rtl">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
-        <span>الشرح الصوتي</span>
-      </button>
+      <!-- Group 4: Plan Management -->
+      <div class="tac-pro-dock-cluster tac-pro-mob-hide" data-dock-group="plans" role="group" aria-label="إدارة الخطة">
+        <span class="tac-pro-dock-cluster-lbl">الخطة</span>
+        <button type="button" id="btnTacProLibrary" class="tac-pro-dock-btn" dir="rtl">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>المكتبة</span>
+        </button>
+        <button type="button" id="btnTacProBottomSave" class="tac-pro-dock-btn" dir="rtl" title="حفظ الخطة">
+          <span>حفظ</span>
+        </button>
+        <button type="button" id="btnTacProShare" class="tac-pro-share-cta" dir="rtl">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>مشاركة</span>
+        </button>
+        <button type="button" id="btnTacProBottomExport" class="tac-pro-dock-btn" dir="rtl" title="تصدير بوستر PNG">
+          <span>PNG</span>
+        </button>
+      </div>
 
-      <button type="button" id="btnTacProShare" class="tac-pro-share-cta" dir="rtl">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-        <span>مشاركة الخطة</span>
+      <!-- Mobile More Menu Trigger (<=768px) -->
+      <button type="button" id="btnTacProMore" class="tac-pro-more-btn" aria-expanded="false" aria-controls="tacProMorePop" dir="rtl">
+        <span>المزيد ⋯</span>
       </button>
     </footer>
 
     <!-- Floating Popovers -->
     <div id="tacProSettingsPop" class="tac-pro-popover tac-pro-pop-settings hidden" role="menu"></div>
     <div id="tacProLibraryPop" class="tac-pro-popover tac-pro-pop-library hidden" role="dialog" aria-label="مكتبة الخطط المحفوظة"></div>
+    <div id="tacProMorePop" class="tac-pro-popover tac-pro-pop-more hidden" role="menu" aria-label="أدوات إضافية للاستوديو" dir="rtl">
+      <div class="tac-pro-more-grid">
+        <button type="button" data-pro-more-act="library" class="tac-pro-more-item">📁 مكتبة الخطط</button>
+        <button type="button" data-pro-more-act="save" class="tac-pro-more-item">💾 حفظ الخطة</button>
+        <button type="button" data-pro-more-act="compare" class="tac-pro-more-item">⚖️ المقارنة</button>
+        <button type="button" data-pro-more-act="xray" class="tac-pro-more-item">🔬 أشعة X</button>
+        <button type="button" data-pro-more-act="share" class="tac-pro-more-item">🔗 مشاركة الخطة</button>
+        <button type="button" data-pro-more-act="export" class="tac-pro-more-item">📸 تصدير PNG</button>
+        <button type="button" data-pro-more-act="zoomIn" class="tac-pro-more-item">🔍 تكبير الملعب</button>
+        <button type="button" data-pro-more-act="zoomOut" class="tac-pro-more-item">🔎 تصغير الملعب</button>
+        <button type="button" data-pro-more-act="zoomFit" class="tac-pro-more-item">📐 ملاءمة 100%</button>
+      </div>
+    </div>
   </div>
 
   <!-- Toast with Undo -->
@@ -8254,6 +9622,10 @@
 
   <script type="module" src="/src/quotaMonitor.ts"></script>
   <script type="module" src="/src/ratingEngine.ts"></script>
+  <script type="module" src="/src/playerDnaScout.ts"></script>
+  <script type="module" src="/src/demoShowcase.ts"></script>
+  <script type="module" src="/src/royalCrystalShield.ts"></script>
+  <script type="module" src="/src/scoutDraftUi.ts"></script>
   <script type="module" src="/src/authFlow.ts"></script>
   <script type="module" src="/src/qrCode.ts"></script>
   <script type="module" src="/src/invitations.ts"></script>
@@ -8372,9 +9744,15 @@
       function getActiveTeamMeta() {
         const s = (db && db.settings) || {};
         const bk = window.MaydanBackend;
+        const isPureDemo = Boolean(!isFirebaseMode && !isGoogleStandardMode);
+        const resolvedTeamName = (isPureDemo && loginLang === 'en' && s.teamNameEn)
+          ? s.teamNameEn
+          : (s.teamName || 'فريق السداسي');
         return {
           id: s.teamId || (bk && bk.activeTeamId) || 'main',
-          teamName: s.teamName || 'فريق السداسي',
+          teamName: resolvedTeamName,
+          teamNameAr: s.teamName || 'فريق السداسي',
+          teamNameEn: s.teamNameEn || '',
           founderUid: s.founderUid || s.creatorUid || '',
           creatorUid: s.founderUid || s.creatorUid || '',
           createdBy: s.founderUid || s.creatorUid || '',
@@ -8473,7 +9851,7 @@
         };
       }
 
-      function seedDB() {
+      function buildCleanWorkspaceBaseDB() {
         const initialCode = genInviteCode();
         const settings = {
           appName: 'ميدان 6v6',
@@ -8532,8 +9910,68 @@
         };
       }
 
+      function seedDB() {
+        const showcase = window.MaydanDemoShowcase;
+        if (!isFirebaseMode && !isGoogleStandardMode && showcase && typeof showcase.buildDemoShowcaseSeedData === 'function') {
+          const initialCode = genInviteCode();
+          const demo = showcase.buildDemoShowcaseSeedData();
+          const settings = {
+            appName: 'ميدان 6v6',
+            teamName: demo.teamName,
+            teamNameEn: demo.teamNameEn,
+            demoSeedVersion: demo.demoSeedVersion,
+            primaryColor: ROYAL_PRIMARY,
+            secondaryColor: ROYAL_SECONDARY,
+            logo: '',
+            inviteCode: initialCode,
+            requireApproval: false,
+            lockSkills: false,
+            themeVersion: 'royal_v2',
+            creatorUid: 'demo_captain',
+            organizerUids: ['demo_captain'],
+            lineupPermission: 'all',
+            defaultCurrency: 'ريال',
+            defaultPitchCost: 0
+          };
+          return {
+            settings,
+            inviteCodes: [buildDefaultSmartInviteRecord(initialCode, settings)],
+            players: demo.players,
+            pendingPlayers: [],
+            matches: demo.matches,
+            reports: demo.reports,
+            readiness: [],
+            attendance: demo.attendance,
+            injuries: [],
+            peerRatings: [],
+            peerRatingStats: {},
+            adminRatings: [],
+            tactics: demo.tactics,
+            lineupVotes: {},
+            suggestions: [],
+            matchSessions: [],
+            matchVoteTallies: [],
+            matchVoteBallots: [],
+            missionClaims: demo.missionClaims,
+            pitchSession: demo.pitchSession,
+            pitchPayments: []
+          };
+        }
+        return buildCleanWorkspaceBaseDB();
+      }
+
       function migrateDB(data) {
-        if (!data || typeof data !== 'object') data = seedDB();
+        if (!data || typeof data !== 'object') {
+          data = seedDB();
+        } else if (
+          !isFirebaseMode &&
+          !isGoogleStandardMode &&
+          window.MaydanDemoShowcase &&
+          typeof window.MaydanDemoShowcase.isLegacyDefaultDemoSeed === 'function' &&
+          window.MaydanDemoShowcase.isLegacyDefaultDemoSeed(data)
+        ) {
+          data = seedDB();
+        }
         if (!data.settings) data.settings = {};
         if (!data.settings.appName) data.settings.appName = 'ميدان 6v6';
         if (!data.settings.teamName) data.settings.teamName = 'فريق السداسي';
@@ -8662,7 +10100,7 @@
             };
 
         if (!workspace) {
-          workspace = seedDB();
+          workspace = buildCleanWorkspaceBaseDB();
           const sampleTeammates = (workspace.players || []).slice(1).map(p => ({ ...p, role: 'player' }));
           workspace.players = [profile, ...sampleTeammates];
           workspace.reports = [];
@@ -8850,7 +10288,10 @@
         document.documentElement.style.setProperty('--primary', s.primaryColor || ROYAL_PRIMARY);
         document.documentElement.style.setProperty('--secondary', s.secondaryColor || ROYAL_SECONDARY);
         const appName = s.appName || 'ميدان 6v6';
-        const teamName = s.teamName || 'فريق السداسي';
+        const isPureDemo = Boolean(!isFirebaseMode && !isGoogleStandardMode);
+        const teamName = (isPureDemo && loginLang === 'en' && s.teamNameEn)
+          ? s.teamNameEn
+          : (s.teamName || 'فريق السداسي');
         document.title = `${appName} — ${teamName}`;
         document.getElementById('loginAppSub').textContent = loginLang === 'en' ? 'MIDAN 6v6 • Royal Edition' : `${appName} • النسخة الملكية`;
         document.getElementById('loginTeamTitle').textContent = teamName;
@@ -8860,7 +10301,7 @@
         const loginLogoBox = document.getElementById('loginLogoBox');
         const hdrLogoBox = document.getElementById('hdrLogoBox');
         if (cleanLogo) {
-          const imgHtml = `<img src="${cleanLogo}" alt="شعار" />`;
+          const imgHtml = `<img src="${esc(cleanLogo)}" alt="شعار" />`;
           if (loginLogoBox) loginLogoBox.innerHTML = imgHtml;
           if (hdrLogoBox) hdrLogoBox.innerHTML = imgHtml;
         } else {
@@ -9041,8 +10482,12 @@
         const appName = (db && db.settings && db.settings.appName) ? db.settings.appName : 'ميدان 6v6';
         setTxt('loginAppSub', loginLang === 'en' ? c.kicker : `${appName} • النسخة الملكية`);
         const rawTeamName = (db && db.settings && db.settings.teamName) ? db.settings.teamName : '';
+        const rawTeamNameEn = (db && db.settings && db.settings.teamNameEn) ? db.settings.teamNameEn : '';
         const isDefaultTeamName = !rawTeamName || rawTeamName === 'فريق السداسي' || rawTeamName === 'فريق السداسي (6 ضد 6)';
-        setTxt('loginTeamTitle', isDefaultTeamName ? c.defaultTeamTitle : rawTeamName);
+        const displayLoginTeam = (loginLang === 'en' && rawTeamNameEn && !isFirebaseMode && !isGoogleStandardMode)
+          ? rawTeamNameEn
+          : (isDefaultTeamName ? c.defaultTeamTitle : rawTeamName);
+        setTxt('loginTeamTitle', displayLoginTeam);
         setTxt('loginSubtitle', loginAuthTab === 'signup' ? c.subtitleSignup : c.subtitleSignin);
         setTxt('loginTabSignIn', c.tabSignin);
         setTxt('loginTabSignUp', c.tabSignup);
@@ -9126,7 +10571,11 @@
 
       function setLoginLang(lang) {
         loginLang = lang === 'en' ? 'en' : 'ar';
+        try {
+          localStorage.setItem('maydan_lang_v1', loginLang);
+        } catch {}
         syncLoginCopy();
+        window.dispatchEvent(new CustomEvent('maydan:langChanged', { detail: { lang: loginLang } }));
       }
 
       function setLoginAuthTab(tab) {
@@ -9349,15 +10798,23 @@
                   k.startsWith('maydan_onboard_draft') ||
                   k.startsWith('maydan_tactics_studio_v1') ||
                   k.startsWith('maydan_gto_duel_history_v1') ||
-                  k.startsWith('maydan_read_notifs_v2') ||
+                  k.startsWith('maydan_read_notifs_') ||
                   k.startsWith('maydan_rating_meta_v1') ||
+                  k.startsWith('maydan_scout_draft_progress_v1_') ||
                   k.startsWith('maydan_local_tab_badges_v1') ||
-                  k.startsWith('maydan_football_library_v1')
+                  k.startsWith('maydan_football_library_') ||
+                  k.startsWith('maydan_dual_match_timer_') ||
+                  k.startsWith('maydan_live_match_hud_') ||
+                  k.startsWith('maydan_tunnel_entrance_played_') ||
+                  k.startsWith('six_aside_demo_local_') ||
+                  k.startsWith('maydan_firestore_quota_') ||
+                  k.startsWith('firebase:authUser:')
                 )) {
                   toSweep.push(k);
                 }
               }
               toSweep.forEach((k) => { try { localStorage.removeItem(k); } catch (err) {} });
+              try { sessionStorage.clear(); } catch (err) {}
             }
           } catch (e) {}
         }
@@ -9530,9 +10987,12 @@
         if (countEl) countEl.textContent = `${players.length} لاعب`;
         if (modeEl) modeEl.textContent = meta.lineupPermission === 'all' ? 'جو أصدقاء' : 'تنظيم الكابتن';
         if (subEl) {
+          const isPureDemo = Boolean(!isFirebaseMode && !isGoogleStandardMode);
           subEl.textContent = isFirebaseMode
             ? 'فريق جماعي مباشر عبر السحابة • التحديث فوري للجميع'
-            : (isGoogleStandardMode ? 'مساحتك المحلية • انضم للفريق السحابي بكود الدعوة' : 'الوضع التجريبي المحلي (على جهازك فقط)');
+            : (isGoogleStandardMode
+              ? 'مساحتك المحلية • انضم للفريق السحابي بكود الدعوة'
+              : `الوضع التجريبي المحلي (على جهازك فقط)${meta.teamNameEn ? ' • ' + meta.teamNameEn : ''}`);
         }
 
         // Match-scoped KPIs: strictly bind attendance to upcoming matchDate (zero past-match leakage)
@@ -9605,6 +11065,7 @@
             : 'غير محدّد';
         }
 
+        const isPureDemo = Boolean(!isFirebaseMode && !isGoogleStandardMode);
         if (!players.length) {
           listEl.innerHTML = `<div class="item-box" style="text-align:center;padding:16px;">
             <div style="font-weight:800;margin-bottom:6px;">لا يوجد أعضاء بعد</div>
@@ -9616,9 +11077,12 @@
             const isCreator = Boolean(p.role === 'admin' || (meta.creatorUid && uid === meta.creatorUid));
             const isOrg = !isCreator && Array.isArray(meta.organizerUids) && meta.organizerUids.includes(uid);
             const isMe = p.id === user.id || uid === getCurrentUid();
-            const roleTag = isCreator
-              ? '<span class="role-badge-creator">👑 منشئ الفريق</span>'
-              : (isOrg ? '<span class="role-badge-org">📋 منظّم التشكيلة</span>' : '');
+            const isDemoLegend = Boolean(isPureDemo && p.isDemoShowcase);
+            const roleTag = isDemoLegend
+              ? `<span class="${p.isStarter ? 'role-badge-creator' : 'role-badge-org'}">${p.isStarter ? '⭐ أساسي 6v6' : '🔁 بديل'}</span>`
+              : (isCreator
+                ? '<span class="role-badge-creator">👑 منشئ الفريق</span>'
+                : (isOrg ? '<span class="role-badge-org">📋 منظّم التشكيلة</span>' : ''));
             const isReady = p.availableStatus !== 'unavailable';
             const statusTag = isReady
               ? '<span class="status-pill-ready">جاهز ✓</span>'
@@ -9631,6 +11095,14 @@
               ? scopedAtt.getStatusForPlayer({ id: p.id, ownerUid: uid, name: p.name })
               : null;
             const attLabel = attStatus ? ` • ${esc(attStatus)}` : ' • لم يرد بعد';
+            const rInfo = getRealisticRatingForPlayer(p);
+            const ovrVal = rInfo && Number.isFinite(Number(rInfo.finalOvr)) ? Number(rInfo.finalOvr) : null;
+            const posLabel = isDemoLegend && p.displayPosShort
+              ? `${p.displayPosAr || p.primaryPos} (${p.displayPosShort})`
+              : (p.primaryPos || 'لاعب');
+            const previewBtnHtml = isDemoLegend
+              ? `<button type="button" data-preview-demo-player="${esc(p.id)}" class="icon-btn" style="min-height:30px;padding:4px 9px;font-size:0.72rem;border-color:rgba(250,204,21,0.38);color:#FEF08A;">🪪 بطاقته</button>`
+              : '';
             return `
               <div class="team-member-card">
                 <div class="row" style="gap:10px;flex-wrap:nowrap;min-width:0;">
@@ -9640,13 +11112,30 @@
                       <strong style="font-size:0.88rem;color:${isMe ? 'var(--primary)' : '#fff'};">${esc(p.name)}${isMe ? ' (أنت)' : ''}</strong>
                       ${roleTag}
                     </div>
-                    <div class="muted" style="font-size:0.73rem;">#${esc(p.jersey || '—')} • ${esc(p.primaryPos || 'لاعب')}${attLabel}</div>
+                    <div class="muted" style="font-size:0.73rem;">#${esc(p.jersey || '—')} • ${esc(posLabel)}${isDemoLegend ? ` • قدم ${esc(p.foot || 'يمين')}` : ''}${attLabel}</div>
                   </div>
                 </div>
-                ${statusTag}
+                <div class="row" style="gap:6px;flex-wrap:nowrap;flex-shrink:0;">
+                  ${ovrVal !== null ? `<span class="team-member-ovr-pill" title="التقييم العام OVR">OVR ${ovrVal}</span>` : ''}
+                  ${previewBtnHtml}
+                  ${statusTag}
+                </div>
               </div>
             `;
           }).join('');
+
+          if (isPureDemo) {
+            listEl.querySelectorAll('[data-preview-demo-player]').forEach(btn => {
+              btn.addEventListener('click', () => {
+                const targetId = btn.dataset.previewDemoPlayer;
+                const found = (db && db.players || []).find(pl => pl.id === targetId);
+                if (!found) return;
+                user = found;
+                updateHdrUserBadge();
+                switchTab('fifa');
+              });
+            });
+          }
         }
         renderNextActionCard();
 
@@ -10083,6 +11572,18 @@
         } catch (e) {}
       }
 
+      function updateHdrUserBadge() {
+        if (!user || !db) return;
+        const isAdmin = isVerifiedCaptain();
+        const meta = getActiveTeamMeta();
+        const isOrg = isFirebaseMode && !isAdmin && meta.organizerUids.includes(getCurrentUid());
+        const roleLabel = isAdmin ? (meta.storageMode === 'multi' ? 'مؤسس الفريق' : 'كابتن') : (isOrg ? 'منظّم' : 'لاعب');
+        const badgeEl = document.getElementById('hdrUserBadge');
+        if (badgeEl) {
+          badgeEl.textContent = `${user.name} • ${roleLabel}${(!isFirebaseMode && !isGoogleStandardMode) ? ' (تجريبي)' : ''}`;
+        }
+      }
+
       function startApp() {
         hideAuthBootLoader();
         appStarted = true;
@@ -10102,14 +11603,12 @@
           document.getElementById('loginScreen').classList.add('hidden');
         }
         const isAdmin = isVerifiedCaptain();
-        const meta = getActiveTeamMeta();
-        const isOrg = isFirebaseMode && !isAdmin && meta.organizerUids.includes(getCurrentUid());
-        const roleLabel = isAdmin ? (meta.storageMode === 'multi' ? 'مؤسس الفريق' : 'كابتن') : (isOrg ? 'منظّم' : 'لاعب');
-        document.getElementById('hdrUserBadge').textContent = `${user.name} • ${roleLabel}${(!isFirebaseMode && !isGoogleStandardMode) ? ' (تجريبي)' : ''}`;
+        updateHdrUserBadge();
         syncAdminControlsVisibility(isAdmin);
 
         renderTeamHub();
         renderFifaAndProfile();
+        syncCardOnboardingReminderBanner();
         renderLiveSelectors();
         renderLiveHud();
         renderTeamReportsFeed();
@@ -10120,6 +11619,15 @@
         renderSuggestions();
         if (isAdmin) renderAdmin(); else clearAdminPanelDom();
         switchTab('team');
+
+        if (shouldTriggerFirstEntryCardOnboarding()) {
+          switchTab('fifa');
+          setTimeout(() => {
+            if (shouldTriggerFirstEntryCardOnboarding()) {
+              launchPlayerCardCreationOrDiscovery('first_entry');
+            }
+          }, 180);
+        }
       }
 
       function syncPeerSnapshotFromState() {
@@ -10382,6 +11890,10 @@
         return Math.round((yes / mine.length) * 100) + '%';
       }
 
+      function isActiveDemoShowcasePlayer(p) {
+        return Boolean(!isFirebaseMode && !isGoogleStandardMode && p && p.isDemoShowcase);
+      }
+
       // Compute Earned Bonus Points & Card Tier from Verified Performance (Missions grant XP only, never OVR)
       function getPlayerProgress(p) {
         const myReps = (db.reports || []).filter(r => r.playerId === p.id);
@@ -10395,7 +11907,10 @@
           .filter(c => c && c.status === 'verified' && (String(c.claimantUid || '') === pid || (ouid && String(c.claimantUid || '') === ouid)))
           .reduce((sum, c) => sum + Number(c.xpReward || 0), 0);
 
-        const xp = myReps.length * 20 + g * 15 + a * 10 + Math.round(peerAvg * 5) + missionXp;
+        const baseXp = myReps.length * 20 + g * 15 + a * 10 + Math.round(peerAvg * 5) + missionXp;
+        const xp = (isActiveDemoShowcasePlayer(p) && Number.isFinite(Number(p.showcaseXp)))
+          ? Math.max(baseXp, Number(p.showcaseXp))
+          : baseXp;
         const bonusPts = Math.min(20, Math.floor(xp / 45));
         const maxPool = BASE_SKILL_BUDGET + bonusPts;
         const maxSkillCap = Math.min(10, 8 + Math.floor(bonusPts / 6));
@@ -10418,13 +11933,49 @@
           return;
         }
 
+        const rat = window.MaydanRating;
+        const scout = window.MaydanScout;
+        const playerMeta = (rat && user) ? rat.getPlayerRatingMeta(user.id) : null;
+        const demoScoutProf = (isActiveDemoShowcasePlayer(user) && user.archetypeId)
+          ? {
+              archetypeId: user.archetypeId,
+              archetypeEn: user.archetypeEn,
+              archetypeAr: user.archetypeAr,
+              weaknessAr: user.weak3Points,
+              tacticalSignatureAr: user.top3Strengths
+            }
+          : null;
+        const scoutProf = (playerMeta && playerMeta.scoutProfile) ? playerMeta.scoutProfile : demoScoutProf;
+        const pos6v6 = (playerMeta && playerMeta.position6v6)
+          || (isActiveDemoShowcasePlayer(user) && user.position6v6)
+          || (scout ? scout.legacyPosToPosition6v6(pos, user && user.roleOverride) : 'CM');
+        const tacRoleId = (playerMeta && playerMeta.tacticalRoleId)
+          || (isActiveDemoShowcasePlayer(user) && user.tacticalRoleId)
+          || '';
+        const tacRole = (scout && tacRoleId)
+          ? scout.getTacticalRoleById(tacRoleId)
+          : (scout ? scout.getRolesForPosition(pos6v6)[0] : null);
+
         // 1. Player DNA & PlayStyle+
-        const dna = eng.computePlayerDNA(liveSk, pos);
+        const dna = eng.computePlayerDNA(liveSk, pos, scoutProf);
         const playStyles = eng.computePlayStyles(liveSk, pos, { goals: prog.g, assists: prog.a, xp: prog.xp });
         const twins = eng.findGlobalTwins(liveSk, pos, 3);
         const topTwin = twins[0];
 
-        // Render PlayStyle+ badges directly onto the Royal FIFA Shield
+        // Update Archetype & Role subtitle on the live Royal Crystal Shield
+        const archEl = document.getElementById('fifaArchetypeLine');
+        if (archEl) {
+          archEl.innerHTML = dna.archetypeEn
+            ? `<bdi dir="ltr">${esc(dna.archetypeEn)}</bdi> • <bdi dir="rtl">${esc(dna.title)}</bdi>`
+            : `<bdi>${esc(dna.title)}</bdi>`;
+        }
+        const lvlEl = document.getElementById('fifaLevel');
+        if (lvlEl) {
+          const rolePrefix = tacRole ? `${tacRole.nameAr} • ` : '';
+          lvlEl.textContent = `${rolePrefix}المستوى ${prog.lvl} • ${prog.xp} XP`;
+        }
+
+        // Render PlayStyle+ badges directly onto the Royal Crystal Shield
         const badgesEl = document.getElementById('fifaBadges');
         if (badgesEl) {
           badgesEl.innerHTML = playStyles.slice(0, 3).map(ps =>
@@ -10432,7 +11983,7 @@
           ).join('');
         }
 
-        // Player DNA Card
+        // Player DNA Card (Card-First Hierarchy: 2. DNA Summary -> 3. Tactical Role -> 4. Top 3 PlayStyles -> 5. Main Strength -> 6. Main Weakness)
         const dnaBody = document.getElementById('playerDnaBody');
         if (dnaBody) {
           const axesRows = [
@@ -10441,12 +11992,42 @@
             { l: 'الصلابة والتمركز', v: dna.axes.solidity },
             { l: 'الإيقاع واللياقة', v: dna.axes.tempo }
           ];
+          const archEnHtml = dna.archetypeEn
+            ? `<div style="font-size:0.68rem;font-weight:900;letter-spacing:0.1em;color:#EDD07A;text-transform:uppercase;">${esc(dna.archetypeEn)}</div>`
+            : '';
+          const roleChipHtml = tacRole
+            ? `<div style="margin-top:4px;"><span class="badge">${esc(pos6v6)} • ${esc(tacRole.nameAr)} (${esc(tacRole.nameEn)})</span></div>`
+            : '';
+
+          const tacticalRoleBlockHtml = tacRole
+            ? `<div class="item-box" style="border-color:rgba(216,178,86,0.34);margin-bottom:8px;">
+                 <div class="row between" style="margin-bottom:4px;gap:6px;">
+                   <strong style="color:#EDD07A;font-size:0.82rem;">🎯 الدور التكتيكي: ${esc(tacRole.nameAr)} (${esc(pos6v6)})</strong>
+                   <span class="badge">⚖️ ${esc(tacRole.weightSummaryAr)}</span>
+                 </div>
+                 <div class="muted" style="font-size:0.75rem;color:#E5E7EB;">${esc(tacRole.shortAr)}</div>
+                 <div class="grid-2" style="gap:6px;margin-top:6px;font-size:0.72rem;">
+                   <div style="color:#FEF3C7;">⚽ <strong>بالكرة:</strong> ${esc(tacRole.onBallAr)}</div>
+                   <div style="color:#D1FAE5;">🏃 <strong>بدون كرة:</strong> ${esc(tacRole.offBallAr)}</div>
+                 </div>
+               </div>`
+            : '';
+
+          const mainStrengthText = dna.tacticalSignature || (user && user.top3Strengths) || dna.tip6v6;
+          const mainWeaknessText = dna.weakness || (user && user.weak3Points) || 'الحفاظ على التوازن بين المساندة الهجومية والتغطية العكسية في مساحات السداسي.';
+          const gkHtml = (dna.gkTraits && dna.gkTraits.length)
+            ? `<div class="item-box" style="border-color:rgba(56,189,248,0.3);margin-top:8px;font-size:0.74rem;"><strong style="color:#7dd3fc;">🧤 سمات الحراسة التخصصية:</strong> ${dna.gkTraits.map(t => esc(t)).join(' • ')}</div>`
+            : '';
+
           dnaBody.innerHTML = `
+            <!-- 2. Player DNA Summary -->
             <div class="dna-hero">
               <div class="dna-ico">${esc(dna.emoji)}</div>
               <div>
-                <div style="font-weight:900;color:var(--primary);font-size:0.96rem;">${esc(dna.title)}</div>
+                ${archEnHtml}
+                <div style="font-weight:900;color:var(--primary);font-size:0.98rem;">${esc(dna.title)}</div>
                 <div class="muted" style="font-size:0.76rem;color:#e4e4e7;">${esc(dna.subtitle)}</div>
+                ${roleChipHtml}
               </div>
             </div>
             <div class="grid-2" style="margin-bottom:10px;">
@@ -10457,14 +12038,29 @@
                 </div>
               `).join('')}
             </div>
-            <div class="item-box" style="border-color:rgba(250,204,21,0.28);margin-bottom:8px;">
-              <strong style="color:#fef08a;">💡 بصمتك في 6v6:</strong> ${esc(dna.tip6v6)}
+
+            <!-- 3. Tactical Role -->
+            ${tacticalRoleBlockHtml}
+
+            <!-- 4. Top 3 PlayStyles -->
+            <div class="item-box" style="margin-bottom:8px;">
+              <div style="font-weight:800;font-size:0.78rem;color:#EDD07A;margin-bottom:5px;">⚡ أبرز 3 PlayStyles مفتوحة:</div>
+              <div>${playStyles.slice(0, 3).map(ps => `<span class="ps-pill ${ps.plus ? 'plus' : ''}">${esc(ps.icon)} ${esc(ps.name)}</span>`).join('')}</div>
+              <div style="margin-top:5px;">${playStyles.slice(0, 3).map(ps => `<div class="muted" style="font-size:0.72rem;">• <strong>${esc(ps.name)}:</strong> ${esc(ps.desc)}</div>`).join('')}</div>
             </div>
-            <div>
-              <div class="muted" style="margin-bottom:4px;">شارات أسلوب اللعب المفتوحة (PlayStyle+):</div>
-              <div>${playStyles.map(ps => `<span class="ps-pill ${ps.plus ? 'plus' : ''}">${esc(ps.icon)} ${esc(ps.name)}</span>`).join('')}</div>
-              <div style="margin-top:6px;">${playStyles.map(ps => `<div class="muted" style="font-size:0.72rem;">• <strong>${esc(ps.name)}:</strong> ${esc(ps.desc)}</div>`).join('')}</div>
+
+            <!-- 5. Main Strength & 6. Main Weakness -->
+            <div class="dna-strength-weakness-grid">
+              <div class="item-box" style="margin:0;border-color:rgba(216,178,86,0.34);font-size:0.75rem;">
+                <div style="font-weight:800;color:#fef08a;margin-bottom:3px;">💪 نقطة القوة التكتيكية (Main Strength)</div>
+                <div style="color:#F3F4F6;">${esc(mainStrengthText)}</div>
+              </div>
+              <div class="item-box" style="margin:0;border-color:rgba(244,63,94,0.34);font-size:0.75rem;">
+                <div style="font-weight:800;color:#fda4af;margin-bottom:3px;">⚠️ نقطة الضعف للتطوير (Main Weakness)</div>
+                <div style="color:#F3F4F6;">${esc(mainWeaknessText)}</div>
+              </div>
             </div>
+            ${gkHtml}
           `;
         }
 
@@ -10579,8 +12175,14 @@
         lastLiveShieldState = {
           ovr,
           baseOvr: ratingRes ? ratingRes.baseOvr : ovr,
-          formLabel: ratingRes ? `${ratingRes.formIcon} ${ratingRes.formLabel}` : '➖ مستقر',
-          posShort: ratingRes ? ratingRes.positionRoleInfo.code : (POS_SHORT[pos] || 'MID'),
+          formLabel: ratingRes ? `${ratingRes.formSymbol} ${ratingRes.formLabel}` : '▬ مستقر',
+          formArrow: ratingRes ? ratingRes.formArrow : 'flat',
+          posShort: (isActiveDemoShowcasePlayer(user) && user.displayPosShort)
+            ? user.displayPosShort
+            : (pos6v6 || (ratingRes ? ratingRes.positionRoleInfo.code : (POS_SHORT[pos] || 'MID'))),
+          tacticalRoleLabel: tacRole ? tacRole.nameAr : '',
+          archetypeEn: dna.archetypeEn || '',
+          geometrySignature: tacRole ? tacRole.geometrySignature : 'playmaker',
           tier,
           six,
           playStyles,
@@ -10589,6 +12191,50 @@
           prog,
           pos
         };
+
+        // Render Part 6: Social & Viral DNA Hub (Guess My DNA, Self vs Team, Duo Chemistry)
+        const socialHubEl = document.getElementById('socialDnaHubBody');
+        if (socialHubEl && window.MaydanScoutUi && user) {
+          const peerAgg = getPeerAggregateFor(user.id);
+          const admEntry = (db && db.adminRatings || []).find(r => r && r.targetId === user.id);
+          const effectiveStats6 = s6 || { PAC: 60, SHO: 60, PAS: 60, DRI: 60, DEF: 60, PHY: 60 };
+          const teammates = ((db && db.players) || []).map(pl => {
+            const pr = getRealisticRatingForPlayer(pl);
+            const pm = rat ? rat.getPlayerRatingMeta(pl.id) : null;
+            const pPos6 = (pm && pm.position6v6)
+              || (isActiveDemoShowcasePlayer(pl) && pl.position6v6)
+              || (scout ? scout.legacyPosToPosition6v6(pl.primaryPos, pl.roleOverride) : 'CM');
+            const pTacRole = (pm && pm.tacticalRoleId) || (isActiveDemoShowcasePlayer(pl) && pl.tacticalRoleId) || undefined;
+            return {
+              id: pl.id,
+              name: pl.name || 'لاعب',
+              position6v6: pPos6,
+              tacticalRoleId: pTacRole,
+              stats6: (pr && pr.stats6) || { PAC: 60, SHO: 60, PAS: 60, DRI: 60, DEF: 60, PHY: 60 },
+              skills: pl.skills || {}
+            };
+          });
+          window.MaydanScoutUi.renderSocialDnaHub(socialHubEl, {
+            player: {
+              id: user.id,
+              name: user.name || 'لاعب',
+              position6v6: pos6v6,
+              tacticalRoleId: tacRole ? tacRole.id : 'cm_box_to_box',
+              archetypeId: dna.archetypeId,
+              archetypeEn: dna.archetypeEn,
+              archetypeAr: dna.title,
+              stats6: effectiveStats6,
+              skills: liveSk,
+              selfOvr: ratingRes ? ratingRes.selfLayerOvr : ovr,
+              finalOvr: ovr,
+              peerAvg10: peerAgg && Number.isFinite(Number(peerAgg.avg)) ? Number(peerAgg.avg) : null,
+              captainScore10: admEntry && Number.isFinite(Number(admEntry.score)) ? Number(admEntry.score) : null,
+              verifiedMatches: ratingRes ? ratingRes.windowMatchesUsed : 0
+            },
+            teammates,
+            onToast: (msg) => toast(msg)
+          });
+        }
       }
 
       function setPlayerRoleModel(starId) {
@@ -10721,6 +12367,11 @@
             sixStats: st.six,
             playStyles: st.playStyles,
             dnaTitle: st.dna.title,
+            archetypeEn: st.archetypeEn || '',
+            tacticalRoleLabel: st.tacticalRoleLabel || '',
+            formLabel: st.formLabel || '▬ مستقر',
+            formArrow: st.formArrow || 'flat',
+            geometrySignature: st.geometrySignature || 'playmaker',
             twinText,
             goals: st.prog.g,
             assists: st.prog.a,
@@ -10790,13 +12441,24 @@
       function getRealisticRatingForPlayer(p, overrideStats6, overridePos, overrideRoleOverride) {
         const rat = window.MaydanRating;
         if (!rat || !p) return null;
+        const verifiedMatches = buildVerifiedMatchesForPlayer(p);
+        if (!overrideStats6 && isActiveDemoShowcasePlayer(p) && window.MaydanDemoShowcase) {
+          const demoRes = window.MaydanDemoShowcase.resolveDemoShowcaseRating(p, {
+            isFirebaseMode,
+            isGoogleStandardMode,
+            overridePos,
+            overrideRoleOverride,
+            verifiedMatchCount: verifiedMatches.length
+          });
+          if (demoRes) return demoRes;
+        }
         const meta = rat.getPlayerRatingMeta(p.id);
         const effectiveStats6 = overrideStats6 || p.stats6 || (meta && meta.stats6) || null;
         const effectivePos = overridePos || p.primaryPos || 'لاعب وسط';
         const effectiveRole = overrideRoleOverride !== undefined
           ? overrideRoleOverride
           : (p.roleOverride || (meta && meta.roleOverride) || '');
-        const verifiedMatches = buildVerifiedMatchesForPlayer(p);
+        const effectiveTacticalRoleId = (meta && meta.tacticalRoleId) || '';
         const admEntry = (db && db.adminRatings || []).find(r => r && r.targetId === p.id);
         const captainRatingScore = admEntry && Number.isFinite(Number(admEntry.score)) ? Number(admEntry.score) : null;
         return rat.computeRealisticCardRating({
@@ -10804,6 +12466,7 @@
           legacySkills: p.skills || null,
           primaryPos: effectivePos,
           roleOverride: effectivePos === 'لاعب وسط' ? effectiveRole : '',
+          tacticalRoleId: effectiveTacticalRoleId || null,
           verifiedMatches,
           captainRatingScore
         });
@@ -10819,14 +12482,39 @@
 
         // Evolve Card Tier based on realistic OVR + verified match stats
         const outer = document.getElementById('fifaShieldOuter');
-        outer.className = 'fifa-shield-outer';
+        outer.className = 'fifa-shield-outer royal-crystal-shield';
         const tier = window.MaydanStars
           ? window.MaydanStars.computeTierInfo(ovr, prog.xp, prog.g + prog.a)
           : { tierKey: 'gold', tierLabel: 'ذهبي كريستالي ✨', cssClass: '', rank: 3 };
         if (tier.cssClass) outer.classList.add(tier.cssClass);
 
+        // Resolve 6v6 Position + Tactical Role + Geometric Signature for MAYDAN ROYAL CRYSTAL SHIELD
+        const rat = window.MaydanRating;
+        const scout = window.MaydanScout;
+        const meta = (rat && user) ? rat.getPlayerRatingMeta(user.id) : null;
+        const pos6v6 = (meta && meta.position6v6)
+          || (isActiveDemoShowcasePlayer(user) && user.position6v6)
+          || (scout ? scout.legacyPosToPosition6v6(livePos, liveRoleOverride || (user && user.roleOverride)) : '');
+        const tacRoleId = (meta && meta.tacticalRoleId)
+          || (isActiveDemoShowcasePlayer(user) && user.tacticalRoleId)
+          || '';
+        const tacRole = (scout && tacRoleId)
+          ? scout.getTacticalRoleById(tacRoleId)
+          : (scout && pos6v6 ? scout.getRolesForPosition(pos6v6)[0] : null);
+        const geomSig = tacRole ? tacRole.geometrySignature : 'playmaker';
+
+        if (window.MaydanRoyalShield) {
+          const intSvg = document.getElementById('royalInteriorSvg');
+          const frmSvg = document.getElementById('royalFrameSvg');
+          if (intSvg) intSvg.innerHTML = window.MaydanRoyalShield.buildRoyalInteriorSvg(tier.tierKey || 'gold', geomSig);
+          if (frmSvg) frmSvg.innerHTML = window.MaydanRoyalShield.buildRoyalFrameSvg(tier.tierKey || 'gold');
+        }
+
         document.getElementById('fifaOvr').textContent = ovr;
-        document.getElementById('fifaPosShort').textContent = ratingRes ? ratingRes.positionRoleInfo.code : (POS_SHORT[livePos] || 'MID');
+        const displayCode = (isActiveDemoShowcasePlayer(user) && user.displayPosShort)
+          ? user.displayPosShort
+          : (pos6v6 || (ratingRes ? ratingRes.positionRoleInfo.code : (POS_SHORT[livePos] || 'MID')));
+        document.getElementById('fifaPosShort').textContent = displayCode;
         document.getElementById('fifaTierBadge').textContent = tier.tierLabel;
 
         // Separate Form Arrow (last 2 verified matches — does NOT mutate base OVR)
@@ -10931,7 +12619,10 @@
           document.getElementById('photoZoomVal').textContent = (user.photoZoom || 105) + '%';
           document.getElementById('photoY').value = y;
           document.getElementById('photoYVal').textContent = y + '%';
-          wrap.innerHTML = `<img src="${cleanPhoto}" alt="صورة اللاعب" class="shield-portrait-img" style="object-position:50% ${y}%;transform:scale(${z});" />`;
+          wrap.innerHTML = `<img src="${esc(cleanPhoto)}" alt="صورة اللاعب" class="shield-portrait-img" style="object-position:50% ${y}%;transform:scale(${z});" />`;
+        } else if (window.MaydanRoyalShield && typeof window.MaydanRoyalShield.buildDefaultHeroPortraitSvg === 'function') {
+          const activeTier = (lastLiveShieldState && lastLiveShieldState.tier && lastLiveShieldState.tier.tierKey) || 'gold';
+          wrap.innerHTML = `<div class="shield-silhouette">${window.MaydanRoyalShield.buildDefaultHeroPortraitSvg(activeTier)}</div>`;
         } else {
           wrap.innerHTML = `<div class="shield-silhouette">
             <svg viewBox="0 0 120 130" width="126" height="136">
@@ -11030,7 +12721,42 @@
           </div>`;
         }).join('');
 
-        let stats6Edited = Boolean(explicitStats6);
+        // Render Demo Legends Quick Card Switcher ONLY in pure local Demo mode
+        const demoSwitcherEl = document.getElementById('demoLegendSwitcher');
+        const demoChipsEl = document.getElementById('demoLegendChips');
+        const isPureDemoWithLegends = Boolean(
+          !isFirebaseMode &&
+          !isGoogleStandardMode &&
+          db && Array.isArray(db.players) &&
+          db.players.some(pl => pl && pl.isDemoShowcase)
+        );
+        if (demoSwitcherEl) demoSwitcherEl.classList.toggle('hidden', !isPureDemoWithLegends);
+        if (demoSwitcherEl && demoChipsEl && isPureDemoWithLegends) {
+          demoChipsEl.innerHTML = db.players.map(pl => {
+            const isActive = pl.id === user.id;
+            const rPreview = getRealisticRatingForPlayer(pl);
+            const ovrNum = rPreview ? rPreview.finalOvr : (pl.showcaseOvr || 85);
+            const shortPos = pl.displayPosShort || pl.position6v6 || POS_SHORT[pl.primaryPos] || 'MID';
+            return `<button type="button" data-demo-legend-id="${esc(pl.id)}" class="demo-legend-chip ${isActive ? 'active' : ''}" aria-pressed="${isActive ? 'true' : 'false'}">
+              <span>#${esc(pl.jersey || '★')}</span>
+              <span>${esc(pl.name)}</span>
+              <span class="muted" style="font-size:0.68rem;">${esc(shortPos)}</span>
+              <span class="demo-legend-chip-ovr">${ovrNum}</span>
+            </button>`;
+          }).join('');
+          demoChipsEl.querySelectorAll('[data-demo-legend-id]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const targetId = btn.dataset.demoLegendId;
+              const found = (db && db.players || []).find(pl => pl.id === targetId);
+              if (!found) return;
+              user = found;
+              updateHdrUserBadge();
+              renderFifaAndProfile();
+            });
+          });
+        }
+
+        let stats6Edited = Boolean(explicitStats6 && !isActiveDemoShowcasePlayer(user));
 
         function syncBudgetAndCard(source) {
           const liveStats6 = readProfileStats6FromInputs();
@@ -11443,6 +13169,18 @@
             );
             const fmtStrengths = arr => (arr || []).map(s => `${s.labelAr} (${s.val})`).join('، ');
             const fmtFocus = f => f ? `${f.labelAr} (${f.val})` : '—';
+            let h2hHtml = '';
+            if (window.MaydanScoutUi && window.MaydanScout && r1 && r2) {
+              const rat = window.MaydanRating;
+              const m1 = rat ? rat.getPlayerRatingMeta(p1.id) : null;
+              const m2 = rat ? rat.getPlayerRatingMeta(p2.id) : null;
+              const posA = (m1 && m1.position6v6) || window.MaydanScout.legacyPosToPosition6v6(p1.primaryPos, p1.roleOverride);
+              const posB = (m2 && m2.position6v6) || window.MaydanScout.legacyPosToPosition6v6(p2.primaryPos, p2.roleOverride);
+              h2hHtml = window.MaydanScoutUi.buildHeadToHead6AxisHtml(
+                { name: p1.name, position6v6: posA, tacticalRoleId: m1 && m1.tacticalRoleId, stats6: r1.stats6, skills: p1.skills || {} },
+                { name: p2.name, position6v6: posB, tacticalRoleId: m2 && m2.tacticalRoleId, stats6: r2.stats6, skills: p2.skills || {} }
+              );
+            }
             ctxBox.innerHTML = `
               <div class="item-box" style="margin:0;font-size:0.75rem;border-color:rgba(250,204,21,0.28);">
                 <div>🧭 ${esc(summary.contextNote)}</div>
@@ -11460,6 +13198,7 @@
                   <div class="muted" style="margin-top:2px;">🎯 مجال تطوير مقترح: ${esc(fmtFocus(summary.playerB.focusArea))}</div>
                 </div>
               </div>
+              ${h2hHtml}
             `;
           }
         }
@@ -13341,9 +15080,24 @@
         if (!res.ok) return;
         if (!isLocked && rat) {
           const prevMeta = rat.getPlayerRatingMeta(user.id);
+          const scoutApi = window.MaydanScout;
+          let nextPos6v6 = prevMeta && prevMeta.position6v6;
+          let nextRoleId = prevMeta && prevMeta.tacticalRoleId;
+          if (scoutApi) {
+            const expectedLegacy = nextPos6v6 ? scoutApi.position6v6ToLegacy(nextPos6v6) : '';
+            if (!nextPos6v6 || expectedLegacy !== primaryPos || (primaryPos === 'لاعب وسط' && roleOverride && nextPos6v6 !== roleOverride)) {
+              nextPos6v6 = scoutApi.legacyPosToPosition6v6(primaryPos, roleOverride);
+              const existingRole = nextRoleId ? scoutApi.getTacticalRoleById(nextRoleId) : null;
+              if (!existingRole || existingRole.position6v6 !== nextPos6v6) {
+                nextRoleId = '';
+              }
+            }
+          }
           rat.savePlayerRatingMeta(user.id, {
             stats6: liveStats6,
             roleOverride,
+            position6v6: nextPos6v6 || undefined,
+            tacticalRoleId: nextRoleId || undefined,
             legacySkillsBackup: (prevMeta && prevMeta.legacySkillsBackup) || (user.skills ? { ...user.skills } : undefined)
           });
         }
@@ -13356,8 +15110,10 @@
           if (afterR) {
             rat.appendPlayerRatingHistory(user.id, {
               date: new Date().toISOString().slice(0, 10),
+              selfOvr: afterR.selfLayerOvr,
+              performanceOvr: afterR.performanceLayerOvr,
               finalOvr: afterR.finalOvr,
-              baseOvr: afterR.baseOvr,
+              matchesCount: afterR.windowMatchesUsed,
               reason: 'تحديث بطاقة اللاعب (360 نقطة)'
             });
           }
@@ -13376,6 +15132,183 @@
       document.getElementById('btnExportCardPng').addEventListener('click', exportCurrentCardPng);
       document.getElementById('btnOpenCelebrate').addEventListener('click', () => openCelebrateModal());
       document.getElementById('btnOpenStarsExplorer').addEventListener('click', () => openStarsExplorerModal());
+      function syncCardOnboardingReminderBanner() {
+        const banner = document.getElementById('cardOnboardingReminderBanner');
+        if (!banner || !user) return;
+        const rat = window.MaydanRating;
+        const meta = rat ? rat.getPlayerRatingMeta(user.id) : null;
+        const isSkipped = Boolean(
+          meta &&
+          meta.cardOnboardingStatus === 'skipped' &&
+          (!meta.scoutProfile || !meta.scoutProfile.completedAt)
+        );
+        banner.classList.toggle('hidden', !isSkipped);
+      }
+
+      function shouldTriggerFirstEntryCardOnboarding() {
+        if (!user) return false;
+        // Do not overlap with pending team join or team creation modals
+        if (isGoogleStandardMode && googleJoinStatus && googleJoinStatus !== 'none') return false;
+        const teamObModal = document.getElementById('teamOnboardingModal');
+        if (teamObModal && !teamObModal.classList.contains('hidden')) return false;
+        const joinModal = document.getElementById('joinModal');
+        if (joinModal && !joinModal.classList.contains('hidden')) return false;
+
+        try {
+          const sp = new URLSearchParams(window.location.search || '');
+          if (sp.get('onboarding') === '1') return true;
+          if (sp.get('autostart') === '1' || sp.get('skipOnboarding') === '1') return false;
+        } catch (_) {}
+
+        const rat = window.MaydanRating;
+        const meta = rat ? rat.getPlayerRatingMeta(user.id) : null;
+        if (meta && (meta.cardOnboardingStatus === 'completed' || meta.cardOnboardingStatus === 'skipped')) {
+          return false;
+        }
+        if (meta && meta.scoutProfile && meta.scoutProfile.completedAt) {
+          return false;
+        }
+        // Protect old/existing players who already saved custom 360-pt stats6 or rating history
+        const hasSavedCustomStats = Boolean(
+          (user && user.stats6) ||
+          (meta && meta.stats6) ||
+          (meta && Array.isArray(meta.ratingHistory) && meta.ratingHistory.length > 0)
+        );
+        if (hasSavedCustomStats) return false;
+        return true;
+      }
+
+      function launchPlayerCardCreationOrDiscovery(mode) {
+        if (!user || !window.MaydanScoutUi || !window.MaydanScout) {
+          toast('جاري تجهيز منظومة الحمض الكروي، حاول بعد لحظة', true);
+          return;
+        }
+        const rat = window.MaydanRating;
+        const prevMeta = rat ? rat.getPlayerRatingMeta(user.id) : null;
+        const initPos = (prevMeta && prevMeta.position6v6)
+          || window.MaydanScout.legacyPosToPosition6v6(user.primaryPos, user.roleOverride);
+        const existingStats6 = (user && user.stats6) || (prevMeta && prevMeta.stats6) || null;
+        const hasExistingCustomStats = Boolean(existingStats6);
+        const currentR = getRealisticRatingForPlayer(user);
+
+        window.MaydanScoutUi.openScoutDraftModal({
+          mode: mode || 'discover_dna',
+          playerId: user.id,
+          playerName: user.name || 'لاعب ميدان',
+          playerPhoto: safeImg(user.photo, 250000),
+          initialPosition6v6: initPos,
+          initialSecondaryPos6v6: (prevMeta && prevMeta.secondaryPos6v6) || '',
+          initialTacticalRoleId: (prevMeta && prevMeta.tacticalRoleId) || undefined,
+          initialJersey: user.jersey || '10',
+          initialFoot: user.foot || 'يمين',
+          initialAge: user.age || '',
+          initialHeight: user.height || '',
+          initialWeight: user.weight || '',
+          hasExistingCustomStats,
+          existingStats6,
+          existingOvr: currentR ? currentR.finalOvr : null,
+          onSkipFirstEntry: () => {
+            if (rat && user) {
+              rat.savePlayerRatingMeta(user.id, {
+                cardOnboardingStatus: 'skipped'
+              });
+            }
+            syncCardOnboardingReminderBanner();
+            toast('يمكنك إكمال إنشاء بطاقتك الملكية في أي وقت من تبويب «بطاقتي» 👑');
+          },
+          onApply: async ({ result, playerName, jersey, foot, age, height, weight, replaceStats6, openManualEdit }) => {
+            const isLocked = Boolean(db && db.settings && db.settings.lockSkills && !isVerifiedCaptain());
+            const secLegacy = result.secondaryPos6v6
+              ? window.MaydanScout.position6v6ToLegacy(result.secondaryPos6v6).primaryPos
+              : 'لا يوجد';
+            const cleanName = (playerName || user.name || 'لاعب ميدان').trim();
+            const up = {
+              name: cleanName,
+              jersey: String(jersey || user.jersey || '10'),
+              age: age !== undefined && age !== '' ? age : (user.age || ''),
+              height: height !== undefined && height !== '' ? height : (user.height || ''),
+              weight: weight !== undefined && weight !== '' ? weight : (user.weight || ''),
+              foot: foot || user.foot || 'يمين',
+              primaryPos: result.legacyPosAr,
+              secondaryPos: secLegacy,
+              roleOverride: result.legacyPosAr === 'لاعب وسط' ? (result.legacyRoleOverride || 'CM') : '',
+              top3Strengths: result.primaryArchetype.signatureTraitsAr.join('، '),
+              weak3Points: result.weaknessAr,
+              seasonGoal: user.seasonGoal || '',
+              availability: user.availability || '',
+              roleModelStarId: user.roleModelStarId || ''
+            };
+            const shouldApplyNewStats = !isLocked && replaceStats6 !== false;
+            if (shouldApplyNewStats) {
+              up.stats6 = result.draftedStats6;
+              up.skills = result.mappedLegacySkills10;
+            }
+            const res = await persistActionChecked('profile', up);
+            if (!res.ok) return;
+            if (rat) {
+              rat.savePlayerRatingMeta(user.id, {
+                stats6: shouldApplyNewStats ? result.draftedStats6 : (existingStats6 || undefined),
+                roleOverride: up.roleOverride,
+                position6v6: result.position6v6,
+                secondaryPos6v6: result.secondaryPos6v6 || '',
+                tacticalRoleId: result.tacticalRoleId,
+                cardOnboardingStatus: 'completed',
+                scoutProfile: {
+                  archetypeId: result.primaryArchetype.id,
+                  archetypeEn: result.primaryArchetype.titleEn,
+                  archetypeAr: result.primaryArchetype.titleAr,
+                  weaknessAr: result.weaknessAr,
+                  tacticalSignatureAr: result.tacticalSignatureAr,
+                  playStyleIds: result.playStyleIds,
+                  gkTraitsAr: result.gkTraitsAr,
+                  decisionAxes: result.decisionAxes,
+                  consistencyScore: result.consistencyScore,
+                  consistencyNoteAr: result.consistencyNoteAr,
+                  completedAt: result.completedAt
+                },
+                legacySkillsBackup: (prevMeta && prevMeta.legacySkillsBackup) || (user.skills ? { ...user.skills } : undefined)
+              });
+            }
+            Object.assign(user, up);
+            const idx = db.players.findIndex(p => p.id === user.id);
+            if (idx !== -1) db.players[idx] = user;
+            if (!isFirebaseMode) saveLocal(db);
+            if (rat) {
+              const afterR = getRealisticRatingForPlayer(user);
+              if (afterR) {
+                rat.appendPlayerRatingHistory(user.id, {
+                  date: new Date().toISOString().slice(0, 10),
+                  selfOvr: afterR.selfLayerOvr,
+                  performanceOvr: afterR.performanceLayerOvr,
+                  finalOvr: afterR.finalOvr,
+                  matchesCount: afterR.windowMatchesUsed,
+                  reason: `اعتماد البطاقة والحمض الكروي — ${result.primaryArchetype.titleAr}`
+                });
+              }
+            }
+            syncCardOnboardingReminderBanner();
+            syncAfterPlayerNameOrProfileUpdate();
+            switchTab('fifa');
+            loadCardExporter().then(exp => { if (exp) exp.launchGoldConfetti(); }).catch(() => {});
+            toast(`👑 تم إنشاء واعتماد بطاقتك الملكية: ${result.primaryArchetype.titleAr} (${result.position6v6})`, false, true);
+            if (openManualEdit) {
+              const advDetails = document.getElementById('advancedCardEditorDetails');
+              if (advDetails) advDetails.open = true;
+              const grid = document.getElementById('pfStats6Grid');
+              if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+          }
+        });
+      }
+
+      const btnScoutDraft = document.getElementById('btnOpenScoutDraft');
+      if (btnScoutDraft) {
+        btnScoutDraft.addEventListener('click', () => launchPlayerCardCreationOrDiscovery('discover_dna'));
+      }
+      const btnResumeOnboarding = document.getElementById('btnResumeCardOnboarding');
+      if (btnResumeOnboarding) {
+        btnResumeOnboarding.addEventListener('click', () => launchPlayerCardCreationOrDiscovery('first_entry'));
+      }
       document.getElementById('btnOpenStarsFromSocial').addEventListener('click', () => openStarsExplorerModal());
       document.getElementById('closeStarsExplorer').addEventListener('click', () => document.getElementById('starsExplorerModal').classList.add('hidden'));
       document.getElementById('closeCelebrateModal').addEventListener('click', () => document.getElementById('celebrateModal').classList.add('hidden'));
@@ -14341,20 +16274,11 @@
         }
         takeSnapshot();
         const demo = seedDB();
-        demo.players.push(
-          { id: 'p_4', ownerUid: 'demo_p4', name: 'طارق الحسن', role: 'player', jersey: 4, age: 20, foot: 'يمين', primaryPos: 'مدافع', photo: '', photoZoom: 105, photoY: 18, availableStatus: 'available', skills: { speed: 6, shooting: 5, passing: 7, dribbling: 5, defending: 8, stamina: 8, vision: 7, teamwork: 8, control: 6, positioning: 8 } },
-          { id: 'p_5', ownerUid: 'demo_p5', name: 'أنس الخطيب', role: 'player', jersey: 7, age: 19, foot: 'يسار', primaryPos: 'جناح', photo: '', photoZoom: 105, photoY: 18, availableStatus: 'available', skills: { speed: 8, shooting: 7, passing: 7, dribbling: 8, defending: 4, stamina: 7, vision: 7, teamwork: 7, control: 8, positioning: 7 } },
-          { id: 'p_6', ownerUid: 'demo_p6', name: 'عمر سالم', role: 'player', jersey: 11, age: 18, foot: 'يمين', primaryPos: 'مهاجم', photo: '', photoZoom: 105, photoY: 18, availableStatus: 'available', skills: { speed: 8, shooting: 8, passing: 6, dribbling: 7, defending: 4, stamina: 7, vision: 6, teamwork: 6, control: 7, positioning: 8 } }
-        );
-        demo.matches.push(
-          { id: 'm2', date: '2026-11-22', opponent: 'الصقور', ourScore: 4, oppScore: 2, result: 'فوز' },
-          { id: 'm3', date: '2026-11-25', opponent: 'النسور', ourScore: 3, oppScore: 3, result: 'تعادل' }
-        );
         db = demo;
         user = db.players[0];
         saveLocal(db);
-        applyTheme(); renderFifaAndProfile(); renderLiveSelectors(); renderTactics(); renderStatsAndCompare(); renderAdmin();
-        toast('تم تحميل البيانات التجريبية (6 لاعبين) ✓', false, true);
+        applyTheme(); renderTeamHub(); renderFifaAndProfile(); renderLiveSelectors(); renderTactics(true); renderStatsAndCompare(); renderAdmin();
+        toast('تم تحميل تشكيلة ميدان ليجندز الاستعراضية (8 أساطير) ✓', false, true);
       });
 
       document.getElementById('btnOpenWipeModal').addEventListener('click', () => {

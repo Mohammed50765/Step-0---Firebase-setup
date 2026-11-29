@@ -77,24 +77,48 @@ const LTR_TOKEN_RE = /(\b\d+(?:-\d+){2,3}\b|\b\d+v\d+\b)/g;
 /**
  * Wraps formation strings (e.g. 3-5-2, 4-2-1-3, 2-2-1) and pitch sizes (6v6, 11v11)
  * in Unicode LRI/PDI isolates so they never reverse inside RTL <option>, SVG, or Canvas text.
+ * Also strips any ⟦...⟧ voice-emphasis markup cleanly.
  */
 export function isolateLtrTokens(text: string): string {
   const str = String(text ?? '');
   if (!str) return '';
-  // Strip any existing LRM / LRI / PDI wrappers so calls are strictly idempotent
-  const cleaned = str.replace(/\u200E?\u2066([^\u2069]*)\u2069\u200E?/g, '$1');
+  // Strip any existing LRM / LRI / PDI wrappers and ⟦⟧ emphasis brackets so calls are strictly idempotent
+  const cleaned = str
+    .replace(/[⟦⟧]/g, '')
+    .replace(/\u200E?\u2066([^\u2069]*)\u2069\u200E?/g, '$1');
   return cleaned.replace(LTR_TOKEN_RE, '\u200E\u2066$1\u2069\u200E');
 }
 
 /**
- * Escapes HTML and wraps formation/size tokens in <bdi dir="ltr">...</bdi> for RTL-safe DOM rendering.
+ * Escapes HTML, styles ⟦...⟧ emphasis spans without showing raw brackets,
+ * and wraps formation/size tokens in <bdi dir="ltr">...</bdi> for RTL-safe DOM rendering.
  */
 export function formatFormationHtml(text: string): string {
   const str = String(text ?? '');
   if (!str) return '';
   const cleaned = str.replace(/\u200E?\u2066([^\u2069]*)\u2069\u200E?/g, '$1');
-  const escaped = escapeHtml(cleaned);
-  return escaped.replace(LTR_TOKEN_RE, '<bdi dir="ltr">$1</bdi>');
+  const formatSlice = (slice: string) =>
+    escapeHtml(slice).replace(LTR_TOKEN_RE, '<bdi dir="ltr">$1</bdi>');
+
+  if (!cleaned.includes('⟦') && !cleaned.includes('⟧')) {
+    return formatSlice(cleaned);
+  }
+
+  const regex = /⟦([^⟦⟧]+)⟧/g;
+  let out = '';
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(cleaned)) !== null) {
+    if (match.index > lastIdx) {
+      out += formatSlice(cleaned.slice(lastIdx, match.index).replace(/[⟦⟧]/g, ''));
+    }
+    out += `<span class="tac-emph-phrase">${formatSlice(match[1])}</span>`;
+    lastIdx = match.index + match[0].length;
+  }
+  if (lastIdx < cleaned.length) {
+    out += formatSlice(cleaned.slice(lastIdx).replace(/[⟦⟧]/g, ''));
+  }
+  return out;
 }
 
 function clamp(v: number, lo: number, hi: number): number {

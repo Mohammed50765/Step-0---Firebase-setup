@@ -135,6 +135,7 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
   const narrator = new TacticalNeuralNarrator((audioState) => {
     syncAudioStrip(audioState);
   });
+  void narrator.ensureManifestLoaded();
 
   const modal = document.createElement('div');
   modal.id = 'maydanBlackBoxModal';
@@ -735,12 +736,27 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
       volRange.value = String(Math.round(audioState.volume * 100));
     }
     if (statusEl) {
+      statusEl.setAttribute('data-playback-mode', audioState.playbackMode);
       if (audioState.muted) {
-        statusEl.textContent = 'الصوت مكتوم — الشرح النصي التكتيكي المتزامن يعمل بالكامل.';
-      } else if (audioState.isSpeaking) {
-        statusEl.textContent = 'التوجيه النصي المتزامن نشط الآن مع المؤثرات الصوتية الهادئة...';
+        statusEl.textContent = '🔇 الصوت مكتوم — الشرح النصي المتزامن يعمل بالكامل.';
+      } else if (!audioState.speechEnabled) {
+        statusEl.textContent = '📄 التعليق الصوتي متوقّف — وضع الشرح النصي فقط.';
+      } else if (audioState.playbackMode === 'audio' && audioState.isSpeaking) {
+        statusEl.textContent = '🎙️ التعليق الصوتي المسجّل يعمل الآن...';
+      } else if (audioState.playbackMode === 'paused') {
+        statusEl.textContent = '⏸ التعليق الصوتي المسجّل متوقّف مؤقتاً.';
+      } else if (audioState.playbackMode === 'text-fallback') {
+        if (audioState.fallbackReason === 'autoplay_blocked') {
+          statusEl.textContent = '📄 اضغط تشغيل لتفعيل التعليق الصوتي — الشرح النصي معروض حالياً.';
+        } else if (audioState.fallbackReason === 'playback_error') {
+          statusEl.textContent = '📄 تعذّر تشغيل الملف الصوتي — تم التحويل تلقائياً للشرح النصي.';
+        } else {
+          statusEl.textContent = '📄 وضع الشرح النصي فقط — التسجيل الصوتي لهذا المقطع غير متوفر حالياً.';
+        }
+      } else if (audioState.hasAvailableAudioClips) {
+        statusEl.textContent = '🎙️ التعليق الصوتي المسجّل جاهز — يعمل تلقائياً عند التشغيل.';
       } else {
-        statusEl.textContent = 'التوجيه النصي المتزامن جاهز — تنبيهات صوتية خفيفة مع خفض تلقائي للموسيقى.';
+        statusEl.textContent = '📄 وضع الشرح النصي فقط — لا توجد تسجيلات صوتية مضافة بعد في حزمة التعليق.';
       }
     }
   }
@@ -801,7 +817,8 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
 
     if (allowSpeechTrigger && lastSpokenPhase !== sample.phase) {
       lastSpokenPhase = sample.phase;
-      narrator.speakSegment(seg.spokenScript, 1);
+      const clipId = `blackbox.${scenario.id}.${sample.phase}`;
+      narrator.speakSegment(seg.spokenScript, 1, clipId);
     }
   }
 
@@ -931,10 +948,10 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
             </div>
           </div>
 
-          <div class="bbox-audio-box" role="region" aria-label="التحكم بالصوت والتوجيه المتزامن">
+          <div class="bbox-audio-box" role="region" aria-label="التحكم بالتعليق الصوتي المسجّل">
             <div class="bbox-audio-controls">
               <button type="button" id="bboxAudioMuteBtn" class="bbox-audio-btn">🔊 الصوت</button>
-              <button type="button" id="bboxAudioSpeechBtn" class="bbox-audio-btn active">إيقاع الشرح</button>
+              <button type="button" id="bboxAudioSpeechBtn" class="bbox-audio-btn active">التعليق الصوتي</button>
               <button type="button" id="bboxAudioMusicBtn" class="bbox-audio-btn">موسيقى هادئة</button>
               <label class="bbox-vol-wrap">
                 <span>المستوى</span>

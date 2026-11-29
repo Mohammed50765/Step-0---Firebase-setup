@@ -28,12 +28,17 @@ export const USER_SCOPED_STORAGE_PREFIXES = [
   'maydan_last_uid',
   'maydan_tactics_studio_v1',
   'maydan_gto_duel_history_v1',
-  'maydan_read_notifs_v2',
+  'maydan_read_notifs_',
   'maydan_rating_meta_v1',
+  'maydan_scout_draft_progress_v1_',
   'maydan_local_tab_badges_v1',
-  'maydan_football_library_v1',
+  'maydan_football_library_',
   'maydan_dual_match_timer_v1',
   'maydan_live_match_hud_v1',
+  'maydan_tunnel_entrance_played_',
+  'six_aside_demo_local_',
+  'maydan_firestore_quota_',
+  'firebase:authUser:',
 ] as const;
 
 export const PRESERVED_DEVICE_PREF_KEYS = new Set<string>([
@@ -70,9 +75,10 @@ export const STORAGE_POLICY_CLASSIFICATION = {
     'maydan_onboard_draft',
     'maydan_m6_migration_ckpt',
     'maydan_gto_duel_history_v1',
-    'maydan_read_notifs_v2',
+    'maydan_read_notifs_',
+    'maydan_scout_draft_progress_v1_',
     'maydan_local_tab_badges_v1',
-    'maydan_football_library_v1',
+    'maydan_football_library_',
   ],
   categoryC_teamScoped: [
     'maydan_team_cache_v1',
@@ -82,7 +88,7 @@ export const STORAGE_POLICY_CLASSIFICATION = {
   categoryD_tempMatchState: [
     'maydan_dual_match_timer_v1',
     'maydan_live_match_hud_v1',
-    'maydan_tunnel_entrance_played_v2',
+    'maydan_tunnel_entrance_played_',
   ],
 } as const;
 

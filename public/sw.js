@@ -5,7 +5,7 @@
  * - يستخدم Network-First لـ index.html و manifest.webmanifest حتى لا يُحبس المستخدم على نسخة قديمة.
  * - يدعم التحديث الفوري ومسح الكاش الكامل عند تسجيل الخروج أو حذف الحساب.
  */
-const CACHE_VERSION = 'maydan-static-v3';
+const CACHE_VERSION = 'maydan-static-v5';
 const STATIC_ASSETS = [
   '/icon.svg',
   '/icon-192.png',
@@ -31,11 +31,22 @@ const NEVER_CACHE_PATTERNS = [
   '/api/'
 ];
 
+const AUDIO_FILE_RE = /\.(?:mp3|wav|ogg|m4a|aac|flac)$/i;
+
+function isAudioOrRangeRequest(request, url) {
+  if (!request) return false;
+  if (request.destination === 'audio') return true;
+  if (request.headers && request.headers.has('range')) return true;
+  if (url && AUDIO_FILE_RE.test(url.pathname)) return true;
+  return false;
+}
+
 function isSensitiveOrDynamicRequest(request) {
   if (!request || request.method !== 'GET') return true;
   try {
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return true;
+    if (isAudioOrRangeRequest(request, url)) return true;
     const full = url.href.toLowerCase();
     for (let i = 0; i < NEVER_CACHE_PATTERNS.length; i++) {
       if (full.indexOf(NEVER_CACHE_PATTERNS[i]) !== -1) return true;
@@ -66,10 +77,11 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  const validCaches = new Set([CACHE_VERSION]);
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.map((key) => (key !== CACHE_VERSION ? caches.delete(key) : Promise.resolve(false)))
+        keys.map((key) => (!validCaches.has(key) ? caches.delete(key) : Promise.resolve(false)))
       ))
       .then(() => self.clients.claim())
   );
@@ -94,6 +106,11 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
+  // Never intercept any audio files (e.g. /tactics-voice.mp3) so native Range requests work cleanly
+  if (isAudioOrRangeRequest(request, url)) {
+    return;
+  }
+
   // Navigation & HTML shell: strictly Network-First so updates deploy immediately
   if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
     event.respondWith(
@@ -105,12 +122,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Manifest: Network-First with cache fallback so icon/name updates propagate cleanly
+  // PWA Manifest: Network-First with cache fallback
   if (url.pathname === '/manifest.webmanifest') {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response && response.ok && response.type === 'basic') {
+          if (response && response.ok && response.status === 200 && response.type === 'basic') {
             const copy = response.clone();
             caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
           }

@@ -136,6 +136,64 @@ service cloud.firestore {
       return (tid in uAfter.teamIds) && uAfter.teamIds.size() <= 5;
     }
 
+    function canDropOwnedTeamSlot(prevOwned, nextOwned, idx, uid) {
+      return prevOwned.size() <= idx ||
+        (prevOwned[idx] in nextOwned) ||
+        !existsAfter(/databases/$(database)/documents/teams/$(prevOwned[idx])) ||
+        getAfter(/databases/$(database)/documents/teams/$(prevOwned[idx])).data.deletedAt != null ||
+        getAfter(/databases/$(database)/documents/teams/$(prevOwned[idx])).data.founderUid != uid;
+    }
+
+    function canDropJoinedTeamSlot(prevJoined, nextJoined, idx, uid) {
+      return prevJoined.size() <= idx ||
+        (prevJoined[idx] in nextJoined) ||
+        !existsAfter(/databases/$(database)/documents/teams/$(prevJoined[idx])) ||
+        getAfter(/databases/$(database)/documents/teams/$(prevJoined[idx])).data.deletedAt != null ||
+        !existsAfter(/databases/$(database)/documents/teams/$(prevJoined[idx])/members/$(uid));
+    }
+
+    function canUpdateUserTeamLists(prev, next, uid) {
+      let prevOwned = prev.get('ownedTeamIds', []);
+      let nextOwned = next.get('ownedTeamIds', []);
+      let prevJoined = prev.get('teamIds', []);
+      let nextJoined = next.get('teamIds', []);
+      return canDropOwnedTeamSlot(prevOwned, nextOwned, 0, uid) &&
+        canDropOwnedTeamSlot(prevOwned, nextOwned, 1, uid) &&
+        canDropOwnedTeamSlot(prevOwned, nextOwned, 2, uid) &&
+        canDropJoinedTeamSlot(prevJoined, nextJoined, 0, uid) &&
+        canDropJoinedTeamSlot(prevJoined, nextJoined, 1, uid) &&
+        canDropJoinedTeamSlot(prevJoined, nextJoined, 2, uid) &&
+        canDropJoinedTeamSlot(prevJoined, nextJoined, 3, uid) &&
+        canDropJoinedTeamSlot(prevJoined, nextJoined, 4, uid);
+    }
+
+    function canDeleteOwnedTeamSlot(owned, idx, uid) {
+      return owned.size() <= idx ||
+        !exists(/databases/$(database)/documents/teams/$(owned[idx])) ||
+        get(/databases/$(database)/documents/teams/$(owned[idx])).data.deletedAt != null ||
+        get(/databases/$(database)/documents/teams/$(owned[idx])).data.founderUid != uid;
+    }
+
+    function canDeleteJoinedTeamSlot(joined, idx, uid) {
+      return joined.size() <= idx ||
+        !exists(/databases/$(database)/documents/teams/$(joined[idx])) ||
+        get(/databases/$(database)/documents/teams/$(joined[idx])).data.deletedAt != null ||
+        !exists(/databases/$(database)/documents/teams/$(joined[idx])/members/$(uid));
+    }
+
+    function canDeleteUserAccount(prev, uid) {
+      let owned = prev.get('ownedTeamIds', []);
+      let joined = prev.get('teamIds', []);
+      return canDeleteOwnedTeamSlot(owned, 0, uid) &&
+        canDeleteOwnedTeamSlot(owned, 1, uid) &&
+        canDeleteOwnedTeamSlot(owned, 2, uid) &&
+        canDeleteJoinedTeamSlot(joined, 0, uid) &&
+        canDeleteJoinedTeamSlot(joined, 1, uid) &&
+        canDeleteJoinedTeamSlot(joined, 2, uid) &&
+        canDeleteJoinedTeamSlot(joined, 3, uid) &&
+        canDeleteJoinedTeamSlot(joined, 4, uid);
+    }
+
     function checkMultiInstantJoin(tid) {
       let jrAfter = getAfter(/databases/$(database)/documents/teams/$(tid)/joinRequests/$(request.auth.uid)).data;
       let inv = get(/databases/$(database)/documents/inviteCodes/$(jrAfter.inviteCode)).data;
@@ -163,36 +221,38 @@ service cloud.firestore {
     function canCreateMultiMemberInExistingTeam(tid, memberId, data) {
       let d = data;
       let team = get(/databases/$(database)/documents/teams/$(tid)).data;
-      return team.founderUid == request.auth.uid || (
-        memberId == request.auth.uid &&
-        d.ownerUid == request.auth.uid &&
-        d.role == 'member' &&
-        d.isOrganizer == false &&
-        team.deletedAt == null &&
-        team.joinMode == 'instant' &&
-        team.memberCount < team.maxMembersPerTeam &&
-        getAfter(/databases/$(database)/documents/teams/$(tid)).data.memberCount == team.memberCount + 1 &&
-        checkMultiInstantJoin(tid)
+      return team.deletedAt == null && (
+        team.founderUid == request.auth.uid || (
+          memberId == request.auth.uid &&
+          d.ownerUid == request.auth.uid &&
+          d.role == 'member' &&
+          d.isOrganizer == false &&
+          team.joinMode == 'instant' &&
+          team.memberCount < team.maxMembersPerTeam &&
+          getAfter(/databases/$(database)/documents/teams/$(tid)).data.memberCount == team.memberCount + 1 &&
+          checkMultiInstantJoin(tid)
+        )
       );
     }
 
     function canUpdateMultiMember(tid, prev, next) {
       let team = get(/databases/$(database)/documents/teams/$(tid)).data;
       let diff = next.diff(prev).affectedKeys();
-      return team.founderUid == request.auth.uid || (
-        prev.ownerUid == request.auth.uid &&
-        next.ownerUid == prev.ownerUid &&
-        next.role == prev.role &&
-        next.isOrganizer == prev.isOrganizer &&
-        team.deletedAt == null &&
-        diff.hasOnly([
-          'name', 'jersey', 'age', 'height', 'weight', 'foot',
-          'primaryPos', 'secondaryPos', 'photo', 'hasPhoto', 'photoZoom', 'photoY',
-          'skills', 'stats6', 'roleOverride', 'top3Strengths', 'weak3Points',
-          'seasonGoal', 'availableStatus', 'roleModelStarId', 'updatedAtMs', 'updatedAt'
-        ]) && (
-          !diff.hasAny(['skills', 'stats6']) ||
-          team.lockSkills == false
+      return team.deletedAt == null && (
+        team.founderUid == request.auth.uid || (
+          prev.ownerUid == request.auth.uid &&
+          next.ownerUid == prev.ownerUid &&
+          next.role == prev.role &&
+          next.isOrganizer == prev.isOrganizer &&
+          diff.hasOnly([
+            'name', 'jersey', 'age', 'height', 'weight', 'foot',
+            'primaryPos', 'secondaryPos', 'photo', 'hasPhoto', 'photoZoom', 'photoY',
+            'skills', 'stats6', 'roleOverride', 'top3Strengths', 'weak3Points',
+            'seasonGoal', 'availableStatus', 'roleModelStarId', 'updatedAtMs', 'updatedAt'
+          ]) && (
+            !diff.hasAny(['skills', 'stats6']) ||
+            team.lockSkills == false
+          )
         )
       );
     }
@@ -1170,8 +1230,12 @@ service cloud.firestore {
       allow update: if isVerifiedUser() &&
         uid == request.auth.uid &&
         isValidUserAccount(incoming(), uid) &&
-        incoming().uid == existing().uid;
-      allow delete: if isVerifiedUser() && isValidId(uid) && uid == request.auth.uid;
+        incoming().uid == existing().uid &&
+        canUpdateUserTeamLists(existing(), incoming(), uid);
+      allow delete: if isVerifiedUser() &&
+        isValidId(uid) &&
+        uid == request.auth.uid &&
+        canDeleteUserAccount(existing(), uid);
     }
 
     // Public non-sensitive branding (login screen)
@@ -1214,13 +1278,16 @@ service cloud.firestore {
       allow create: if isVerifiedUser() &&
         isValidInviteCodeDoc(incoming(), code) && (
           (incoming().teamId == 'main' && isCaptain()) ||
-          (incoming().teamId != 'main' && (isMultiFounder(incoming().teamId) || isMultiFounderAfter(incoming().teamId)))
+          (incoming().teamId != 'main' && (
+            (isMultiTeamActive(incoming().teamId) && isMultiFounder(incoming().teamId)) ||
+            isMultiFounderAfter(incoming().teamId)
+          ))
         );
       allow update: if isVerifiedUser() &&
         isValidInviteCodeDoc(incoming(), code) &&
         incoming().teamId == existing().teamId && (
           (existing().teamId == 'main' && isCaptain()) ||
-          (existing().teamId != 'main' && isMultiFounder(existing().teamId)) ||
+          (existing().teamId != 'main' && isMultiTeamActive(existing().teamId) && isMultiFounder(existing().teamId)) ||
           (
             isValidInviteUsageIncrement(existing(), incoming()) && (
               (
@@ -1908,6 +1975,9 @@ service cloud.firestore {
         allow delete: if isVerifiedUser() && isValidId(memberId) && (
           (isMultiFounder(teamId) && memberId != request.auth.uid) ||
           (memberId == request.auth.uid && !isMultiFounder(teamId))
+        ) && (
+          !isMultiTeamActive(teamId) ||
+          getAfter(/databases/$(database)/documents/teams/$(teamId)).data.memberCount == get(/databases/$(database)/documents/teams/$(teamId)).data.memberCount - 1
         );
 
         // 4.2 Strictly Isolated Private Personal Records (Owner UID + Team Founder ONLY)
@@ -1939,6 +2009,7 @@ service cloud.firestore {
           checkMultiJoinInviteDoc(teamId, incoming().inviteCode, incoming().status);
 
         allow update: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
           isValidMultiJoinRequest(incoming(), uid, teamId) &&
           incoming().createdAt == existing().createdAt &&
           incoming().uid == existing().uid &&
@@ -1959,6 +2030,7 @@ service cloud.firestore {
         allow list: if isVerifiedUser() && resource.data.teamId == teamId && isMultiMember(teamId);
 
         allow create: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
           isValidConsolidatedAttendance(incoming(), matchKey, teamId) &&
           isMultiMember(teamId) && (
             isMultiFounder(teamId) ||
@@ -1970,6 +2042,7 @@ service cloud.firestore {
           );
 
         allow update: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
           isValidConsolidatedAttendance(incoming(), matchKey, teamId) &&
           isMultiMember(teamId) &&
           incoming().matchKey == existing().matchKey &&
@@ -1977,7 +2050,8 @@ service cloud.firestore {
           incoming().date == existing().date && (
             isMultiFounder(teamId) ||
             (
-              incoming().diff(existing()).affectedKeys().hasOnly(['responses', 'updatedAtMs', 'updatedAt', 'type']) &&
+              incoming().type == existing().type &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['responses', 'updatedAtMs', 'updatedAt']) &&
               incoming().responses.diff(existing().responses).affectedKeys().hasOnly([request.auth.uid]) &&
               (
                 !(request.auth.uid in incoming().responses) ||
@@ -1995,6 +2069,7 @@ service cloud.firestore {
         allow list: if isVerifiedUser() && resource.data.teamId == teamId && isMultiMember(teamId);
         allow create: if isVerifiedUser() &&
           isValidId(matchId) &&
+          isMultiTeamActive(teamId) &&
           isValidMatchForTeam(incoming(), teamId) && (
             isMultiFounder(teamId) ||
             (isMultiOrganizer(teamId) && incoming().createdBy == request.auth.uid && incoming().createdAt == request.time)
@@ -2010,6 +2085,7 @@ service cloud.firestore {
 
         allow create: if isVerifiedUser() &&
           isValidId(reportId) &&
+          isMultiTeamActive(teamId) &&
           isValidReportForTeam(incoming(), teamId) &&
           isMultiMember(teamId) && (
             isMultiFounder(teamId) ||
@@ -2026,6 +2102,7 @@ service cloud.firestore {
 
         allow update: if isVerifiedUser() &&
           isValidId(reportId) &&
+          isMultiTeamActive(teamId) &&
           isValidReportForTeam(incoming(), teamId) &&
           isMultiMember(teamId) &&
           incoming().teamId == existing().teamId &&
@@ -2052,11 +2129,13 @@ service cloud.firestore {
         allow create: if isVerifiedUser() &&
           isValidId(uid) &&
           uid == request.auth.uid &&
+          isMultiTeamActive(teamId) &&
           isMultiMember(teamId) &&
           isValidReportThrottleForTeam(incoming(), teamId, uid);
         allow update: if isVerifiedUser() &&
           isValidId(uid) &&
           uid == request.auth.uid &&
+          isMultiTeamActive(teamId) &&
           isMultiMember(teamId) &&
           isValidReportThrottleForTeam(incoming(), teamId, uid) &&
           request.time.toMillis() >= existing().updatedAt.toMillis() + 2700000;
@@ -2069,6 +2148,7 @@ service cloud.firestore {
         allow list: if false;
         allow create: if isVerifiedUser() &&
           isValidId(ratingId) &&
+          isMultiTeamActive(teamId) &&
           isValidPeerBallot(incoming(), ratingId) &&
           incoming().createdAt == request.time &&
           isMultiMember(teamId) &&
@@ -2076,6 +2156,7 @@ service cloud.firestore {
           existsAfter(/databases/$(database)/documents/teams/$(teamId)/peerRatingStats/$(incoming().targetId));
         allow update: if isVerifiedUser() &&
           isValidId(ratingId) &&
+          isMultiTeamActive(teamId) &&
           isValidPeerBallot(incoming(), ratingId) &&
           existing().raterUid == request.auth.uid &&
           incoming().raterUid == existing().raterUid &&
@@ -2092,6 +2173,7 @@ service cloud.firestore {
         allow get: if isVerifiedUser() && isValidId(targetId) && isMultiMember(teamId) && resource.data.count >= 3;
         allow list: if isVerifiedUser() && resource.data.teamId == teamId && resource.data.count >= 3 && isMultiMember(teamId);
         allow create: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
           isValidPeerRatingStatForTeam(incoming(), teamId, targetId) &&
           targetId != request.auth.uid &&
           isMultiMember(teamId) &&
@@ -2101,6 +2183,7 @@ service cloud.firestore {
           incoming().count == 1 &&
           incoming().totalScore == getAfter(/databases/$(database)/documents/teams/$(teamId)/peerRatings/$(targetId + '__' + request.auth.uid)).data.score;
         allow update: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
           isValidPeerRatingStatForTeam(incoming(), teamId, targetId) &&
           targetId != request.auth.uid &&
           incoming().teamId == existing().teamId &&
@@ -2127,7 +2210,7 @@ service cloud.firestore {
       match /adminRatings/{targetId} {
         allow get: if isVerifiedUser() && isValidId(targetId) && isMultiMember(teamId);
         allow list: if isVerifiedUser() && resource.data.teamId == teamId && isMultiMember(teamId);
-        allow create, update: if isVerifiedUser() && isValidAdminRatingForTeam(incoming(), teamId, targetId) && isMultiFounder(teamId);
+        allow create, update: if isVerifiedUser() && isMultiTeamActive(teamId) && isValidAdminRatingForTeam(incoming(), teamId, targetId) && isMultiFounder(teamId);
         allow delete: if isVerifiedUser() && isValidId(targetId) && isMultiFounder(teamId);
       }
 
@@ -2137,6 +2220,7 @@ service cloud.firestore {
         allow list: if isVerifiedUser() && resource.data.teamId == teamId && isMultiMember(teamId);
         allow create: if isVerifiedUser() &&
           isValidId(suggestionId) &&
+          isMultiTeamActive(teamId) &&
           isValidSuggestionForTeam(incoming(), teamId) &&
           isMultiMember(teamId) &&
           (isMultiFounder(teamId) || incoming().createdAt == request.time);
@@ -2151,9 +2235,10 @@ service cloud.firestore {
         allow create: if isVerifiedUser() &&
           docId == 'current' &&
           isValidTacticsForTeam(incoming(), teamId) &&
-          (isMultiFounderAfter(teamId) || canMultiPublishLineup(teamId));
+          (isMultiFounderAfter(teamId) || (isMultiTeamActive(teamId) && canMultiPublishLineup(teamId)));
         allow update: if isVerifiedUser() &&
           docId == 'current' &&
+          isMultiTeamActive(teamId) &&
           isValidTacticsForTeam(incoming(), teamId) &&
           canMultiPublishLineup(teamId);
         allow delete: if false;
@@ -2166,6 +2251,7 @@ service cloud.firestore {
         allow create, update: if isVerifiedUser() &&
           isValidId(uid) &&
           uid == request.auth.uid &&
+          isMultiTeamActive(teamId) &&
           isMultiMember(teamId) &&
           isValidLineupVoteForTeam(incoming(), teamId, uid);
         allow delete: if isVerifiedUser() && isValidId(uid) && (isMultiFounder(teamId) || uid == request.auth.uid);
@@ -2177,6 +2263,7 @@ service cloud.firestore {
         allow list: if false;
         allow create, update: if isVerifiedUser() &&
           docId == 'current' &&
+          isMultiTeamActive(teamId) &&
           isValidPitchSessionForTeam(incoming(), teamId) &&
           (isMultiFounder(teamId) || isMultiOrganizer(teamId));
         allow delete: if false;
@@ -2191,6 +2278,7 @@ service cloud.firestore {
           (resource.data.ownerUid == request.auth.uid || isMultiFounder(teamId) || isMultiOrganizer(teamId));
         allow create, update: if isVerifiedUser() &&
           isValidId(paymentId) &&
+          isMultiTeamActive(teamId) &&
           isValidPitchPaymentForTeam(incoming(), teamId, paymentId) &&
           (isMultiFounder(teamId) || isMultiOrganizer(teamId));
         allow delete: if isVerifiedUser() && isValidId(paymentId) && (isMultiFounder(teamId) || isMultiOrganizer(teamId));
@@ -2202,6 +2290,7 @@ service cloud.firestore {
         allow list: if isVerifiedUser() && resource.data.teamId == teamId && isMultiMember(teamId);
 
         allow create: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
           isValidMatchSessionForTeam(incoming(), teamId, sessionId) &&
           isMultiMember(teamId) &&
           incoming().createdBy == request.auth.uid &&
@@ -2214,6 +2303,7 @@ service cloud.firestore {
           incoming().voterUids.size() == 0;
 
         allow update: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
           isValidMatchSessionForTeam(incoming(), teamId, sessionId) &&
           isMultiMember(teamId) &&
           incoming().id == existing().id &&
@@ -2268,6 +2358,7 @@ service cloud.firestore {
 
         allow create: if isVerifiedUser() &&
           isValidId(ballotId) &&
+          isMultiTeamActive(teamId) &&
           isValidMatchVoteBallot(incoming(), ballotId) &&
           isMultiMember(teamId) &&
           exists(/databases/$(database)/documents/teams/$(teamId)/matchSessions/$(incoming().sessionId)) &&
@@ -2296,6 +2387,7 @@ service cloud.firestore {
         allow list: if false;
 
         allow create: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
           isValidMatchVoteTallyForTeam(incoming(), teamId, tallyId) &&
           incoming().targetId != request.auth.uid &&
           isMultiMember(teamId) &&
@@ -2305,6 +2397,7 @@ service cloud.firestore {
           incoming().totalScore == getAfter(/databases/$(database)/documents/teams/$(teamId)/matchVoteBallots/$(incoming().sessionId + '__' + incoming().targetId + '__' + request.auth.uid)).data.score;
 
         allow update: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
           isValidMatchVoteTallyForTeam(incoming(), teamId, tallyId) &&
           incoming().targetId != request.auth.uid &&
           incoming().teamId == existing().teamId &&
@@ -2339,6 +2432,7 @@ service cloud.firestore {
         allow list: if isVerifiedUser() && resource.data.teamId == teamId && isMultiMember(teamId);
 
         allow create: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
           isValidMissionClaimForTeam(incoming(), teamId, claimId) &&
           isMultiMember(teamId) &&
           incoming().claimantUid == request.auth.uid &&
@@ -2350,6 +2444,7 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/teams/$(teamId)/members/$(incoming().verifierUids[1]));
 
         allow update: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
           isValidMissionClaimForTeam(incoming(), teamId, claimId) &&
           isMultiMember(teamId) &&
           existing().status == 'pending' &&
@@ -2402,11 +2497,13 @@ service cloud.firestore {
           (resource.data.published == true || isMultiFounder(teamId));
 
         allow create: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
           isValidLibraryArticleForTeam(incoming(), teamId, articleId) &&
           incoming().createdAt == request.time &&
           isMultiFounder(teamId);
 
         allow update: if isVerifiedUser() &&
+          isMultiTeamActive(teamId) &&
           isValidLibraryArticleForTeam(incoming(), teamId, articleId) &&
           incoming().createdAt == existing().createdAt &&
           incoming().id == existing().id &&
@@ -2419,8 +2516,11 @@ service cloud.firestore {
       // 4.21 Team-Scoped Private Founder Audit Logs for Invite Codes
       match /inviteAdminLogs/{code} {
         allow get, list: if isMultiFounder(teamId);
-        allow create: if isVerifiedUser() && isValidInviteAdminLog(incoming(), code) && (isMultiFounder(teamId) || isMultiFounderAfter(teamId));
-        allow update: if isMultiFounder(teamId) && isValidInviteAdminLog(incoming(), code);
+        allow create: if isVerifiedUser() && isValidInviteAdminLog(incoming(), code) && (
+          (isMultiTeamActive(teamId) && isMultiFounder(teamId)) ||
+          isMultiFounderAfter(teamId)
+        );
+        allow update: if isMultiTeamActive(teamId) && isMultiFounder(teamId) && isValidInviteAdminLog(incoming(), code);
         allow delete: if isMultiFounder(teamId) && isValidInviteCodeStr(code);
       }
     }

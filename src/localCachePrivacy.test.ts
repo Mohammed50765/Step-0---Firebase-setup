@@ -294,3 +294,49 @@ test('scrubAllAccountLocalCaches purges all tactical studio, GTO history, rating
   assert.equal(ls.getItem('maydan_welcome_guide_seen_v1'), '1');
 });
 
+test('scrubAllAccountLocalCaches purges demo state, quota telemetry, and residual Firebase Auth keys on sign-out', () => {
+  const ls = makeMemoryStorage({
+    six_aside_demo_local_v3: '{"players":[{"name":"Local"}]}',
+    maydan_firestore_quota_v1: '{"date":"2026-11-28","totalReads":42}',
+    'firebase:authUser:AIzaTest:[DEFAULT]': '{"uid":"u1"}',
+    maydan_lang: 'ar',
+    maydan_data_saver: '1',
+  });
+  const ss = makeMemoryStorage({
+    session_cache: 'secret',
+  });
+
+  const res = scrubAllAccountLocalCaches(ls, ss);
+  assert.equal(res.removedLocalKeys.length, 3);
+  assert.equal(res.clearedSession, true);
+  assert.equal(ls.getItem('six_aside_demo_local_v3'), null);
+  assert.equal(ls.getItem('maydan_firestore_quota_v1'), null);
+  assert.equal(ls.getItem('firebase:authUser:AIzaTest:[DEFAULT]'), null);
+  assert.equal(ss.length, 0);
+  assert.equal(ls.getItem('maydan_lang'), 'ar');
+  assert.equal(ls.getItem('maydan_data_saver'), '1');
+});
+
+test('scrubAllAccountLocalCaches purges scout draft progress, v1 read notifications, custom football library overrides, and tunnel entrance state', () => {
+  const ls = makeMemoryStorage({
+    maydan_scout_draft_progress_v1_u1: '{"step":"questions","qIndex":4}',
+    maydan_read_notifs_v1: '["notif_1"]',
+    maydan_football_library_overrides_v1: '[{"id":"custom_drill"}]',
+    maydan_tunnel_entrance_played_v2: '1',
+    maydan_tunnel_sound_pref_v1: '1',
+    maydan_lang: 'ar',
+  });
+  const ss = makeMemoryStorage();
+
+  const res = scrubAllAccountLocalCaches(ls, ss);
+  assert.equal(res.removedLocalKeys.length, 4);
+  assert.equal(ls.getItem('maydan_scout_draft_progress_v1_u1'), null);
+  assert.equal(ls.getItem('maydan_read_notifs_v1'), null);
+  assert.equal(ls.getItem('maydan_football_library_overrides_v1'), null);
+  assert.equal(ls.getItem('maydan_tunnel_entrance_played_v2'), null);
+  assert.equal(ls.getItem('maydan_tunnel_sound_pref_v1'), '1');
+  assert.equal(ls.getItem('maydan_lang'), 'ar');
+});
+
+
+

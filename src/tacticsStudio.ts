@@ -2,6 +2,8 @@ import {
   PITCH_SIZE_META,
   FORMATIONS_CATALOG,
   TACTICAL_SCENARIOS_10,
+  ROLE_10_SCENARIO,
+  getScenarioById,
   GK_TACTICAL_GUIDE,
   getFormationDef,
   getFormationPhaseSequence,
@@ -20,6 +22,52 @@ import {
   type MinimalPlayer,
   type MinimalReadinessLog,
 } from './tacticsData';
+import {
+  getScenariosForFormat,
+  getScenarioByIdMulti,
+} from './tacticsScenariosMulti';
+import {
+  getFormationDeepGuide,
+  TACTICAL_TECHNIQUES,
+  TACTICAL_GAME_STYLES,
+  OPPONENT_COUNTERS,
+  PROGRESSIVE_LESSONS,
+  recommendMatchTactics,
+  normalizeCoreFormat,
+  MATCH_STATE_LABELS,
+  SQUAD_TRAIT_LABELS,
+  type OpponentStyleId,
+  type MatchStateId,
+  type SquadTraitId,
+  type TacticalTechniqueCategory,
+  type LessonLevel,
+} from './tacticsIntelligence';
+import {
+  getSavedTacticsLang,
+  setSavedTacticsLang,
+  tCoach,
+  type CoachId,
+  type TacticsLang,
+} from './tacticsCoachCatalog';
+import {
+  buildTacticalIdentitySequence,
+  mapStudioPhaseToIdentityPhase,
+  type CoreTacticalFormatId,
+  type IdentityPlaybackPhase,
+} from './tacticsIdentityTypes';
+import {
+  getIdentityById,
+  isCoreTacticalFormat,
+} from './tacticsIdentities';
+import {
+  renderActiveIdentityBannerHtml,
+  renderCoachIdentityHubHtml,
+  renderIdentitySpotlightExtensionHtml,
+  renderProCoachIdentityPanelHtml,
+  type CoachHubRenderState,
+  type CoachHubRoute,
+  type IdentityDetailTab,
+} from './tacticsCoachHubUi';
 import { escapeHtml, sanitizeImageDataUrl } from './security';
 import {
   isolateLtrTokens,
@@ -52,10 +100,19 @@ import {
   type ComparisonVariant,
 } from './tacticsComparisons';
 import {
-  prepareArabicNarrationText,
-  computeSpeechRate,
-  estimateSpeechTimeoutMs,
-} from './tacticsVoice';
+  TacticalSpeechScheduler,
+  renderHighlightedArabicHtml,
+  computeLinkedSpeechRate,
+  NO_ARABIC_VOICE_GUIDE_AR,
+  isMaleArabicVoiceName,
+  type SpeechHighlightState,
+  type SpeechRunResult,
+} from './tacticsSpeech';
+import {
+  ROLE_10_SCENARIO_ID,
+  OptionalScenarioAudioPlayer,
+} from './tacticsVoiceManifest';
+import { TacticalSfxEngine } from './tacticsSfx';
 import {
   PRO_SVG_W,
   PRO_SVG_H,
@@ -95,6 +152,12 @@ import { openTacticalLabModal, type TacticalLabTab } from './lab/tacticalLabUI';
 import { openBlackBoxModal } from './lab/blackBoxUI';
 import { PitWallRotationController } from './lab/pitWallUI';
 import { getSharedAudioContext } from './ui/entryAudio';
+import {
+  isRoyalCinematicMode,
+  resolveRoyalFigurineVisualState,
+  resolveSingleBallOwner,
+  type RoyalFigurineVisualState,
+} from './tacticsRoyalFigurine';
 
 const STUDIO_STORAGE_KEY = 'maydan_tactics_studio_v1';
 const SVG_W = 360;
@@ -134,12 +197,18 @@ interface FigurinePose {
 }
 
 interface CinematicFigRefs {
+  team: 'gold' | 'silver';
   root: SVGGElement;
   shadow: SVGEllipseElement;
   selRing: SVGGElement;
   alertRing: SVGGElement;
+  settleWrap: SVGGElement;
   bodyRoot: SVGGElement;
   torso: SVGGElement;
+  torsoPath: SVGPathElement;
+  torsoSheen: SVGPathElement;
+  shortsPath: SVGPathElement;
+  royalJerseyPlate: SVGPathElement;
   head: SVGGElement;
   frontLeg: SVGGElement;
   frontShin: SVGGElement;
@@ -153,6 +222,25 @@ interface CinematicFigRefs {
   tagGroup: SVGGElement;
   tagRect: SVGRectElement;
   tagText: SVGTextElement;
+  // Royal Cinematic Figurine cached layers (strictly hidden outside cinematic camera mode)
+  royalTrailGroup: SVGGElement;
+  royalTrailWake: SVGPolygonElement;
+  royalEcho1: SVGGElement;
+  royalEcho2: SVGGElement;
+  royalPressureGroup: SVGGElement;
+  royalPressureDir: SVGGElement;
+  royalActiveCore: SVGGElement;
+  royalCoreOuter: SVGEllipseElement;
+  royalCoreInner: SVGEllipseElement;
+  royalCoreNotch: SVGGElement;
+  royalPlatform: SVGGElement;
+  royalCompassNose: SVGGElement;
+  royalGazeTick: SVGGElement;
+  royalBallFx: SVGGElement;
+  royalPossArc: SVGGElement;
+  royalPassPulse: SVGGElement;
+  royalRoleBadge: SVGGElement;
+  royalRoleText: SVGTextElement;
 }
 
 interface CinematicBallRefs {
@@ -180,6 +268,7 @@ interface CustomPlan {
   size: PitchSizeId;
   formationId: string;
   frames: TacticalKeyframe[];
+  identityId?: string;
 }
 
 interface StudioPrefs {
@@ -194,6 +283,7 @@ interface StudioPrefs {
   };
   customPlans: CustomPlan[];
   rotationInterval: number;
+  activeIdentityId?: string | null;
 }
 
 export interface StudioContext {
@@ -250,6 +340,7 @@ function loadPrefs(): StudioPrefs {
       setPieces: { ...base.setPieces, ...(parsed.setPieces || {}) },
       customPlans: Array.isArray(parsed.customPlans) ? parsed.customPlans.slice(0, 12) : [],
       rotationInterval: [12, 14, 15].includes(Number(parsed.rotationInterval)) ? Number(parsed.rotationInterval) : 12,
+      activeIdentityId: typeof parsed.activeIdentityId === 'string' ? parsed.activeIdentityId : null,
     };
   } catch {
     return defaultPrefs();
@@ -816,6 +907,12 @@ function createArticulatedFigurineNode(team: 'gold' | 'silver', idx: number): Ci
   const rimStroke = isGold ? '#FEF08A' : '#E2E8F0';
   const accentStroke = isGold ? '#CA8A04' : '#64748B';
   const numFill = isGold ? '#1c1404' : '#0f172a';
+  const royalRimGrad = isGold ? 'url(#royalGoldRim)' : 'url(#royalSilverRim)';
+  const royalInnerRim = isGold ? 'rgba(241,223,182,0.38)' : 'rgba(226,232,240,0.34)';
+  const royalAccent = isGold ? '#D4B475' : '#CBD5E1';
+  const royalBright = isGold ? '#F1DFB6' : '#F1F5F9';
+  const royalTrailGrad = isGold ? 'url(#royalGoldTrail)' : 'url(#royalSilverTrail)';
+  const royalEchoFill = isGold ? '#D4B475' : '#CBD5E1';
 
   const root = document.createElementNS(SVG_NS, 'g');
   root.setAttribute('class', `tac-fig ${isGold ? 'tac-fig-our' : 'tac-fig-opp'}`);
@@ -833,63 +930,147 @@ function createArticulatedFigurineNode(team: 'gold' | 'silver', idx: number): Ci
       <ellipse cx="0" cy="1" rx="11.5" ry="5" fill="none" stroke="#fb923c" stroke-width="1.45"/>
     </g>
     <ellipse class="cin-shadow" cx="0" cy="1.8" rx="9.2" ry="3.7" fill="rgba(0,0,0,0.52)" pointer-events="none"/>
-    <g class="cin-body-root">
-      <g class="cin-torso" transform="translate(0, -14.2)">
-        <g class="cin-back-arm" transform="translate(-3.4, -9.8)">
-          <rect x="-1.6" y="-0.6" width="3.2" height="6.2" rx="1.5" fill="${limbFill}" stroke="${accentStroke}" stroke-width="0.45"/>
-          <g class="cin-back-forearm" transform="translate(0, 5.2)">
-            <rect x="-1.35" y="-0.4" width="2.7" height="5.5" rx="1.3" fill="${limbFill}" stroke="${accentStroke}" stroke-width="0.4"/>
-            <circle cx="0" cy="5.3" r="1.25" fill="${headFill}"/>
+
+    <g class="royal-trail-group" visibility="hidden" pointer-events="none">
+      <g transform="translate(0, 0.8) scale(1, 0.48)">
+        <polygon class="royal-trail-wake" points="3,-4.2 18,0 3,4.2" fill="${royalTrailGrad}"/>
+      </g>
+      <g class="royal-echo-2" visibility="hidden" opacity="0.12">
+        <path d="M -3.8 -19.5 Q 0 -21.2 3.8 -19.5 L 3.0 -9.8 L -3.0 -9.8 Z" fill="${royalEchoFill}"/>
+        <circle cx="0" cy="-24.2" r="2.7" fill="${royalEchoFill}"/>
+      </g>
+      <g class="royal-echo-1" visibility="hidden" opacity="0.2">
+        <path d="M -4.2 -20.0 Q 0 -21.8 4.2 -20.0 L 3.3 -9.8 L -3.3 -9.8 Z" fill="${royalEchoFill}"/>
+        <circle cx="0" cy="-24.8" r="2.9" fill="${royalEchoFill}"/>
+      </g>
+    </g>
+
+    <g class="royal-pressure-group" visibility="hidden" pointer-events="none">
+      <g transform="translate(0, 0.8)" fill="none" stroke="#0B0B0D" stroke-opacity="0.58" stroke-width="2.55" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 9.2 -6.5 L 15.6 -4.6 L 17.3 -1.4"/>
+        <path d="M 17.3 2.0 L 15.6 5.2 L 9.2 7.1"/>
+        <path d="M -9.2 7.1 L -15.6 5.2 L -17.3 2.0"/>
+        <path d="M -17.3 -1.4 L -15.6 -4.6 L -9.2 -6.5"/>
+      </g>
+      <g transform="translate(0, 0.8)" fill="none" stroke="${royalAccent}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 9.2 -6.5 L 15.6 -4.6 L 17.3 -1.4"/>
+        <path d="M 17.3 2.0 L 15.6 5.2 L 9.2 7.1"/>
+        <path d="M -9.2 7.1 L -15.6 5.2 L -17.3 2.0"/>
+        <path d="M -17.3 -1.4 L -15.6 -4.6 L -9.2 -6.5"/>
+      </g>
+      <g class="royal-pressure-dir" transform="translate(0, 0.8)">
+        <path d="M -1.7 -1.9 L 2.9 0 L -1.7 1.9 Z" fill="${royalBright}" stroke="#0B0B0D" stroke-width="0.48"/>
+      </g>
+    </g>
+
+    <g class="royal-active-core" visibility="hidden" pointer-events="none">
+      <ellipse cx="0" cy="0.8" rx="15.5" ry="7.1" fill="none" stroke="#0B0B0D" stroke-opacity="0.52" stroke-width="2.7" stroke-dasharray="17 7.4" stroke-linecap="round"/>
+      <ellipse class="royal-core-outer" cx="0" cy="0.8" rx="15.5" ry="7.1" fill="none" stroke="#F1DFB6" stroke-width="1.5" stroke-dasharray="17 7.4" stroke-linecap="round"/>
+      <ellipse class="royal-core-inner" cx="0" cy="0.8" rx="12.5" ry="5.7" fill="none" stroke="#D4B475" stroke-width="1.0" stroke-dasharray="11.5 6" stroke-linecap="round"/>
+      <g class="royal-core-notch" transform="translate(0, 0.8)">
+        <polygon points="0,-2.2 2.8,0 0,2.2 -1.7,0" fill="#F1DFB6" stroke="#0B0B0D" stroke-width="0.45"/>
+      </g>
+    </g>
+
+    <g class="royal-platform" visibility="hidden" pointer-events="none">
+      <ellipse cx="0" cy="2.6" rx="11.4" ry="4.9" fill="rgba(0,0,0,0.62)"/>
+      <g transform="translate(0, 0.8)">
+        <path d="M 0 -4.8 L 8.1 -3.1 Q 10.6 -2.3 10.6 0 Q 10.6 2.3 8.1 3.1 L 0 4.8 L -8.1 3.1 Q -10.6 2.3 -10.6 0 Q -10.6 -2.3 -8.1 -3.1 Z" fill="url(#royalObsidianBase)" stroke="${royalRimGrad}" stroke-width="1.2"/>
+        <path d="M 0 -3.55 L 6.3 -2.25 Q 8.2 -1.65 8.2 0 Q 8.2 1.65 6.3 2.25 L 0 3.55 L -6.3 2.25 Q -8.2 1.65 -8.2 0 Q -8.2 -1.65 -6.3 -2.25 Z" fill="none" stroke="${royalInnerRim}" stroke-width="0.58"/>
+        <line x1="-5.2" y1="-1.4" x2="5.2" y2="-1.4" stroke="rgba(255,255,255,0.12)" stroke-width="0.55" stroke-linecap="round"/>
+      </g>
+      <g class="royal-compass-nose" transform="translate(0, 0.8)">
+        <path d="M -1.8 -2.1 L 3.7 0 L -1.8 2.1 L -0.45 0 Z" fill="${royalBright}" stroke="#0B0B0D" stroke-width="0.48" stroke-linejoin="round"/>
+      </g>
+      <g class="royal-gaze-tick" visibility="hidden" transform="translate(0, 0.8)">
+        <path d="M 0 -1.15 L 3.3 0 L 0 1.15" fill="none" stroke="#FFFBEB" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+      </g>
+    </g>
+
+    <g class="royal-ball-fx" visibility="hidden" pointer-events="none">
+      <g class="royal-poss-arc" visibility="hidden">
+        <path d="M -6.4 4.1 Q 0 7.1 6.4 4.1" fill="none" stroke="#0B0B0D" stroke-width="2.8" stroke-linecap="round" opacity="0.7"/>
+        <path d="M -6.0 4.0 Q 0 6.8 6.0 4.0" fill="none" stroke="#F1DFB6" stroke-width="1.55" stroke-linecap="round"/>
+        <circle cx="0" cy="5.8" r="1.2" fill="#F1DFB6" stroke="#0B0B0D" stroke-width="0.38"/>
+      </g>
+      <g class="royal-pass-pulse" visibility="hidden" transform="translate(0, 0.8)">
+        <path d="M 0 -2.8 L 3.9 0 L 0 2.8" fill="none" stroke="#F1DFB6" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M 3.2 -2.1 L 6.2 0 L 3.2 2.1" fill="none" stroke="#D4B475" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.86"/>
+      </g>
+    </g>
+
+    <g class="cin-settle-wrap">
+      <g class="cin-body-root">
+        <g class="cin-torso" transform="translate(0, -14.2)">
+          <g class="cin-back-arm" transform="translate(-3.4, -9.8)">
+            <rect x="-1.6" y="-0.6" width="3.2" height="6.2" rx="1.5" fill="${limbFill}" stroke="${accentStroke}" stroke-width="0.45"/>
+            <g class="cin-back-forearm" transform="translate(0, 5.2)">
+              <rect x="-1.35" y="-0.4" width="2.7" height="5.5" rx="1.3" fill="${limbFill}" stroke="${accentStroke}" stroke-width="0.4"/>
+              <circle cx="0" cy="5.3" r="1.25" fill="${headFill}"/>
+            </g>
           </g>
-        </g>
-        <g class="cin-back-leg" transform="translate(-1.8, 0.2)">
-          <path d="M -2.2 -0.6 L 2.2 -0.6 L 1.85 6.8 L -1.85 6.8 Z" fill="${shortsFill}" stroke="${accentStroke}" stroke-width="0.4"/>
-          <g class="cin-back-shin" transform="translate(0, 6.4)">
-            <rect x="-1.5" y="-0.5" width="3.0" height="6.6" rx="1.2" fill="${limbFill}" stroke="${accentStroke}" stroke-width="0.4"/>
-            <path d="M -1.7 5.8 L 3.4 5.8 Q 4.4 6.5 3.6 7.5 L -1.8 7.5 Z" fill="${bootFill}" stroke="${rimStroke}" stroke-width="0.45"/>
+          <g class="cin-back-leg" transform="translate(-1.8, 0.2)">
+            <path d="M -2.2 -0.6 L 2.2 -0.6 L 1.85 6.8 L -1.85 6.8 Z" fill="${shortsFill}" stroke="${accentStroke}" stroke-width="0.4"/>
+            <g class="cin-back-shin" transform="translate(0, 6.4)">
+              <rect x="-1.5" y="-0.5" width="3.0" height="6.6" rx="1.2" fill="${limbFill}" stroke="${accentStroke}" stroke-width="0.4"/>
+              <path d="M -1.7 5.8 L 3.4 5.8 Q 4.4 6.5 3.6 7.5 L -1.8 7.5 Z" fill="${bootFill}" stroke="${rimStroke}" stroke-width="0.45"/>
+            </g>
           </g>
-        </g>
-        <g class="cin-core-body">
-          <path d="M -4.2 -1.6 L 4.2 -1.6 L 3.8 2.2 L -3.8 2.2 Z" fill="${shortsFill}" stroke="${accentStroke}" stroke-width="0.45"/>
-          <path d="M -5.4 -10.4 Q 0 -12.0 5.4 -10.4 L 4.1 -1.2 L -4.1 -1.2 Z" fill="${bodyFill}" stroke="${rimStroke}" stroke-width="0.65"/>
-          <path d="M -3.8 -9.8 Q 0 -10.9 3.8 -9.8 L 2.8 -2.8 L -2.8 -2.8 Z" fill="rgba(255,255,255,0.16)" pointer-events="none"/>
-          <text class="cin-jersey-txt" x="0" y="-4.6" text-anchor="middle" fill="${numFill}" font-size="4.6" font-weight="900" pointer-events="none"></text>
-        </g>
-        <g class="cin-head" transform="translate(0, -12.2)">
-          <rect x="-1.25" y="-1.6" width="2.5" height="2.4" rx="1" fill="${limbFill}"/>
-          <circle cx="0" cy="-4.3" r="3.45" fill="${headFill}" stroke="${rimStroke}" stroke-width="0.55"/>
-          <path d="M 1.0 -5.1 Q 2.7 -4.4 2.4 -2.9" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="0.6" stroke-linecap="round"/>
-          <circle cx="-1.0" cy="-5.4" r="1.0" fill="rgba(255,255,255,0.34)" pointer-events="none"/>
-        </g>
-        <g class="cin-front-leg" transform="translate(1.8, 0.2)">
-          <path d="M -2.2 -0.6 L 2.2 -0.6 L 1.85 6.8 L -1.85 6.8 Z" fill="${shortsFill}" stroke="${rimStroke}" stroke-width="0.45"/>
-          <g class="cin-front-shin" transform="translate(0, 6.4)">
-            <rect x="-1.55" y="-0.5" width="3.1" height="6.6" rx="1.2" fill="${limbFill}" stroke="${rimStroke}" stroke-width="0.45"/>
-            <path d="M -1.7 5.8 L 3.7 5.8 Q 4.7 6.5 3.9 7.5 L -1.8 7.5 Z" fill="${bootFill}" stroke="${rimStroke}" stroke-width="0.5"/>
+          <g class="cin-core-body">
+            <path class="cin-shorts-path" d="M -4.2 -1.6 L 4.2 -1.6 L 3.8 2.2 L -3.8 2.2 Z" fill="${shortsFill}" stroke="${accentStroke}" stroke-width="0.45"/>
+            <path class="cin-torso-path" d="M -5.4 -10.4 Q 0 -12.0 5.4 -10.4 L 4.1 -1.2 L -4.1 -1.2 Z" fill="${bodyFill}" stroke="${rimStroke}" stroke-width="0.65"/>
+            <path class="cin-torso-sheen" d="M -3.8 -9.8 Q 0 -10.9 3.8 -9.8 L 2.8 -2.8 L -2.8 -2.8 Z" fill="rgba(255,255,255,0.16)" pointer-events="none"/>
+            <path class="royal-jersey-plate" visibility="hidden" d="M -5.0 -10.3 Q 0 -11.7 5.0 -10.3 L 4.3 -8.7 Q 0 -9.6 -4.3 -8.7 Z" fill="#0B0B0D" fill-opacity="0.46" pointer-events="none"/>
+            <text class="cin-jersey-txt" x="0" y="-4.6" text-anchor="middle" fill="${numFill}" font-size="4.6" font-weight="900" pointer-events="none"></text>
           </g>
-        </g>
-        <g class="cin-front-arm" transform="translate(3.6, -9.8)">
-          <rect x="-1.65" y="-0.6" width="3.3" height="6.3" rx="1.5" fill="${limbFill}" stroke="${rimStroke}" stroke-width="0.45"/>
-          <g class="cin-front-forearm" transform="translate(0, 5.2)">
-            <rect x="-1.4" y="-0.4" width="2.8" height="5.6" rx="1.3" fill="${limbFill}" stroke="${rimStroke}" stroke-width="0.45"/>
-            <circle cx="0" cy="5.3" r="1.3" fill="${headFill}"/>
+          <g class="cin-head" transform="translate(0, -12.2)">
+            <rect x="-1.25" y="-1.6" width="2.5" height="2.4" rx="1" fill="${limbFill}"/>
+            <circle cx="0" cy="-4.3" r="3.45" fill="${headFill}" stroke="${rimStroke}" stroke-width="0.55"/>
+            <path d="M 1.0 -5.1 Q 2.7 -4.4 2.4 -2.9" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="0.6" stroke-linecap="round"/>
+            <circle cx="-1.0" cy="-5.4" r="1.0" fill="rgba(255,255,255,0.34)" pointer-events="none"/>
+          </g>
+          <g class="cin-front-leg" transform="translate(1.8, 0.2)">
+            <path d="M -2.2 -0.6 L 2.2 -0.6 L 1.85 6.8 L -1.85 6.8 Z" fill="${shortsFill}" stroke="${rimStroke}" stroke-width="0.45"/>
+            <g class="cin-front-shin" transform="translate(0, 6.4)">
+              <rect x="-1.55" y="-0.5" width="3.1" height="6.6" rx="1.2" fill="${limbFill}" stroke="${rimStroke}" stroke-width="0.45"/>
+              <path d="M -1.7 5.8 L 3.7 5.8 Q 4.7 6.5 3.9 7.5 L -1.8 7.5 Z" fill="${bootFill}" stroke="${rimStroke}" stroke-width="0.5"/>
+            </g>
+          </g>
+          <g class="cin-front-arm" transform="translate(3.6, -9.8)">
+            <rect x="-1.65" y="-0.6" width="3.3" height="6.3" rx="1.5" fill="${limbFill}" stroke="${rimStroke}" stroke-width="0.45"/>
+            <g class="cin-front-forearm" transform="translate(0, 5.2)">
+              <rect x="-1.4" y="-0.4" width="2.8" height="5.6" rx="1.3" fill="${limbFill}" stroke="${rimStroke}" stroke-width="0.45"/>
+              <circle cx="0" cy="5.3" r="1.3" fill="${headFill}"/>
+            </g>
           </g>
         </g>
       </g>
     </g>
+
     <g class="cin-tag" transform="translate(0, 8.8)" visibility="hidden" pointer-events="none">
       <rect class="cin-tag-rect" x="-16" y="-5.5" width="32" height="11" rx="4.5" fill="rgba(6,8,13,0.88)" stroke="${isGold ? 'rgba(250,204,21,0.55)' : 'rgba(148,163,184,0.45)'}" stroke-width="0.75"/>
       <text class="cin-tag-txt" x="0" y="2.3" text-anchor="middle" fill="${isGold ? '#FEF08A' : '#E2E8F0'}" font-size="6.4" font-weight="800"></text>
     </g>
+
+    <g class="royal-role-badge" transform="translate(0, -37.2)" visibility="hidden" pointer-events="none">
+      <rect x="-9.6" y="-4.1" width="19.2" height="8.2" rx="3.0" fill="rgba(11,11,13,0.92)" stroke="${royalAccent}" stroke-width="0.65"/>
+      <text class="royal-role-txt" x="0" y="1.65" text-anchor="middle" fill="${royalBright}" font-size="4.6" font-weight="800" letter-spacing="0.45"></text>
+    </g>
   `;
 
   return {
+    team,
     root,
     shadow: root.querySelector('.cin-shadow') as SVGEllipseElement,
     selRing: root.querySelector('.cin-sel-ring') as SVGGElement,
     alertRing: root.querySelector('.cin-alert-ring') as SVGGElement,
+    settleWrap: root.querySelector('.cin-settle-wrap') as SVGGElement,
     bodyRoot: root.querySelector('.cin-body-root') as SVGGElement,
     torso: root.querySelector('.cin-torso') as SVGGElement,
+    torsoPath: root.querySelector('.cin-torso-path') as SVGPathElement,
+    torsoSheen: root.querySelector('.cin-torso-sheen') as SVGPathElement,
+    shortsPath: root.querySelector('.cin-shorts-path') as SVGPathElement,
+    royalJerseyPlate: root.querySelector('.royal-jersey-plate') as SVGPathElement,
     head: root.querySelector('.cin-head') as SVGGElement,
     frontLeg: root.querySelector('.cin-front-leg') as SVGGElement,
     frontShin: root.querySelector('.cin-front-shin') as SVGGElement,
@@ -903,6 +1084,24 @@ function createArticulatedFigurineNode(team: 'gold' | 'silver', idx: number): Ci
     tagGroup: root.querySelector('.cin-tag') as SVGGElement,
     tagRect: root.querySelector('.cin-tag-rect') as SVGRectElement,
     tagText: root.querySelector('.cin-tag-txt') as SVGTextElement,
+    royalTrailGroup: root.querySelector('.royal-trail-group') as SVGGElement,
+    royalTrailWake: root.querySelector('.royal-trail-wake') as SVGPolygonElement,
+    royalEcho1: root.querySelector('.royal-echo-1') as SVGGElement,
+    royalEcho2: root.querySelector('.royal-echo-2') as SVGGElement,
+    royalPressureGroup: root.querySelector('.royal-pressure-group') as SVGGElement,
+    royalPressureDir: root.querySelector('.royal-pressure-dir') as SVGGElement,
+    royalActiveCore: root.querySelector('.royal-active-core') as SVGGElement,
+    royalCoreOuter: root.querySelector('.royal-core-outer') as SVGEllipseElement,
+    royalCoreInner: root.querySelector('.royal-core-inner') as SVGEllipseElement,
+    royalCoreNotch: root.querySelector('.royal-core-notch') as SVGGElement,
+    royalPlatform: root.querySelector('.royal-platform') as SVGGElement,
+    royalCompassNose: root.querySelector('.royal-compass-nose') as SVGGElement,
+    royalGazeTick: root.querySelector('.royal-gaze-tick') as SVGGElement,
+    royalBallFx: root.querySelector('.royal-ball-fx') as SVGGElement,
+    royalPossArc: root.querySelector('.royal-poss-arc') as SVGGElement,
+    royalPassPulse: root.querySelector('.royal-pass-pulse') as SVGGElement,
+    royalRoleBadge: root.querySelector('.royal-role-badge') as SVGGElement,
+    royalRoleText: root.querySelector('.royal-role-txt') as SVGTextElement,
   };
 }
 
@@ -957,20 +1156,235 @@ function applyFigurinePoseToDom(
     jerseyLabel: string;
     tagLabel: string;
     showTag: boolean;
+    royal?: RoyalFigurineVisualState;
   }
 ): void {
-  fig.root.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${depthScale.toFixed(3)})`);
+  const royal = opts.royal && opts.royal.enabled ? opts.royal : null;
+  const effectiveScale = royal ? depthScale * royal.compactScale : depthScale;
+
+  // Exact tactical anchor (x, y) is preserved unmodified
+  fig.root.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${effectiveScale.toFixed(3)})`);
   fig.root.setAttribute('opacity', opts.opacity.toFixed(2));
-  fig.selRing.setAttribute('visibility', opts.selected ? 'visible' : 'hidden');
-  fig.alertRing.setAttribute('visibility', opts.alert && !opts.selected ? 'visible' : 'hidden');
 
   const safeFace = Math.abs(facingBlend) < 0.22 ? (facingBlend >= 0 ? 0.22 : -0.22) : facingBlend;
   const dirSign = safeFace >= 0 ? 1 : -1;
+  // In Royal Cinematic mode, prevent mid-turn horizontal squishing (never flatten figurine/jersey to 0.22 width)
+  const renderFaceX = royal ? dirSign * Math.max(0.92, Math.min(1, Math.abs(facingBlend))) : safeFace;
+  const isGold = fig.team === 'gold';
 
-  fig.shadow.setAttribute('cx', (pose.shadowShiftX * dirSign).toFixed(1));
-  fig.shadow.setAttribute('rx', (9.0 * pose.shadowScaleX).toFixed(1));
+  if (royal) {
+    // STRICT CINEMATIC CAMERA ONLY: Activate Royal Cinematic Figurine layers & hide legacy rings/shadow
+    fig.selRing.setAttribute('visibility', 'hidden');
+    fig.alertRing.setAttribute('visibility', 'hidden');
+    fig.shadow.setAttribute('visibility', 'hidden');
 
-  fig.bodyRoot.setAttribute('transform', `scale(${safeFace.toFixed(3)}, 1)`);
+    // 1) Royal Compass Platform + Integrated Directional Nose + Optional Gaze Tick
+    fig.royalPlatform.setAttribute('visibility', 'visible');
+    const bodyRad = (royal.orientation.bodyAngleDeg * Math.PI) / 180;
+    const noseX = Math.cos(bodyRad) * 10.6;
+    const noseY = 0.8 + Math.sin(bodyRad) * 4.7;
+    fig.royalCompassNose.setAttribute(
+      'transform',
+      `translate(${noseX.toFixed(2)}, ${noseY.toFixed(2)}) rotate(${royal.orientation.bodyAngleDeg.toFixed(1)})`
+    );
+
+    if (royal.orientation.showGaze) {
+      const gazeRad = (royal.orientation.gazeAngleDeg * Math.PI) / 180;
+      const gx = Math.cos(gazeRad) * 12.4;
+      const gy = 0.8 + Math.sin(gazeRad) * 5.6;
+      fig.royalGazeTick.setAttribute('visibility', 'visible');
+      fig.royalGazeTick.setAttribute(
+        'transform',
+        `translate(${gx.toFixed(2)}, ${gy.toFixed(2)}) rotate(${royal.orientation.gazeAngleDeg.toFixed(1)})`
+      );
+    } else {
+      fig.royalGazeTick.setAttribute('visibility', 'hidden');
+    }
+
+    // 2) Royal Active Core (Selected vs Active; Idle stays completely clean)
+    if (royal.activeCore.visible) {
+      fig.royalActiveCore.setAttribute('visibility', 'visible');
+      fig.royalActiveCore.setAttribute(
+        'class',
+        royal.activeCore.pulseAnimated ? 'royal-active-core royal-core-pulse' : 'royal-active-core'
+      );
+      fig.royalCoreOuter.setAttribute('opacity', royal.activeCore.outerOpacity.toFixed(2));
+      fig.royalCoreOuter.setAttribute('stroke-width', royal.activeCore.mode === 'selected' ? '1.6' : '1.15');
+      fig.royalCoreInner.setAttribute('opacity', royal.activeCore.innerOpacity.toFixed(2));
+      const coreRad = (royal.activeCore.orientationAngleDeg * Math.PI) / 180;
+      const nx = Math.cos(coreRad) * 15.5;
+      const ny = 0.8 + Math.sin(coreRad) * 7.1;
+      fig.royalCoreNotch.setAttribute('visibility', royal.activeCore.mode === 'selected' ? 'visible' : 'hidden');
+      fig.royalCoreNotch.setAttribute(
+        'transform',
+        `translate(${nx.toFixed(2)}, ${ny.toFixed(2)}) rotate(${royal.activeCore.orientationAngleDeg.toFixed(1)})`
+      );
+    } else {
+      fig.royalActiveCore.setAttribute('visibility', 'hidden');
+      fig.royalActiveCore.setAttribute('class', 'royal-active-core');
+    }
+
+    // 3) Kinetic Motion Trail + 1-2 Low-Opacity Echoes (speed-responsive, clears when stopped)
+    if (royal.motionTrail.visible) {
+      const tr = royal.motionTrail;
+      const trRad = (tr.trailAngleDeg * Math.PI) / 180;
+      const tipX = 3.2 + tr.length;
+      fig.royalTrailGroup.setAttribute('visibility', 'visible');
+      fig.royalTrailWake.setAttribute('points', `3,-4.1 ${tipX.toFixed(1)},0 3,4.1`);
+      fig.royalTrailWake.setAttribute('transform', `rotate(${tr.trailAngleDeg.toFixed(1)})`);
+      fig.royalTrailWake.setAttribute('opacity', tr.opacity.toFixed(3));
+
+      if (tr.echoCount >= 1) {
+        const ex1 = Math.cos(trRad) * tr.echoSpacing;
+        const ey1 = Math.sin(trRad) * tr.echoSpacing * 0.46;
+        fig.royalEcho1.setAttribute('visibility', 'visible');
+        fig.royalEcho1.setAttribute('transform', `translate(${ex1.toFixed(1)}, ${ey1.toFixed(1)})`);
+        fig.royalEcho1.setAttribute('opacity', tr.echoOpacity.toFixed(3));
+      } else {
+        fig.royalEcho1.setAttribute('visibility', 'hidden');
+      }
+
+      if (tr.echoCount >= 2) {
+        const ex2 = Math.cos(trRad) * tr.echoSpacing * 1.95;
+        const ey2 = Math.sin(trRad) * tr.echoSpacing * 1.95 * 0.46;
+        fig.royalEcho2.setAttribute('visibility', 'visible');
+        fig.royalEcho2.setAttribute('transform', `translate(${ex2.toFixed(1)}, ${ey2.toFixed(1)})`);
+        fig.royalEcho2.setAttribute('opacity', (tr.echoOpacity * 0.56).toFixed(3));
+      } else {
+        fig.royalEcho2.setAttribute('visibility', 'hidden');
+      }
+    } else {
+      fig.royalTrailGroup.setAttribute('visibility', 'hidden');
+      fig.royalEcho1.setAttribute('visibility', 'hidden');
+      fig.royalEcho2.setAttribute('visibility', 'hidden');
+    }
+
+    // 4) Ball Interaction Feedback (Possession foot crescent, Pass directional pulse, Receive settling)
+    if (royal.ball.showPossession || royal.ball.showPassPulse) {
+      fig.royalBallFx.setAttribute('visibility', 'visible');
+      if (royal.ball.showPossession) {
+        fig.royalPossArc.setAttribute('visibility', 'visible');
+        fig.royalPossArc.setAttribute('opacity', royal.ball.possessionOpacity.toFixed(2));
+      } else {
+        fig.royalPossArc.setAttribute('visibility', 'hidden');
+      }
+
+      if (royal.ball.showPassPulse) {
+        const pRad = (royal.ball.passAngleDeg * Math.PI) / 180;
+        const px = Math.cos(pRad) * 11.8;
+        const py = 0.8 + Math.sin(pRad) * 5.3;
+        fig.royalPassPulse.setAttribute('visibility', 'visible');
+        fig.royalPassPulse.setAttribute('opacity', royal.ball.passPulseOpacity.toFixed(3));
+        fig.royalPassPulse.setAttribute(
+          'transform',
+          `translate(${px.toFixed(2)}, ${py.toFixed(2)}) rotate(${royal.ball.passAngleDeg.toFixed(1)}) scale(${royal.ball.passPulseScale.toFixed(3)})`
+        );
+      } else {
+        fig.royalPassPulse.setAttribute('visibility', 'hidden');
+      }
+    } else {
+      fig.royalBallFx.setAttribute('visibility', 'hidden');
+      fig.royalPossArc.setAttribute('visibility', 'hidden');
+      fig.royalPassPulse.setAttribute('visibility', 'hidden');
+    }
+
+    // Subtle receive compression around ground anchor (0, 0) without moving (x, y)
+    if (royal.ball.isReceiving && (royal.ball.receiveScaleX !== 1 || royal.ball.receiveScaleY !== 1)) {
+      fig.settleWrap.setAttribute(
+        'transform',
+        `scale(${royal.ball.receiveScaleX.toFixed(3)}, ${royal.ball.receiveScaleY.toFixed(3)})`
+      );
+    } else {
+      fig.settleWrap.setAttribute('transform', '');
+    }
+
+    // 5) Pressure & Defensive 4-Bracket State
+    if (royal.pressure.active) {
+      fig.royalPressureGroup.setAttribute('visibility', 'visible');
+      fig.royalPressureGroup.setAttribute('opacity', royal.pressure.intensity.toFixed(2));
+      const prRad = (royal.pressure.targetAngleDeg * Math.PI) / 180;
+      const prx = Math.cos(prRad) * 17.8;
+      const pry = 0.8 + Math.sin(prRad) * 8.1;
+      fig.royalPressureDir.setAttribute(
+        'transform',
+        `translate(${prx.toFixed(2)}, ${pry.toFixed(2)}) rotate(${royal.pressure.targetAngleDeg.toFixed(1)})`
+      );
+    } else {
+      fig.royalPressureGroup.setAttribute('visibility', 'hidden');
+    }
+
+    // 6) Refined Royal Champagne Gold / Platinum Silver jersey depth + crisp Obsidian trim
+    fig.torsoPath.setAttribute('fill', isGold ? 'url(#royalGoldBody)' : 'url(#royalSilverBody)');
+    fig.torsoPath.setAttribute('stroke', isGold ? '#F1DFB6' : '#E2E8F0');
+    fig.torsoPath.setAttribute('stroke-width', '0.75');
+    fig.torsoSheen.setAttribute('visibility', 'hidden');
+    fig.shortsPath.setAttribute('fill', isGold ? 'url(#royalObsidianShorts)' : 'url(#cinSilverShorts)');
+    fig.shortsPath.setAttribute('stroke', isGold ? '#9E7D3F' : '#64748B');
+    fig.royalJerseyPlate.setAttribute('visibility', 'visible');
+
+    // 7) Signature Jersey Number (high contrast, 1/2/3-char responsive sizing, un-mirrored)
+    fig.jerseyTxt.textContent = royal.jersey.text;
+    fig.jerseyTxt.setAttribute('y', royal.jersey.yOffset.toFixed(2));
+    fig.jerseyTxt.setAttribute('font-size', royal.jersey.fontSize.toFixed(2));
+    fig.jerseyTxt.setAttribute('letter-spacing', royal.jersey.letterSpacing.toFixed(2));
+    fig.jerseyTxt.setAttribute('fill', royal.jersey.fill);
+    fig.jerseyTxt.setAttribute('stroke', royal.jersey.stroke);
+    fig.jerseyTxt.setAttribute('stroke-width', royal.jersey.strokeWidth.toFixed(2));
+    fig.jerseyTxt.setAttribute('stroke-opacity', royal.jersey.strokeOpacity.toFixed(2));
+    fig.jerseyTxt.setAttribute('paint-order', 'stroke fill');
+    fig.jerseyTxt.setAttribute('transform', renderFaceX < 0 ? 'scale(-1, 1)' : '');
+
+    // 8) Optional Compact Role Badge positioned cleanly above head (selected player or high uncrowded zoom only)
+    if (royal.roleBadge.visible) {
+      fig.royalRoleBadge.setAttribute('visibility', 'visible');
+      fig.royalRoleBadge.setAttribute('transform', 'translate(0, -37.2)');
+      fig.royalRoleText.textContent = royal.roleBadge.label;
+    } else {
+      fig.royalRoleBadge.setAttribute('visibility', 'hidden');
+    }
+  } else {
+    // LEGACY TOP-DOWN / WIDE CAMERA MODE — 100% UNCHANGED APPEARANCE
+    fig.royalPlatform.setAttribute('visibility', 'hidden');
+    fig.royalGazeTick.setAttribute('visibility', 'hidden');
+    fig.royalActiveCore.setAttribute('visibility', 'hidden');
+    fig.royalActiveCore.setAttribute('class', 'royal-active-core');
+    fig.royalTrailGroup.setAttribute('visibility', 'hidden');
+    fig.royalEcho1.setAttribute('visibility', 'hidden');
+    fig.royalEcho2.setAttribute('visibility', 'hidden');
+    fig.royalBallFx.setAttribute('visibility', 'hidden');
+    fig.royalPossArc.setAttribute('visibility', 'hidden');
+    fig.royalPassPulse.setAttribute('visibility', 'hidden');
+    fig.royalPressureGroup.setAttribute('visibility', 'hidden');
+    fig.royalRoleBadge.setAttribute('visibility', 'hidden');
+    fig.royalJerseyPlate.setAttribute('visibility', 'hidden');
+    fig.torsoSheen.setAttribute('visibility', 'visible');
+    fig.settleWrap.setAttribute('transform', '');
+
+    fig.shadow.setAttribute('visibility', 'visible');
+    fig.selRing.setAttribute('visibility', opts.selected ? 'visible' : 'hidden');
+    fig.alertRing.setAttribute('visibility', opts.alert && !opts.selected ? 'visible' : 'hidden');
+    fig.shadow.setAttribute('cx', (pose.shadowShiftX * dirSign).toFixed(1));
+    fig.shadow.setAttribute('rx', (9.0 * pose.shadowScaleX).toFixed(1));
+
+    fig.torsoPath.setAttribute('fill', isGold ? 'url(#cinGoldBody)' : 'url(#cinSilverBody)');
+    fig.torsoPath.setAttribute('stroke', isGold ? '#FEF08A' : '#E2E8F0');
+    fig.torsoPath.setAttribute('stroke-width', '0.65');
+    fig.shortsPath.setAttribute('fill', isGold ? 'url(#cinGoldShorts)' : 'url(#cinSilverShorts)');
+    fig.shortsPath.setAttribute('stroke', isGold ? '#CA8A04' : '#64748B');
+
+    fig.jerseyTxt.textContent = opts.jerseyLabel;
+    fig.jerseyTxt.setAttribute('y', '-4.6');
+    fig.jerseyTxt.setAttribute('font-size', '4.6');
+    fig.jerseyTxt.setAttribute('letter-spacing', '0');
+    fig.jerseyTxt.setAttribute('fill', isGold ? '#1c1404' : '#0f172a');
+    fig.jerseyTxt.removeAttribute('stroke');
+    fig.jerseyTxt.removeAttribute('stroke-width');
+    fig.jerseyTxt.removeAttribute('stroke-opacity');
+    fig.jerseyTxt.removeAttribute('paint-order');
+    fig.jerseyTxt.setAttribute('transform', safeFace < 0 ? 'scale(-1, 1)' : '');
+  }
+
+  fig.bodyRoot.setAttribute('transform', `scale(${renderFaceX.toFixed(3)}, 1)`);
   fig.torso.setAttribute('transform', `translate(0, ${(-14.2 + pose.bobY).toFixed(2)}) rotate(${pose.torsoLean.toFixed(1)})`);
   fig.head.setAttribute('transform', `translate(0, -12.2) rotate(${pose.headTilt.toFixed(1)})`);
 
@@ -984,15 +1398,23 @@ function applyFigurinePoseToDom(
   fig.backArm.setAttribute('transform', `translate(-3.4, -9.8) rotate(${pose.backArm.toFixed(1)})`);
   fig.backForearm.setAttribute('transform', `translate(0, 5.2) rotate(${(-pose.backElbow).toFixed(1)})`);
 
-  // Keep chest jersey number readable (un-mirrored if facing left)
-  fig.jerseyTxt.textContent = opts.jerseyLabel;
-  fig.jerseyTxt.setAttribute('transform', safeFace < 0 ? 'scale(-1, 1)' : '');
-
   if (opts.showTag && opts.tagLabel) {
     const w = clampNum(opts.tagLabel.length * 4.4 + 12, 24, 62);
     fig.tagGroup.setAttribute('visibility', 'visible');
+    fig.tagGroup.setAttribute('transform', royal ? 'translate(0, 10.2)' : 'translate(0, 8.8)');
     fig.tagRect.setAttribute('x', (-w / 2).toFixed(1));
     fig.tagRect.setAttribute('width', w.toFixed(1));
+    fig.tagRect.setAttribute(
+      'stroke',
+      royal
+        ? isGold
+          ? 'rgba(212,180,117,0.62)'
+          : 'rgba(148,163,184,0.48)'
+        : isGold
+        ? 'rgba(250,204,21,0.55)'
+        : 'rgba(148,163,184,0.45)'
+    );
+    fig.tagText.setAttribute('fill', royal ? (isGold ? '#F1DFB6' : '#E2E8F0') : isGold ? '#FEF08A' : '#E2E8F0');
     fig.tagText.textContent = opts.tagLabel;
   } else {
     fig.tagGroup.setAttribute('visibility', 'hidden');
@@ -1044,6 +1466,30 @@ class TacticsStudioController {
   private focusMineOnly = false;
   private captainTab: CaptainToolTab = 'smart';
 
+  // Workstream A & B: Tactical Intelligence Hub + Pro Panel Sub-Navigation State
+  private intelTab: 'formation' | 'counter' | 'advisor' | 'academy' = 'formation';
+  private intelOpponentStyle: OpponentStyleId = 'opp_high_press';
+  private intelMatchState: MatchStateId = 'even';
+  private intelSquadTrait: SquadTraitId = 'balanced';
+  private intelAcademyView: 'techniques' | 'styles' | 'lessons' = 'techniques';
+  private intelTechCat: 'all' | TacticalTechniqueCategory = 'all';
+  private intelLessonLevel: 'all' | LessonLevel = 'all';
+  private proPlansSubTab: 'phases' | 'counter' | 'advisor' | 'styles' = 'phases';
+  private proMovesSubTab: 'controls' | 'techniques' = 'controls';
+  private proLearnSubTab: 'scenarios' | 'lessons' = 'scenarios';
+  private proMoreOpen = false;
+
+  // Coach Philosophy & Tactical Identity System State
+  private activeIdentityId: string | null = this.prefs.activeIdentityId || null;
+  private activeIdentityPhase: IdentityPlaybackPhase = 'attack';
+  private coachHubRoute: CoachHubRoute = 'formation';
+  private selectedCoachId: CoachId = 'guardiola';
+  private selectedCoachFormat: CoreTacticalFormatId = '6v6';
+  private inspectedIdentityId: string | null = null;
+  private identityDetailTab: IdentityDetailTab = 'overview';
+  private selectedIdentityRoleSlotId: string | null = null;
+  private studioLang: TacticsLang = getSavedTacticsLang();
+
   // Unified rAF Timeline & Animation Engine
   private sequence: TacticalSequence;
   private timelineMetrics: TimelineMetrics = buildTimelineMetrics([]);
@@ -1057,7 +1503,15 @@ class TacticsStudioController {
   private singleStepStopMs: number | null = null;
   private waitingForSpeech = false;
   private lastSpokenFrameIdx = -1;
-  private speechSafetyTimer: number | null = null;
+  private readonly speechEngine = new TacticalSpeechScheduler();
+  private readonly optionalAudio = new OptionalScenarioAudioPlayer();
+  private readonly sfxEngine = new TacticalSfxEngine();
+  private activeHighlight: SpeechHighlightState | null = null;
+  private activeRecordedScenarioAudio = false;
+  private lastWhooshFrameIdx = -1;
+  private voiceErrorToastShown = false;
+  private voiceLiveStatusState: 'idle' | 'speaking' | 'muted' | 'error' = 'idle';
+  private voiceLiveStatusMessage = '';
 
   // Live animation visual state (arrows, ball arc loft, spin & comet trail)
   private arrowRevealT = 1;
@@ -1071,6 +1525,8 @@ class TacticsStudioController {
   private cinCache: CinematicDomCache | null = null;
   private ourFacings: number[] = [];
   private oppFacings: number[] = [];
+  private ourBodyAngles: number[] = [];
+  private oppBodyAngles: number[] = [];
   private ourLocalTs: number[] = [];
   private oppLocalTs: number[] = [];
   private lastRawMoveWindowT = 1;
@@ -1204,6 +1660,7 @@ class TacticsStudioController {
   public onTabDeactivated(): void {
     this.pause();
     this.stopSpeech();
+    this.closeVoiceSettingsModal();
     if (this.isProFullscreen) {
       this.exitProFullscreen();
     }
@@ -1358,6 +1815,14 @@ class TacticsStudioController {
     if (!(['5v5', '6v6', '7v7', '11v11'] as PitchSizeId[]).includes(sz)) return;
     if (sz === this.prefs.size) return;
     this.prefs.size = sz;
+    const activeId = getIdentityById(this.activeIdentityId);
+    if (activeId && activeId.formatId !== sz) {
+      this.activeIdentityId = null;
+      this.prefs.activeIdentityId = null;
+    }
+    if (isCoreTacticalFormat(sz)) {
+      this.selectedCoachFormat = sz;
+    }
     savePrefs(this.prefs);
     this.activeScenarioId = null;
     this.activeComparisonId = null;
@@ -1373,6 +1838,11 @@ class TacticsStudioController {
     const valid = FORMATIONS_CATALOG[size].some((f) => f.id === formationId);
     if (!valid) return;
     this.prefs.formationBySize[size] = formationId;
+    const activeId = getIdentityById(this.activeIdentityId);
+    if (activeId && (activeId.formatId !== size || activeId.formationId !== formationId)) {
+      this.activeIdentityId = null;
+      this.prefs.activeIdentityId = null;
+    }
     savePrefs(this.prefs);
 
     if (size === '6v6' && this.ctx) {
@@ -1450,33 +1920,161 @@ class TacticsStudioController {
     return false;
   }
 
+  private rebuildTimelineMetrics(): void {
+    const frames = this.sequence?.frames || [];
+    const effectiveFrames = frames.map((f) => {
+      const baseDur = Math.max(1200, f.durationMs || 2500);
+      if (!this.voiceEnabled || !this.speechEngine.isSupported()) {
+        return f;
+      }
+      const estMs = this.speechEngine.estimateDurationMs(f.narration || '', this.speed);
+      const scaledForSpeed = Math.round(estMs * this.speed);
+      return { ...f, durationMs: Math.max(baseDur, scaledForSpeed) };
+    });
+    this.timelineMetrics = buildTimelineMetrics(effectiveFrames);
+  }
+
   private setActiveSequence(seq: TacticalSequence): void {
     this.sequence = seq;
-    this.timelineMetrics = buildTimelineMetrics(seq.frames);
+    this.rebuildTimelineMetrics();
     this.frameIdx = 0;
     this.timelineElapsedMs = 0;
     this.singleStepStopMs = null;
     this.waitingForSpeech = false;
     this.lastSpokenFrameIdx = -1;
+    this.lastWhooshFrameIdx = -1;
+    this.activeHighlight = null;
     this.applyFrameImmediate(0);
+  }
+
+  private getMatchingActiveIdentity() {
+    const id = getIdentityById(this.activeIdentityId);
+    if (!id) return undefined;
+    if (id.formatId !== this.prefs.size || id.formationId !== this.getCurrentFormationId()) {
+      return undefined;
+    }
+    return id;
+  }
+
+  private getCoachHubState(): CoachHubRenderState {
+    return {
+      lang: this.studioLang,
+      route: this.coachHubRoute,
+      currentSize: this.prefs.size,
+      currentFormationId: this.getCurrentFormationId(),
+      selectedCoachId: this.selectedCoachId,
+      selectedCoachFormat: this.selectedCoachFormat,
+      inspectedIdentityId: this.inspectedIdentityId,
+      activeIdentityId: this.getMatchingActiveIdentity()?.identityId || null,
+      activePhase: this.activeIdentityPhase,
+      detailTab: this.identityDetailTab,
+      selectedRoleSlotId: this.selectedIdentityRoleSlotId,
+    };
+  }
+
+  public setStudioLanguage(lang: TacticsLang, emitEvent = true): void {
+    const next = setSavedTacticsLang(lang);
+    if (next === this.studioLang && !emitEvent) return;
+    this.studioLang = next;
+    const activeId = this.getMatchingActiveIdentity();
+    if (activeId && !this.activeScenarioId && !this.activeComparisonId) {
+      const wasPlaying = this.isPlaying;
+      this.pause();
+      this.setActiveSequence(buildTacticalIdentitySequence(activeId, this.activeIdentityPhase, this.studioLang));
+      if (wasPlaying && !this.isMotionReduced()) this.play();
+    }
+    this.renderAll();
+    if (emitEvent) {
+      window.dispatchEvent(new CustomEvent('maydan:langChanged', { detail: { lang: next } }));
+    }
+  }
+
+  public applyTacticalIdentity(
+    identityId: string,
+    autoPlay = true,
+    phaseOverride?: IdentityPlaybackPhase
+  ): void {
+    const identity = getIdentityById(identityId);
+    if (!identity) return;
+    this.pause();
+    if (this.viewMode !== 'studio' && this.viewMode !== 'cinematic') {
+      this.viewMode = 'studio';
+    }
+    const prevSize = this.prefs.size;
+    this.prefs.size = identity.formatId;
+    this.prefs.formationBySize[identity.formatId] = identity.formationId;
+    this.activeIdentityId = identity.identityId;
+    this.prefs.activeIdentityId = identity.identityId;
+    this.inspectedIdentityId = identity.identityId;
+    this.selectedCoachId = identity.primaryCoachId;
+    this.selectedCoachFormat = identity.formatId;
+    this.activeIdentityPhase = phaseOverride || mapStudioPhaseToIdentityPhase(this.phase);
+    this.phase =
+      this.activeIdentityPhase === 'defend'
+        ? 'defend'
+        : this.activeIdentityPhase === 'transition'
+        ? 'gegenpress'
+        : 'attack';
+    this.activeScenarioId = null;
+    this.activeComparisonId = null;
+    this.spotlightSlotIdx = null;
+    this.spotlightInfo = null;
+    savePrefs(this.prefs);
+
+    if (identity.formatId === '6v6' && this.ctx) {
+      const t = this.ctx.getTactics();
+      this.ctx.setTactics({ formation: identity.formationId, slots: { ...(t.slots || {}) } });
+    }
+    if (prevSize !== identity.formatId) {
+      window.dispatchEvent(new CustomEvent('maydan:pitchSizeChanged', { detail: { size: identity.formatId } }));
+    }
+
+    this.setActiveSequence(buildTacticalIdentitySequence(identity, this.activeIdentityPhase, this.studioLang));
+    this.renderAll();
+    if (autoPlay && !this.isMotionReduced()) {
+      this.play();
+    }
+    this.ctx?.toast(tCoach('toastIdentityApplied', this.studioLang));
+  }
+
+  public clearTacticalIdentity(): void {
+    if (!this.activeIdentityId) return;
+    this.activeIdentityId = null;
+    this.prefs.activeIdentityId = null;
+    savePrefs(this.prefs);
+    this.loadCurrentPhaseSequence(false);
+    this.renderAll();
+    this.ctx?.toast(tCoach('toastIdentityCleared', this.studioLang));
   }
 
   private loadCurrentPhaseSequence(autoPlay: boolean): void {
     this.pause();
     const formId = this.getCurrentFormationId();
-    this.setActiveSequence(getFormationPhaseSequence(this.prefs.size, formId, this.phase));
+    const activeId = this.getMatchingActiveIdentity();
+    if (activeId) {
+      this.activeIdentityPhase = mapStudioPhaseToIdentityPhase(this.phase);
+      this.setActiveSequence(buildTacticalIdentitySequence(activeId, this.activeIdentityPhase, this.studioLang));
+    } else {
+      this.setActiveSequence(getFormationPhaseSequence(this.prefs.size, formId, this.phase));
+    }
     if (autoPlay && !this.isMotionReduced()) {
       this.play();
     }
   }
 
   private loadScenario(scenarioId: string): void {
-    const sc = TACTICAL_SCENARIOS_10.find((s) => s.id === scenarioId);
+    const sc = getScenarioByIdMulti(scenarioId) || getScenarioById(scenarioId);
     if (!sc) return;
     this.pause();
     if (this.viewMode !== 'cinematic') this.viewMode = 'studio';
-    this.prefs.size = '6v6';
+    const targetSize: PitchSizeId = sc.size || '6v6';
+    this.prefs.size = targetSize;
+    if (sc.formationId && FORMATIONS_CATALOG[targetSize].some((f) => f.id === sc.formationId)) {
+      this.prefs.formationBySize[targetSize] = sc.formationId;
+    }
+    savePrefs(this.prefs);
     this.activeScenarioId = sc.id;
+    this.optionalAudio.preloadProbeScenario(sc.id);
     this.activeComparisonId = null;
     this.spotlightSlotIdx = null;
     this.spotlightInfo = null;
@@ -1484,8 +2082,8 @@ class TacticsStudioController {
       id: sc.id,
       title: `${sc.icon} ${sc.title}`,
       subtitle: sc.summary,
-      size: '6v6',
-      offsideEnabled: false,
+      size: targetSize,
+      offsideEnabled: PITCH_SIZE_META[targetSize].offside,
       frames: sc.frames,
     });
     this.renderAll();
@@ -1704,6 +2302,20 @@ class TacticsStudioController {
       }
     }
 
+    if (frameChanged && this.isPlaying) {
+      this.sfxEngine.playFrameClick();
+    }
+    if (
+      this.isPlaying &&
+      sample.frameIdx > 0 &&
+      ballDist >= 8 &&
+      ballMoveT > 0.05 &&
+      this.lastWhooshFrameIdx !== sample.frameIdx
+    ) {
+      this.lastWhooshFrameIdx = sample.frameIdx;
+      this.sfxEngine.playBallWhoosh();
+    }
+
     if (frameChanged || forceTextRender) {
       this.renderNarrationAndTimeline();
       this.renderYourRoleCard();
@@ -1720,10 +2332,90 @@ class TacticsStudioController {
     const frame = this.sequence.frames[this.frameIdx];
     this.lastSpokenFrameIdx = this.frameIdx;
     if (!frame?.narration) return;
-    this.waitingForSpeech = true;
-    this.speakText(frame.narration, () => {
+
+    // If an optional recorded MP3 (from public/audio/) is already playing across frames, don't interrupt it
+    if (this.activeRecordedScenarioAudio && this.optionalAudio.isPlaying()) {
+      return;
+    }
+
+    // Optional static MP3 check (isolated & non-blocking: only tries MP3 if already verified available,
+    // otherwise starts speechSynthesis IMMEDIATELY without any network wait or delay)
+    const isDataSaver = typeof document !== 'undefined' && document.body.classList.contains('data-saver');
+    if (!isDataSaver && this.activeScenarioId) {
+      this.optionalAudio.preloadProbeScenario(this.activeScenarioId);
+    }
+    const verifiedUrl =
+      !isDataSaver && this.frameIdx === 0
+        ? this.optionalAudio.getVerifiedScenarioUrl(this.activeScenarioId)
+        : null;
+
+    if (verifiedUrl && !this.optionalAudio.isUrlKnownMissing(verifiedUrl)) {
+      const rate = computeLinkedSpeechRate(this.speechEngine.getSettings().rate, this.speed, false);
       this.waitingForSpeech = false;
-    });
+      void this.optionalAudio
+        .tryPlay(verifiedUrl, rate, {
+          onPlayStarted: () => {
+            this.activeRecordedScenarioAudio = true;
+            this.setVoiceLiveStatus('speaking', 'يتحدث الآن (ملف صوتي MP3)');
+          },
+          onEnded: () => {
+            this.activeRecordedScenarioAudio = false;
+            this.setVoiceLiveStatus(this.voiceEnabled ? 'idle' : 'muted');
+          },
+        })
+        .then((started) => {
+          if (!started && this.voiceEnabled && this.lastSpokenFrameIdx === this.frameIdx) {
+            this.speakFrameWithSync(frame.narration, false);
+          }
+        });
+      return;
+    }
+
+    this.speakFrameWithSync(frame.narration, false);
+  }
+
+  private speakFrameWithSync(rawText: string, notifyIfMissingVoice: boolean): void {
+    // Always hold timeline frame transition while Web Speech is actively speaking
+    this.waitingForSpeech = this.isPlaying && this.isSpeechSupported();
+    const speakLang: 'ar' | 'en' = this.getMatchingActiveIdentity() ? this.studioLang : 'ar';
+
+    void this.speechEngine.speakFrame(
+      rawText,
+      this.speed,
+      {
+        onStart: () => {
+          this.setVoiceLiveStatus('speaking', speakLang === 'en' ? 'Speaking now...' : 'يتحدث الآن...');
+        },
+        onHighlight: (hl) => {
+          this.activeHighlight = hl;
+          this.updateLiveSpeechHighlightDom();
+        },
+        onError: (msgAr) => {
+          this.waitingForSpeech = false;
+          this.setVoiceLiveStatus('error', `خطأ المتصفح: ${msgAr}`);
+          if (notifyIfMissingVoice || !this.voiceErrorToastShown) {
+            this.voiceErrorToastShown = true;
+            this.ctx?.toast(msgAr);
+          }
+        },
+        onComplete: (res: SpeechRunResult) => {
+          this.waitingForSpeech = false;
+          this.activeHighlight = null;
+          this.updateLiveSpeechHighlightDom();
+          if (res.reason !== 'error' && res.reason !== 'unsupported') {
+            this.setVoiceLiveStatus(this.voiceEnabled ? 'idle' : 'muted');
+          }
+          if (res.spoken) {
+            // Refresh calibrated duration estimates cleanly without interrupting current playback
+            this.rebuildTimelineMetrics();
+            const totalSec = Math.max(1, Math.round(this.timelineMetrics.totalMs / 1000));
+            const totalEl = document.getElementById('tacTimeTotal');
+            if (totalEl) totalEl.textContent = this.formatClock(totalSec);
+          }
+        },
+      },
+      speakLang
+    );
   }
 
   private runTimelineTick = (now: number): void => {
@@ -1758,7 +2450,7 @@ class TacticsStudioController {
     const reduced = this.isMotionReduced();
     let nextElapsed = this.timelineElapsedMs + dt * this.speed;
 
-    // Hold cleanly at end of current frame segment while Arabic voice is still reading
+    // True Voice-Drives-Motion Sync: hold cleanly at end of current frame segment while voice is still speaking
     if (this.waitingForSpeech) {
       const segStart = this.timelineMetrics.segmentStarts[this.frameIdx] || 0;
       const segDur = this.timelineMetrics.segmentDurations[this.frameIdx] || 2500;
@@ -1772,6 +2464,7 @@ class TacticsStudioController {
       this.isPlaying = false;
       this.rafId = null;
       this.applyTimelineAt(this.timelineMetrics.totalMs, true);
+      this.sfxEngine.playWhistle('end');
       this.renderTimelineButtons();
       return;
     }
@@ -1820,19 +2513,38 @@ class TacticsStudioController {
     this.rafId = requestAnimationFrame(this.runTimelineTick);
   }
 
-  private play(): void {
+  private play(fromGesture = false): void {
     if (this.sequence.frames.length === 0) return;
+    if (fromGesture) {
+      this.sfxEngine.unlockFromGesture();
+      // Enable voice narration automatically when user explicitly clicks Play / Replay
+      if (this.isSpeechSupported()) {
+        this.voiceEnabled = true;
+      }
+    }
     this.cancelRaf();
     this.singleStepStopMs = null;
+    this.rebuildTimelineMetrics();
+    const startingFromBeginning =
+      this.timelineElapsedMs < 80 || this.timelineElapsedMs >= this.timelineMetrics.totalMs - 40;
     if (this.timelineElapsedMs >= this.timelineMetrics.totalMs - 40) {
       this.timelineElapsedMs = 0;
       this.applyTimelineAt(0, true);
     }
     this.waitingForSpeech = false;
     this.lastSpokenFrameIdx = -1;
+    this.lastWhooshFrameIdx = -1;
     this.isPlaying = true;
     this.lastRafTs = performance.now();
-    this.renderTimelineButtons();
+    if (startingFromBeginning) {
+      this.sfxEngine.playWhistle('start');
+    }
+    // CRITICAL BROWSER GESTURE FIX: invoke the first speechSynthesis.speak() synchronously inside
+    // the user's click event handler (before requestAnimationFrame) so mobile/desktop browsers never block audio.
+    if (fromGesture && this.voiceEnabled && this.isSpeechSupported()) {
+      this.triggerVoiceForCurrentFrame();
+    }
+    this.renderNarrationAndTimeline();
     this.rafId = requestAnimationFrame(this.runTimelineTick);
   }
 
@@ -1845,85 +2557,234 @@ class TacticsStudioController {
     this.renderTimelineButtons();
   }
 
-  private replay(): void {
+  private replay(fromGesture = false): void {
     this.pause();
     this.timelineElapsedMs = 0;
     this.applyTimelineAt(0, true);
-    this.play();
+    this.play(fromGesture);
   }
 
   private stepPrev(): void {
+    this.sfxEngine.unlockFromGesture();
     this.pause();
     const prev = this.frameIdx > 0 ? this.frameIdx - 1 : this.sequence.frames.length - 1;
     this.goToFrame(prev, true);
-    if (this.voiceEnabled) this.speakText(this.sequence.frames[prev]?.narration || '');
+    this.sfxEngine.playFrameClick();
+    if (this.voiceEnabled) {
+      this.speakText(this.sequence.frames[prev]?.narration || '', false);
+    }
   }
 
   private stepNext(): void {
+    this.sfxEngine.unlockFromGesture();
     this.pause();
     const next = (this.frameIdx + 1) % this.sequence.frames.length;
     this.goToFrame(next, true);
-    if (this.voiceEnabled) this.speakText(this.sequence.frames[next]?.narration || '');
+    this.sfxEngine.playFrameClick();
+    if (this.voiceEnabled) {
+      this.speakText(this.sequence.frames[next]?.narration || '', false);
+    }
   }
 
-  // ==================== SYNCHRONIZED READING CADENCE & WEB AUDIO CUES ====================
+  // ==================== TACTICAL VOICE ENGINE (WEB SPEECH API + OPTIONAL MP3) ====================
 
   private isSpeechSupported(): boolean {
-    return typeof window !== 'undefined';
+    return this.speechEngine.isSupported();
   }
 
   private initSpeechVoices(): void {
-    // No browser speechSynthesis voice initialization required (pure synchronized text + Web Audio cues)
+    const settings = this.speechEngine.getSettings();
+    this.sfxEngine.setEnabled(settings.sfxEnabled);
+    this.optionalAudio.preloadProbeScenario(ROLE_10_SCENARIO_ID);
+    this.speechEngine.onVoicesChanged(() => {
+      this.renderVoiceSettingsModal();
+      this.renderTimelineButtons();
+    });
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          this.stopSpeech();
+        }
+      });
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', () => {
+        this.stopSpeech();
+      });
+    }
+  }
+
+  private setVoiceLiveStatus(
+    state: 'idle' | 'speaking' | 'muted' | 'error',
+    customMsg?: string
+  ): void {
+    this.voiceLiveStatusState = state;
+    this.voiceLiveStatusMessage = customMsg || '';
+    const statusEl = document.getElementById('tacVoiceLiveStatus');
+    if (!statusEl) return;
+
+    if (!this.isSpeechSupported()) {
+      statusEl.textContent = 'خطأ المتصفح: النطق غير مدعوم';
+      statusEl.style.color = '#fca5a5';
+      statusEl.style.borderColor = 'rgba(248,113,113,0.45)';
+      return;
+    }
+
+    if (state === 'speaking') {
+      statusEl.textContent = customMsg || '🔊 يتحدث الآن...';
+      statusEl.style.color = '#86efac';
+      statusEl.style.borderColor = 'rgba(34,197,94,0.5)';
+    } else if (state === 'error') {
+      statusEl.textContent = customMsg || '⚠️ خطأ المتصفح في تشغيل الصوت';
+      statusEl.style.color = '#fca5a5';
+      statusEl.style.borderColor = 'rgba(248,113,113,0.45)';
+    } else if (state === 'muted' || !this.voiceEnabled) {
+      statusEl.textContent = customMsg || '🔇 مكتوم (اضغط «اختبر الصوت الآن» أو زر الصوت للتشغيل)';
+      statusEl.style.color = '#fde047';
+      statusEl.style.borderColor = 'rgba(250,204,21,0.38)';
+    } else {
+      statusEl.textContent = customMsg || '✓ جاهز للنطق';
+      statusEl.style.color = '#e4e4e7';
+      statusEl.style.borderColor = 'rgba(255,255,255,0.18)';
+    }
   }
 
   private stopSpeech(): void {
-    if (this.speechSafetyTimer !== null) {
-      window.clearTimeout(this.speechSafetyTimer);
-      this.speechSafetyTimer = null;
-    }
+    this.speechEngine.cancel();
+    this.optionalAudio.stop();
+    this.activeRecordedScenarioAudio = false;
     this.waitingForSpeech = false;
+    this.activeHighlight = null;
+    this.setVoiceLiveStatus(this.voiceEnabled ? 'idle' : 'muted');
+    this.updateLiveSpeechHighlightDom();
   }
 
-  private speakText(text: string, onComplete?: () => void): void {
-    this.stopSpeech();
-    const cleanText = prepareArabicNarrationText(text);
-    if (!cleanText) {
-      onComplete?.();
+  private speakText(text: string, notifyOnMissing = true): void {
+    if (!text || !text.trim()) {
+      this.stopSpeech();
       return;
     }
-    try {
-      // Optional subtle Web Audio step transition chime (zero reliance on window.speechSynthesis)
-      const ctx = getSharedAudioContext();
-      if (ctx) {
-        const now = ctx.currentTime;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(528, now);
-        osc.frequency.exponentialRampToValueAtTime(660, now + 0.09);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(0.025, now + 0.012);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.12);
-      }
+    this.optionalAudio.stop();
+    this.activeRecordedScenarioAudio = false;
+    this.speakFrameWithSync(text, notifyOnMissing);
+  }
 
-      const rate = computeSpeechRate(this.speed);
-      let finished = false;
-      const done = () => {
-        if (finished) return;
-        finished = true;
-        if (this.speechSafetyTimer !== null) {
-          window.clearTimeout(this.speechSafetyTimer);
-          this.speechSafetyTimer = null;
-        }
-        onComplete?.();
-      };
-      this.speechSafetyTimer = window.setTimeout(done, estimateSpeechTimeoutMs(cleanText, rate));
-    } catch {
-      onComplete?.();
+  private formatHighlightedNarrationHtml(rawText: string): string {
+    return renderHighlightedArabicHtml(rawText, this.activeHighlight, (slice) =>
+      formatFormationHtml(slice)
+    );
+  }
+
+  private updateLiveSpeechHighlightDom(): void {
+    const frame = this.sequence.frames[this.frameIdx] || this.sequence.frames[0];
+    if (!frame?.narration) return;
+    const html = this.formatHighlightedNarrationHtml(frame.narration);
+    const bodyEl = document.getElementById('tacCalloutBody');
+    if (bodyEl) bodyEl.innerHTML = html;
+    const narrEl = document.getElementById('tacNarrationText');
+    if (narrEl) narrEl.innerHTML = html;
+  }
+
+  // ==================== VOICE SETTINGS MODAL (⚙️ إعدادات الصوت) ====================
+
+  private openVoiceSettingsModal(): void {
+    this.sfxEngine.unlockFromGesture();
+    const modal = document.getElementById('tacVoiceSettingsModal');
+    if (!modal) return;
+    this.renderVoiceSettingsModal();
+    modal.classList.remove('hidden');
+  }
+
+  private closeVoiceSettingsModal(): void {
+    const modal = document.getElementById('tacVoiceSettingsModal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+  }
+
+  private renderVoiceSettingsModal(): void {
+    const listEl = document.getElementById('tacVoiceList');
+    const guideEl = document.getElementById('tacNoArabicVoiceBox');
+    const rateInput = document.getElementById('tacVoiceRateRange') as HTMLInputElement | null;
+    const rateVal = document.getElementById('tacVoiceRateVal');
+    const pitchInput = document.getElementById('tacVoicePitchRange') as HTMLInputElement | null;
+    const pitchVal = document.getElementById('tacVoicePitchVal');
+    const sfxBtn = document.getElementById('btnTacVoiceModalSfx');
+    const calEl = document.getElementById('tacVoiceCalInfo');
+    const testSelBtn = document.getElementById('btnTacVoiceTestSelected') as HTMLButtonElement | null;
+
+    const settings = this.speechEngine.getSettings();
+    const arabicVoices = this.speechEngine.getArabicVoices();
+    const selected = this.speechEngine.getSelectedVoice();
+    const selectedKey = selected ? selected.voiceURI || selected.name : null;
+
+    if (rateInput) rateInput.value = String(settings.rate);
+    if (rateVal) rateVal.textContent = `${settings.rate.toFixed(2)}x`;
+    if (pitchInput) pitchInput.value = String(settings.pitch);
+    if (pitchVal) pitchVal.textContent = settings.pitch.toFixed(2);
+    if (sfxBtn) {
+      sfxBtn.textContent = settings.sfxEnabled
+        ? '🔔 المؤثرات الصوتية الخفيفة: مفعّلة'
+        : '🔇 المؤثرات الصوتية الخفيفة: مكتومة';
+    }
+    if (testSelBtn) {
+      testSelBtn.disabled = !this.isSpeechSupported();
+    }
+    this.setVoiceLiveStatus(
+      this.speechEngine.isSpeaking()
+        ? 'speaking'
+        : this.voiceLiveStatusState === 'error'
+          ? 'error'
+          : this.voiceEnabled
+            ? 'idle'
+            : 'muted',
+      this.voiceLiveStatusMessage || undefined
+    );
+    if (calEl) {
+      const spc = this.speechEngine.getVoiceSecPerChar(selected);
+      calEl.textContent = selected
+        ? `الصوت النشط: ${selected.name} (${selected.lang}) • معايرة التوقيت: ${(spc * 1000).toFixed(0)} مللي ثانية/حرف`
+        : 'النطق التلقائي بمحرك النظام (ar-SA) نشط — يمكنك اختبار الصوت وضبط السرعة والنبرة مباشرة.';
+    }
+
+    if (guideEl) {
+      if (arabicVoices.length === 0) {
+        guideEl.classList.remove('hidden');
+        guideEl.innerHTML = `
+          <strong>${escapeHtml(NO_ARABIC_VOICE_GUIDE_AR.title)}</strong><br/>
+          ${escapeHtml(NO_ARABIC_VOICE_GUIDE_AR.subtitle)}<br/>
+          • ${escapeHtml(NO_ARABIC_VOICE_GUIDE_AR.android)}<br/>
+          • ${escapeHtml(NO_ARABIC_VOICE_GUIDE_AR.iphone)}
+        `;
+      } else {
+        guideEl.classList.add('hidden');
+        guideEl.innerHTML = '';
+      }
+    }
+
+    if (listEl) {
+      if (arabicVoices.length === 0) {
+        listEl.innerHTML = '';
+      } else {
+        listEl.innerHTML = arabicVoices
+          .map((v, idx) => {
+            const key = v.voiceURI || v.name;
+            const isSel = selectedKey === key;
+            const isLocal = v.localService === true;
+            const isRec = isMaleArabicVoiceName(v.name);
+            return `<div class="tac-voice-item ${isSel ? 'selected' : ''}">
+              <button type="button" class="tac-voice-select-btn" data-voice-select="${escapeHtml(key)}" role="radio" aria-checked="${isSel ? 'true' : 'false'}">
+                <span class="tac-voice-name">${isSel ? '● ' : '○ '}${escapeHtml(v.name || `صوت عربي ${idx + 1}`)}</span>
+                <span class="tac-voice-meta">
+                  <span dir="ltr">${escapeHtml(v.lang)}</span>
+                  <span class="tac-voice-tag ${isLocal ? 'tac-voice-tag-local' : 'tac-voice-tag-net'}">${isLocal ? 'محلي' : 'شبكي'}</span>
+                  ${isRec ? '<span class="tac-voice-tag tac-voice-tag-rec">مقترح ذكوري</span>' : ''}
+                </span>
+              </button>
+              <button type="button" class="tac-voice-test-btn" data-voice-test="${escapeHtml(key)}">▶ جرّب</button>
+            </div>`;
+          })
+          .join('');
+      }
     }
   }
 
@@ -2208,6 +3069,9 @@ class TacticsStudioController {
     this.pause();
     this.prefs.size = plan.size;
     this.prefs.formationBySize[plan.size] = plan.formationId;
+    this.activeIdentityId = plan.identityId && getIdentityById(plan.identityId) ? plan.identityId : null;
+    this.prefs.activeIdentityId = this.activeIdentityId;
+    savePrefs(this.prefs);
     this.activeScenarioId = null;
     this.activeComparisonId = null;
     this.spotlightSlotIdx = null;
@@ -2284,7 +3148,7 @@ class TacticsStudioController {
 
     const form = this.getCurrentFormation();
     const assigned = this.getAssignedPlayersForCurrentFormation();
-    const chem = computeTeamChemistry(form, assigned);
+    const chem = computeTeamChemistry(form, assigned, this.ctx?.getPlayerOvr);
     const settings = this.ctx.getTeamSettings();
     const teamName = settings.teamName || 'فريق السداسي';
 
@@ -2586,6 +3450,7 @@ class TacticsStudioController {
     this.renderPhaseButtons();
     this.renderToolbarState();
     this.renderComparisonBanner();
+    this.renderActiveIdentityBanner();
     this.renderPitchShellClasses();
     this.renderActiveViewBody();
     this.renderNarrationAndTimeline();
@@ -2593,12 +3458,37 @@ class TacticsStudioController {
     this.renderScenarioGuideCard();
     this.renderSpotlightCard();
     this.renderRecorderPanel();
+    this.renderCoachIdentityHub();
+    this.renderTacticalIntelligenceHub();
     this.renderScenariosSection();
     this.renderCaptainTools();
     this.renderSaveButton();
     if (this.isProFullscreen) {
       this.renderProFullscreenOverlay();
     }
+  }
+
+  private renderActiveIdentityBanner(): void {
+    const banner = document.getElementById('tacActiveIdentityBanner');
+    if (!banner) return;
+    const activeId = this.getMatchingActiveIdentity();
+    if (!activeId || !this.isInteractivePitchMode() || this.activeComparisonId || this.activeScenarioId) {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+      return;
+    }
+    banner.classList.remove('hidden');
+    banner.innerHTML = renderActiveIdentityBannerHtml(activeId, this.studioLang, this.activeIdentityPhase);
+  }
+
+  private renderCoachIdentityHub(): void {
+    const body = document.getElementById('tacCoachIdentityBody');
+    if (!body) return;
+    const titleEl = document.getElementById('tacCoachAccordionTitle');
+    if (titleEl) {
+      titleEl.textContent = `🎓 ${tCoach('hubTitle', this.studioLang)}`;
+    }
+    body.innerHTML = renderCoachIdentityHubHtml(this.getCoachHubState());
   }
 
   private renderComparisonBanner(): void {
@@ -2647,20 +3537,35 @@ class TacticsStudioController {
   private renderScenarioGuideCard(): void {
     const box = document.getElementById('tacScenarioGuideBox');
     if (!box) return;
-    const sc = this.activeScenarioId
-      ? TACTICAL_SCENARIOS_10.find((s) => s.id === this.activeScenarioId)
-      : null;
+    const sc = this.activeScenarioId ? (getScenarioByIdMulti(this.activeScenarioId) || getScenarioById(this.activeScenarioId)) : null;
     if (!sc || !sc.guide || !this.isInteractivePitchMode()) {
       box.classList.add('hidden');
       box.innerHTML = '';
       return;
     }
     const g = sc.guide;
+    const fmtLabel = sc.size || '6v6';
+    const extraRows: string[] = [];
+    if (sc.expectedOutcome) {
+      extraRows.push(`<div><strong style="color:#E8D5A8;">🎯 النتيجة المتوقعة:</strong> ${escapeHtml(sc.expectedOutcome)}</div>`);
+    }
+    if (sc.correctExecution) {
+      extraRows.push(`<div><strong style="color:#4ade80;">✓ التنفيذ الصحيح:</strong> ${escapeHtml(sc.correctExecution)}</div>`);
+    }
+    if (sc.coachingCue) {
+      extraRows.push(`<div><strong style="color:#38bdf8;">📣 إشارة الكابتن (Cue):</strong> ${escapeHtml(sc.coachingCue)}</div>`);
+    }
+    if (sc.opponentReaction) {
+      extraRows.push(`<div><strong style="color:#fbbf24;">🔄 رد فعل الخصم المتوقع:</strong> ${escapeHtml(sc.opponentReaction)}</div>`);
+    }
     box.classList.remove('hidden');
     box.innerHTML = `
-      <div class="row between" style="margin-bottom:6px;">
-        <strong style="font-size:0.82rem;color:var(--primary);">📋 دليل التطبيق العملي (7 نقاط) — ${escapeHtml(sc.title)}</strong>
-        <span class="badge">${escapeHtml(sc.category)}</span>
+      <div class="row between" style="margin-bottom:6px;gap:6px;flex-wrap:wrap;">
+        <strong style="font-size:0.82rem;color:var(--primary);">📋 دليل التطبيق العملي — ${escapeHtml(sc.title)}</strong>
+        <div class="row" style="gap:4px;">
+          <span class="badge" dir="ltr">${escapeHtml(fmtLabel)}</span>
+          <span class="badge">${escapeHtml(sc.category)}</span>
+        </div>
       </div>
       <div style="display:grid;gap:5px;font-size:0.77rem;line-height:1.55;color:#e4e4e7;">
         <div><strong style="color:#fde68a;">1. ما الموقف؟</strong> ${escapeHtml(g.situation)}</div>
@@ -2672,6 +3577,7 @@ class TacticsStudioController {
         <div style="padding:6px 8px;border-radius:8px;background:rgba(244,63,94,0.1);border:1px solid rgba(244,63,94,0.35);color:#fecdd3;">
           <strong>7. ⚠️ خطأ شائع يجب تجنبه:</strong> ${escapeHtml(g.commonMistake)}
         </div>
+        ${extraRows.join('')}
       </div>
     `;
   }
@@ -3068,6 +3974,48 @@ class TacticsStudioController {
         <stop offset="52%" stop-color="#fde047" stop-opacity="0.46"/>
         <stop offset="100%" stop-color="#FEF9C3" stop-opacity="0.92"/>
       </linearGradient>
+      <linearGradient id="royalObsidianBase" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#1E2028"/>
+        <stop offset="48%" stop-color="#111216"/>
+        <stop offset="100%" stop-color="#070709"/>
+      </linearGradient>
+      <linearGradient id="royalGoldRim" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#F6E6BE"/>
+        <stop offset="42%" stop-color="#D4B475"/>
+        <stop offset="100%" stop-color="#8A692C"/>
+      </linearGradient>
+      <linearGradient id="royalSilverRim" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#F8FAFC"/>
+        <stop offset="46%" stop-color="#CBD5E1"/>
+        <stop offset="100%" stop-color="#475569"/>
+      </linearGradient>
+      <linearGradient id="royalGoldBody" x1="12%" y1="0%" x2="88%" y2="100%">
+        <stop offset="0%" stop-color="#F6E6BE"/>
+        <stop offset="28%" stop-color="#DFC184"/>
+        <stop offset="72%" stop-color="#C49B4E"/>
+        <stop offset="100%" stop-color="#7B5A20"/>
+      </linearGradient>
+      <linearGradient id="royalSilverBody" x1="12%" y1="0%" x2="88%" y2="100%">
+        <stop offset="0%" stop-color="#FFFFFF"/>
+        <stop offset="30%" stop-color="#E2E8F0"/>
+        <stop offset="74%" stop-color="#94A3B8"/>
+        <stop offset="100%" stop-color="#334155"/>
+      </linearGradient>
+      <linearGradient id="royalObsidianShorts" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#2A261D"/>
+        <stop offset="52%" stop-color="#131317"/>
+        <stop offset="100%" stop-color="#070709"/>
+      </linearGradient>
+      <linearGradient id="royalGoldTrail" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#F1DFB6" stop-opacity="0.72"/>
+        <stop offset="55%" stop-color="#D4B475" stop-opacity="0.28"/>
+        <stop offset="100%" stop-color="#D4B475" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="royalSilverTrail" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#E2E8F0" stop-opacity="0.62"/>
+        <stop offset="55%" stop-color="#94A3B8" stop-opacity="0.24"/>
+        <stop offset="100%" stop-color="#94A3B8" stop-opacity="0"/>
+      </linearGradient>
       <pattern id="goalNetPat" width="4.2" height="4.2" patternUnits="userSpaceOnUse">
         <path d="M 4.2 0 L 0 0 0 4.2" fill="none" stroke="rgba(255,255,255,0.52)" stroke-width="0.65"/>
       </pattern>
@@ -3285,6 +4233,45 @@ class TacticsStudioController {
       : 1.18;
     const isInMotionWindow = this.lastRawMoveWindowT > 0.02 && this.lastRawMoveWindowT < 0.98;
     const isMovingNow = !reduced && (this.isPlaying || this.singleStepStopMs !== null || isInMotionWindow) && this.frameIdx > 0;
+    const effectiveCam: CinematicCameraAngle = reduced ? 'top' : this.cameraAngle;
+    const isRoyal = isRoyalCinematicMode(this.viewMode, effectiveCam);
+    const isDataSaver = typeof document !== 'undefined' && document.body.classList.contains('data-saver');
+    svg.setAttribute('data-royal-figurine', isRoyal ? 'true' : 'false');
+
+    const singleBallOwner = isRoyal
+      ? resolveSingleBallOwner({
+          ballPct: this.currentBall,
+          ourPct: this.currentOur,
+          oppPct: displayOpp,
+          showOpponents: this.showOpponents,
+          ballInFlight: isBallInFlight,
+        })
+      : null;
+
+    const targetBallSvg = frame?.ball ? mapPt(frame.ball) : ballSvg;
+    const prevBallPct = prevFrame?.ball || this.currentBall;
+    const targetBallPct = frame?.ball || this.currentBall;
+    const frameBallDistPct = Math.hypot(targetBallPct.x - prevBallPct.x, targetBallPct.y - prevBallPct.y);
+
+    const findNearest = (
+      selfPct: { x: number; y: number },
+      listPct: Array<{ x: number; y: number }>,
+      listSvg: Array<{ x: number; y: number }>,
+      skipIdx = -1
+    ): { distPct: number; svgPt: { x: number; y: number } | null } => {
+      let bestDist = Infinity;
+      let bestSvg: { x: number; y: number } | null = null;
+      for (let j = 0; j < listPct.length; j++) {
+        if (j === skipIdx) continue;
+        const d = Math.hypot(listPct[j].x - selfPct.x, listPct[j].y - selfPct.y);
+        if (d < bestDist) {
+          bestDist = d;
+          bestSvg = listSvg[j] || null;
+        }
+      }
+      return { distPct: bestDist, svgPt: bestSvg };
+    };
+
     const depthList: Array<{ y: number; node: SVGGElement }> = [];
 
     // Gold Team Figurines (User's Real Squad & Formation)
@@ -3315,8 +4302,8 @@ class TacticsStudioController {
         dy,
         localT,
         rawMoveWindowT: this.lastRawMoveWindowT,
-        prevBall: prevFrame?.ball || this.currentBall,
-        targetBall: frame?.ball || this.currentBall,
+        prevBall: prevBallPct,
+        targetBall: targetBallPct,
         prevPos: prevP,
         targetPos: targP,
         phase: this.phase,
@@ -3351,14 +4338,63 @@ class TacticsStudioController {
       const jerseyLabel = pl ? String(pl.jersey || slot?.short || '') : slot?.short || String(i + 1);
       const tagLabel = pl ? firstWord(pl.name) : showSelRing && slot ? slot.short : '';
       const depthScale = baseScale * (0.86 + (pt.y / canvasH) * 0.24);
+      const renderedJersey = isLandscape && !this.proShowNumbers ? '' : jerseyLabel.slice(0, 3);
+
+      let royalState: RoyalFigurineVisualState | undefined;
+      if (isRoyal) {
+        const prevSvgPt = mapPt(prevP);
+        const targSvgPt = mapPt(targP);
+        const moveDeltaSvg = { x: targSvgPt.x - prevSvgPt.x, y: targSvgPt.y - prevSvgPt.y };
+        const nearestOpp = this.showOpponents
+          ? findNearest(this.currentOur[i], displayOpp, oppSvgPts)
+          : { distPct: Infinity, svgPt: null };
+        const nearestTeam = findNearest(this.currentOur[i], this.currentOur, ourSvgPts, i);
+        const nearestNeighborDistPct = Math.min(nearestTeam.distPct, nearestOpp.distPct);
+        const isBallOwner = singleBallOwner?.team === 'gold' && singleBallOwner.idx === i;
+        const passTargetSvgPt =
+          (action === 'pass' || action === 'shoot') && frameBallDistPct >= 8 ? targetBallSvg : null;
+
+        royalState = resolveRoyalFigurineVisualState({
+          viewMode: this.viewMode,
+          effectiveCam,
+          team: 'gold',
+          jerseyLabel: renderedJersey,
+          roleGroup: slot?.roleGroup,
+          pitchSize: this.prefs.size,
+          zoomPct: isLandscape ? this.proZoomPct : 100,
+          phase: this.phase,
+          action,
+          actionT,
+          localT,
+          isMoving: isMovingNow && localT > 0.01 && localT < 0.99,
+          moveDistPct: Math.hypot(dx, dy),
+          moveDeltaSvg,
+          playerSvgPt: pt,
+          ballSvgPt: ballSvg,
+          passTargetSvgPt,
+          nearestOpponentSvgPt: nearestOpp.svgPt,
+          nearestOpponentDistPct: nearestOpp.distPct,
+          nearestNeighborDistPct,
+          prevBodyAngleDeg: this.ourBodyAngles[i],
+          isSelected: showSelRing,
+          isActive: activeSet.has(i),
+          isAlert: false,
+          isBallOwner,
+          ballInFlight: isBallInFlight,
+          reducedMotion: reduced,
+          isDataSaver,
+        });
+        this.ourBodyAngles[i] = royalState.orientation.bodyAngleDeg;
+      }
 
       applyFigurinePoseToDom(fig, pt.x, pt.y, depthScale, nextFace, pose, {
         opacity: isDimmed ? 0.26 : 1,
         selected: showSelRing,
         alert: false,
-        jerseyLabel: isLandscape && !this.proShowNumbers ? '' : jerseyLabel.slice(0, 3),
+        jerseyLabel: renderedJersey,
         tagLabel,
         showTag: Boolean(tagLabel) && (!isLandscape || this.proShowNames),
+        royal: royalState,
       });
       depthList.push({ y: pt.y, node: fig.root });
     });
@@ -3397,8 +4433,8 @@ class TacticsStudioController {
         dy,
         localT,
         rawMoveWindowT: this.lastRawMoveWindowT,
-        prevBall: prevFrame?.ball || this.currentBall,
-        targetBall: frame?.ball || this.currentBall,
+        prevBall: prevBallPct,
+        targetBall: targetBallPct,
         prevPos: prevP,
         targetPos: targP,
         phase: this.phase,
@@ -3422,14 +4458,62 @@ class TacticsStudioController {
       const isGrabbed = this.dragTarget?.kind === 'opp' && this.dragTarget.idx === i;
       const opacity = this.spotlightSlotIdx !== null || focusedUserIdx !== null ? 0.34 : 0.94;
       const depthScale = baseScale * 0.96 * (0.86 + (op.y / canvasH) * 0.24);
+      const renderedJersey = isLandscape && !this.proShowNumbers ? '' : i === 0 ? 'GK' : String(i + 1);
+
+      let royalState: RoyalFigurineVisualState | undefined;
+      if (isRoyal) {
+        const prevSvgPt = mapPt(prevP);
+        const targSvgPt = mapPt(targP);
+        const moveDeltaSvg = { x: targSvgPt.x - prevSvgPt.x, y: targSvgPt.y - prevSvgPt.y };
+        const nearestGold = findNearest(displayOpp[i], this.currentOur, ourSvgPts);
+        const nearestSame = findNearest(displayOpp[i], displayOpp, oppSvgPts, i);
+        const nearestNeighborDistPct = Math.min(nearestGold.distPct, nearestSame.distPct);
+        const isBallOwner = singleBallOwner?.team === 'silver' && singleBallOwner.idx === i;
+        const passTargetSvgPt =
+          (action === 'pass' || action === 'shoot') && frameBallDistPct >= 8 ? targetBallSvg : null;
+        const oppRoleGroup = i === 0 ? 'gk' : i <= 2 ? 'def' : i === oppSvgPts.length - 1 ? 'fwd' : 'mid';
+
+        royalState = resolveRoyalFigurineVisualState({
+          viewMode: this.viewMode,
+          effectiveCam,
+          team: 'silver',
+          jerseyLabel: renderedJersey,
+          roleGroup: oppRoleGroup,
+          pitchSize: this.prefs.size,
+          zoomPct: isLandscape ? this.proZoomPct : 100,
+          phase: this.phase,
+          action,
+          actionT,
+          localT,
+          isMoving: isMovingNow && localT > 0.01 && localT < 0.99,
+          moveDistPct: Math.hypot(dx, dy),
+          moveDeltaSvg,
+          playerSvgPt: op,
+          ballSvgPt: ballSvg,
+          passTargetSvgPt,
+          nearestOpponentSvgPt: nearestGold.svgPt,
+          nearestOpponentDistPct: nearestGold.distPct,
+          nearestNeighborDistPct,
+          prevBodyAngleDeg: this.oppBodyAngles[i],
+          isSelected: isGrabbed,
+          isActive: false,
+          isAlert,
+          isBallOwner,
+          ballInFlight: isBallInFlight,
+          reducedMotion: reduced,
+          isDataSaver,
+        });
+        this.oppBodyAngles[i] = royalState.orientation.bodyAngleDeg;
+      }
 
       applyFigurinePoseToDom(fig, op.x, op.y, depthScale, nextFace, pose, {
         opacity,
         selected: isGrabbed,
         alert: isAlert,
-        jerseyLabel: isLandscape && !this.proShowNumbers ? '' : i === 0 ? 'GK' : String(i + 1),
+        jerseyLabel: renderedJersey,
         tagLabel: '',
         showTag: false,
+        royal: royalState,
       });
       depthList.push({ y: op.y, node: fig.root });
     });
@@ -4110,6 +5194,11 @@ class TacticsStudioController {
     el.style.top = `${topPct.toFixed(1)}%`;
     el.style.width = `${widthPct.toFixed(1)}%`;
 
+    const isEnglishIdentity = Boolean(
+      this.getMatchingActiveIdentity() && this.studioLang === 'en' && !/[\u0600-\u06FF]/.test(frame.narration || '')
+    );
+    el.dir = isEnglishIdentity ? 'ltr' : 'rtl';
+
     const titleEl = document.getElementById('tacCalloutTitle');
     const bodyEl = document.getElementById('tacCalloutBody');
     const speakBtn = document.getElementById('btnTacCalloutToggle');
@@ -4118,19 +5207,22 @@ class TacticsStudioController {
         ? `⚠️ ${frame.title || 'خطأ شائع'}`
         : this.activeComparisonId
         ? `✓ ${frame.title || 'التصحيح التكتيكي'}`
+        : isEnglishIdentity
+        ? frame.title || 'Tactical Cue'
         : activeSlotLabel || frame.title || 'توجيه تكتيكي';
       titleEl.innerHTML = formatFormationHtml(heading);
     }
     if (bodyEl) {
-      bodyEl.innerHTML = formatFormationHtml(frame.narration);
+      bodyEl.dir = isEnglishIdentity ? 'ltr' : 'rtl';
+      bodyEl.innerHTML = this.formatHighlightedNarrationHtml(frame.narration);
     }
     if (speakBtn) {
       const speechOk = this.isSpeechSupported();
       speakBtn.classList.toggle('hidden', !speechOk);
       if (speechOk) {
         speakBtn.innerHTML = SVG_ICO_CALLOUT_PLAY;
-        speakBtn.title = 'نطق التوجيه الصوتي';
-        speakBtn.setAttribute('aria-label', 'نطق التوجيه الصوتي');
+        speakBtn.title = isEnglishIdentity ? 'Speak tactical cue' : 'نطق التوجيه الصوتي';
+        speakBtn.setAttribute('aria-label', isEnglishIdentity ? 'Speak tactical cue' : 'نطق التوجيه الصوتي');
       }
     }
   }
@@ -4194,7 +5286,7 @@ class TacticsStudioController {
               <span class="tac-role-bulb" aria-hidden="true">${SVG_ICO_BULB}</span>
             </div>
             <div class="tac-role-hero-divider" aria-hidden="true"></div>
-            <div class="tac-role-hero-summary">${formatFormationHtml(model.momentSummary)}</div>
+            <div class="tac-role-hero-summary" dir="${this.getMatchingActiveIdentity() && this.studioLang === 'en' && !/[\u0600-\u06FF]/.test(model.momentSummary || '') ? 'ltr' : 'rtl'}">${formatFormationHtml(model.momentSummary)}</div>
           </div>
           <div class="tac-mini-shield-frame" aria-label="درع ميدان المصغّر لدورك الحالي">
             <div class="tac-mini-shield">
@@ -4213,21 +5305,37 @@ class TacticsStudioController {
     const frame = this.sequence.frames[this.frameIdx] || this.sequence.frames[0];
     const total = this.sequence.frames.length;
 
+    const isEnSeq = Boolean(
+      this.getMatchingActiveIdentity() && this.studioLang === 'en' && !/[\u0600-\u06FF]/.test(frame?.narration || this.sequence.title || '')
+    );
+    const seqDir = isEnSeq ? 'ltr' : 'rtl';
     const titleEl = document.getElementById('tacSeqTitle');
-    if (titleEl) titleEl.innerHTML = formatFormationHtml(this.sequence.title);
+    if (titleEl) {
+      titleEl.dir = seqDir;
+      titleEl.innerHTML = formatFormationHtml(this.sequence.title);
+    }
     const subEl = document.getElementById('tacSeqSubtitle');
-    if (subEl) subEl.innerHTML = formatFormationHtml(this.sequence.subtitle);
+    if (subEl) {
+      subEl.dir = seqDir;
+      subEl.innerHTML = formatFormationHtml(this.sequence.subtitle);
+    }
 
     const stepBadge = document.getElementById('tacStepCounter');
-    if (stepBadge) stepBadge.textContent = `المرحلة ${this.frameIdx + 1} / ${total}`;
+    if (stepBadge) stepBadge.textContent = isEnSeq ? `Phase ${this.frameIdx + 1} / ${total}` : `المرحلة ${this.frameIdx + 1} / ${total}`;
     const stepSummary = document.getElementById('tacStepCounterSummary');
     if (stepSummary) stepSummary.textContent = `${this.frameIdx + 1}/${total}`;
 
     const frameTitle = document.getElementById('tacFrameTitle');
-    if (frameTitle) frameTitle.innerHTML = formatFormationHtml(frame?.title || '');
+    if (frameTitle) {
+      frameTitle.dir = seqDir;
+      frameTitle.innerHTML = formatFormationHtml(frame?.title || '');
+    }
 
     const narrEl = document.getElementById('tacNarrationText');
-    if (narrEl) narrEl.innerHTML = formatFormationHtml(frame?.narration || '');
+    if (narrEl) {
+      narrEl.dir = seqDir;
+      narrEl.innerHTML = this.formatHighlightedNarrationHtml(frame?.narration || '');
+    }
 
     // Update continuous interactive progress scrubber & elapsed/total clock
     const totalSec = Math.max(1, Math.round(this.timelineMetrics.totalMs / 1000));
@@ -4271,9 +5379,17 @@ class TacticsStudioController {
     if (voiceBtn) {
       const supported = this.isSpeechSupported();
       voiceBtn.innerHTML = !supported ? SVG_ICO_VOL_OFF : this.voiceEnabled ? SVG_ICO_VOL_ON : SVG_ICO_VOL_OFF;
-      voiceBtn.title = this.voiceEnabled ? 'إيقاف إيقاع الشرح المتزامن' : 'تفعيل إيقاع الشرح المتزامن';
+      voiceBtn.title = this.voiceEnabled ? 'إيقاف محرك الصوت التكتيكي' : 'تشغيل محرك الصوت التكتيكي';
       voiceBtn.setAttribute('aria-label', voiceBtn.title);
       voiceBtn.classList.toggle('active', this.voiceEnabled && supported);
+    }
+
+    const sfxMuteBtn = document.getElementById('btnTacSfxMute');
+    if (sfxMuteBtn) {
+      const sfxOn = this.speechEngine.getSettings().sfxEnabled;
+      sfxMuteBtn.textContent = sfxOn ? '🔔 مؤثرات: مفعّلة' : '🔇 مؤثرات: مكتومة';
+      sfxMuteBtn.classList.toggle('active', sfxOn);
+      sfxMuteBtn.setAttribute('aria-pressed', sfxOn ? 'true' : 'false');
     }
 
     document.querySelectorAll<HTMLButtonElement>('[data-tac-speed]').forEach((b) => {
@@ -4297,33 +5413,65 @@ class TacticsStudioController {
     const assigned = this.getAssignedPlayersForCurrentFormation();
     const pl = assigned[this.spotlightSlotIdx];
     const info = this.spotlightInfo;
+    const prof = info.profile;
+
+    const deepRoleHtml = prof
+      ? `
+      <div class="tac-role9-grid">
+        <details class="tac-role9-item" open>
+          <summary><span>A–B. التمركز الابتدائي والتحرك بدون كرة</span><span>▾</span></summary>
+          <div style="margin-top:4px;"><strong>التمركز والممر:</strong> ${escapeHtml(prof.startingPosition)}</div>
+          <div style="margin-top:4px;"><strong>التحرك بدون كرة:</strong> ${escapeHtml(prof.offBallMovement)}</div>
+        </details>
+        <details class="tac-role9-item">
+          <summary><span>E–F. سلوك التحول الدفاعي والهجومي</span><span>▾</span></summary>
+          <div style="margin-top:4px;"><strong>فور فقدان الكرة (دفاعي):</strong> ${escapeHtml(prof.defensiveTransition)}</div>
+          <div style="margin-top:4px;"><strong>فور استرجاع الكرة (هجومي):</strong> ${escapeHtml(prof.attackingTransition)}</div>
+        </details>
+        <details class="tac-role9-item">
+          <summary><span>G–H. الأخطاء الشائعة والتصحيح العملي</span><span>▾</span></summary>
+          <div style="margin-top:4px;">${prof.commonMistakes.map((m) => `<div>⚠️ ${escapeHtml(m)}</div>`).join('')}</div>
+          <div style="margin-top:4px;color:#86efac;"><strong>✓ التصحيح:</strong> ${escapeHtml(prof.coachingCorrection)}</div>
+        </details>
+        <details class="tac-role9-item">
+          <summary><span>I. العلاقات المكانية ومسؤوليات التغطية</span><span>▾</span></summary>
+          <div style="margin-top:4px;">${escapeHtml(prof.positionalRelationships)}</div>
+        </details>
+      </div>`
+      : '';
 
     box.classList.remove('hidden');
     box.innerHTML = `
-      <div class="row between" style="margin-bottom:8px;">
+      <div class="row between" style="margin-bottom:8px;gap:6px;flex-wrap:wrap;">
         <div>
-          <span class="badge">🎯 تسليط الضوء على المركز</span>
+          <span class="badge">🎯 ملف الدور المتخصص (9 محاور) • <bdi dir="ltr">${escapeHtml(this.prefs.size)} • ${escapeHtml(info.roleId || info.slotShort)}</bdi></span>
           <h3 style="margin-top:4px;color:var(--primary);">${escapeHtml(info.slotLabel)} (${escapeHtml(info.slotShort)})${pl ? ` — ${escapeHtml(pl.name)}` : ''}</h3>
         </div>
         <div class="row" style="gap:6px;">
-          <button type="button" id="btnSpotAssign" class="btn-primary" style="min-height:36px;padding:6px 10px;font-size:0.78rem;">👤 تعيين لاعب</button>
-          <button type="button" id="btnSpotClose" class="icon-btn" style="min-height:36px;">✕ إنهاء</button>
+          <button type="button" id="btnSpotAssign" class="btn-primary" style="min-height:40px;padding:6px 10px;font-size:0.78rem;">👤 تعيين لاعب</button>
+          <button type="button" id="btnSpotClose" class="icon-btn" style="min-height:40px;">✕ إنهاء</button>
         </div>
       </div>
       <div class="grid-2" style="gap:8px;margin-bottom:8px;">
         <div class="item-box" style="margin:0;">
-          <div style="font-weight:800;color:#22c55e;margin-bottom:4px;">⚔️ واجباتك الهجومية</div>
-          ${info.offenseDuties.map((d) => `<div style="font-size:0.78rem;margin-bottom:4px;">• ${escapeHtml(d)}</div>`).join('')}
+          <div style="font-weight:800;color:#22c55e;margin-bottom:4px;">C. ⚔️ واجباتك مع الكرة</div>
+          ${info.offenseDuties.map((d) => `<div style="font-size:0.76rem;margin-bottom:4px;">• ${escapeHtml(d)}</div>`).join('')}
         </div>
         <div class="item-box" style="margin:0;">
-          <div style="font-weight:800;color:#38bdf8;margin-bottom:4px;">🛡️ واجباتك الدفاعية</div>
-          ${info.defenseDuties.map((d) => `<div style="font-size:0.78rem;margin-bottom:4px;">• ${escapeHtml(d)}</div>`).join('')}
+          <div style="font-weight:800;color:#38bdf8;margin-bottom:4px;">D. 🛡️ واجباتك بدون كرة</div>
+          ${info.defenseDuties.map((d) => `<div style="font-size:0.76rem;margin-bottom:4px;">• ${escapeHtml(d)}</div>`).join('')}
         </div>
       </div>
-      <div class="item-box" style="margin:0;border-color:rgba(250,204,21,0.45);background:rgba(250,204,21,0.08);">
-        <strong style="color:var(--primary);">💡 القاعدة الذهبية:</strong>
-        <span style="font-size:0.8rem;"> ${escapeHtml(info.goldenRule)}</span>
+      <div class="item-box" style="margin:0;border-color:rgba(212,180,117,0.45);background:rgba(212,180,117,0.08);">
+        <strong style="color:#E8D5A8;">💡 القاعدة الذهبية:</strong>
+        <span style="font-size:0.78rem;"> ${escapeHtml(info.goldenRule)}</span>
       </div>
+      ${renderIdentitySpotlightExtensionHtml(
+        this.getMatchingActiveIdentity(),
+        form.slots[this.spotlightSlotIdx]?.id || '',
+        this.studioLang
+      )}
+      ${deepRoleHtml}
     `;
 
     document.getElementById('btnSpotClose')?.addEventListener('click', () => this.exitRoleSpotlight());
@@ -4403,7 +5551,7 @@ class TacticsStudioController {
     if (!container || !this.ctx) return;
     const form = this.getCurrentFormation();
     const assigned = this.getAssignedPlayersForCurrentFormation();
-    const chem = computeTeamChemistry(form, assigned);
+    const chem = computeTeamChemistry(form, assigned, this.ctx?.getPlayerOvr);
     const settings = this.ctx.getTeamSettings();
     const showNames = !this.isProFullscreen || this.proShowNames;
     const showNums = !this.isProFullscreen || this.proShowNumbers;
@@ -4453,7 +5601,7 @@ class TacticsStudioController {
 
     const form = this.getCurrentFormation();
     const assigned = this.getAssignedPlayersForCurrentFormation();
-    const chem = computeTeamChemistry(form, assigned);
+    const chem = computeTeamChemistry(form, assigned, this.ctx?.getPlayerOvr);
     const showNames = !this.isProFullscreen || this.proShowNames;
     const showNums = !this.isProFullscreen || this.proShowNumbers;
     const showLines = !this.isProFullscreen || this.proShowTacticalLines;
@@ -4521,14 +5669,298 @@ class TacticsStudioController {
     this.renderBoardAnnotationsOverlay('tacFifaOverlaySvg', 'fifaAnn');
   }
 
-  // ==================== 10 ANIMATED SCENARIOS ====================
+  // ==================== WORKSTREAM A: MULTI-FORMAT TACTICAL INTELLIGENCE HUB ====================
+
+  private buildFormationGuideHtml(): string {
+    const form = this.getCurrentFormation();
+    const guide = getFormationDeepGuide(this.prefs.size, form.id);
+    const roleButtons = form.slots
+      .map(
+        (s, idx) =>
+          `<button type="button" data-intel-spot="${idx}" class="tac-intel-chip ${this.spotlightSlotIdx === idx ? 'active' : ''}">${escapeHtml(s.short)} • ${escapeHtml(s.label)}</button>`
+      )
+      .join('');
+    return `
+      <div class="tac-intel-card tac-intel-card-gold">
+        <div class="row between" style="margin-bottom:6px;gap:6px;">
+          <strong style="color:#E8D5A8;font-size:0.8rem;">📐 <bdi dir="ltr">${escapeHtml(form.id)}</bdi> — ${escapeHtml(this.prefs.size)}</strong>
+          <span class="badge">${PITCH_SIZE_META[this.prefs.size].offside ? 'بتسلل رسمي' : 'بدون تسلل'}</span>
+        </div>
+        <div class="tac-intel-kv">
+          <div class="tac-intel-row"><strong>1. الهوية والبنية</strong>${escapeHtml(guide.identity)}</div>
+          <div class="tac-intel-row"><strong>2. الهدف التكتيكي الرئيسي</strong>${escapeHtml(guide.mainObjective)}</div>
+          <div class="tac-intel-row"><strong>3. نقاط القوة</strong>${guide.strengths.map((s) => `• ${escapeHtml(s)}`).join('<br/>')}</div>
+          <div class="tac-intel-row"><strong>4. نقاط الضعف</strong>${guide.weaknesses.map((w) => `• ${escapeHtml(w)}`).join('<br/>')}</div>
+          <div class="tac-intel-row"><strong>5. نوع الفريق المناسب</strong>${escapeHtml(guide.recommendedProfile)}</div>
+          <div class="tac-intel-row"><strong>6. أفضل مواقف الاستخدام</strong>${escapeHtml(guide.bestSituations)}</div>
+          <div class="tac-intel-row"><strong>7. أخطر مواقف الانكشاف</strong>${escapeHtml(guide.vulnerableSituations)}</div>
+          <div class="tac-intel-row"><strong>8. الشكل الهجومي</strong>${escapeHtml(guide.attackingStructure)}</div>
+          <div class="tac-intel-row"><strong>9. الشكل الدفاعي</strong>${escapeHtml(guide.defensiveStructure)}</div>
+          <div class="tac-intel-row"><strong>10. سلوك التحولات</strong>${escapeHtml(guide.transitionBehavior)}</div>
+          <div class="tac-intel-row"><strong>11. التحوّل البديل أثناء المباراة</strong>${escapeHtml(guide.alternativeShape)}</div>
+        </div>
+      </div>
+      <div class="tac-intel-card">
+        <strong style="color:#E8D5A8;display:block;margin-bottom:6px;">🎯 استعرض ملف أي مركز (9 محاور متخصصة)</strong>
+        <div class="tac-intel-chip-bar">${roleButtons}</div>
+      </div>
+    `;
+  }
+
+  private buildOpponentCounterHtml(): string {
+    const coreFmt = normalizeCoreFormat(this.prefs.size);
+    const active = OPPONENT_COUNTERS.find((c) => c.id === this.intelOpponentStyle) || OPPONENT_COUNTERS[0];
+    const plan = active.byFormat[coreFmt];
+    const options = OPPONENT_COUNTERS.map(
+      (c) => `<option value="${c.id}" ${c.id === active.id ? 'selected' : ''}>${c.icon} ${escapeHtml(c.title)}</option>`
+    ).join('');
+    const primaryRecForm = plan.recommendedFormations[0];
+    return `
+      <div class="tac-intel-card tac-intel-card-gold">
+        <label style="display:block;font-weight:800;color:#E8D5A8;margin-bottom:5px;font-size:0.75rem;">إذا لعب الخصم بهذه الطريقة — ما أفضل رد ولماذا؟</label>
+        <select data-intel-select="opponent" class="tac-intel-select" aria-label="أسلوب لعب الخصم">${options}</select>
+        <div class="tac-intel-kv" style="margin-top:8px;">
+          <div class="tac-intel-row"><strong>1. أسلوب الخصم</strong>${escapeHtml(active.opponentPattern)}</div>
+          <div class="tac-intel-row"><strong>2. لماذا يُعد خطيراً؟</strong>${escapeHtml(active.whyDangerous)}</div>
+          <div class="tac-intel-row"><strong>3. أفضل استراتيجية مضادة</strong>${escapeHtml(active.bestCounterStrategy)}</div>
+          <div class="tac-intel-row"><strong>4. التشكيلات الأنسب (<bdi dir="ltr">${coreFmt}</bdi>)</strong>${plan.recommendedFormations.map((f) => `<bdi dir="ltr">${escapeHtml(f)}</bdi>`).join(' • ')} — ${escapeHtml(active.recommendedFormationSummary)}</div>
+          <div class="tac-intel-row"><strong>5. شكل الضغط والتمركز</strong>${escapeHtml(active.pressingStructure)}</div>
+          <div class="tac-intel-row"><strong>6. كيف نستغل المساحة التي يتركها؟</strong>${escapeHtml(active.attackingExploit)}</div>
+          <div class="tac-intel-row"><strong>7. تعليمات الأدوار الحاسمة (<bdi dir="ltr">${coreFmt}</bdi>)</strong>${plan.keyRoleInstructions.map((r) => `• <bdi dir="ltr"><strong>${escapeHtml(r.roleId)}</strong></bdi>: ${escapeHtml(r.instruction)}`).join('<br/>')}</div>
+          <div class="tac-intel-row"><strong>8. الخطر الرئيسي</strong>${escapeHtml(active.keyRisk)}</div>
+          <div class="tac-intel-row"><strong>9. خطأ شائع يجب تجنبه</strong>${escapeHtml(active.avoidMistake)}</div>
+          <div class="tac-intel-row"><strong>10. تعديل التحولات</strong>${escapeHtml(active.transitionAdjustment)}</div>
+          <div class="tac-intel-row"><strong>11. إشارة التعديل أثناء المباراة</strong>${escapeHtml(active.inGameTrigger)}</div>
+        </div>
+        <div class="tac-intel-actions">
+          <button type="button" data-intel-apply-form="${escapeHtml(primaryRecForm)}" class="tac-intel-btn tac-intel-btn-primary">⚡ طبّق ${escapeHtml(primaryRecForm)}</button>
+          <button type="button" data-intel-demo-sc="${escapeHtml(plan.demoScenarioId)}" class="tac-intel-btn">▶ شاهد السيناريو المضاد</button>
+        </div>
+      </div>
+    `;
+  }
+
+  private buildMatchAdvisorHtml(): string {
+    const rec = recommendMatchTactics({
+      size: this.prefs.size,
+      opponentStyle: this.intelOpponentStyle,
+      matchState: this.intelMatchState,
+      squadTrait: this.intelSquadTrait,
+    });
+    const oppOpts = OPPONENT_COUNTERS.map(
+      (c) => `<option value="${c.id}" ${c.id === this.intelOpponentStyle ? 'selected' : ''}>${c.icon} ${escapeHtml(c.title)}</option>`
+    ).join('');
+    const stateOpts = (Object.keys(MATCH_STATE_LABELS) as MatchStateId[])
+      .map((k) => `<option value="${k}" ${k === this.intelMatchState ? 'selected' : ''}>${escapeHtml(MATCH_STATE_LABELS[k])}</option>`)
+      .join('');
+    const traitOpts = (Object.keys(SQUAD_TRAIT_LABELS) as SquadTraitId[])
+      .map((k) => `<option value="${k}" ${k === this.intelSquadTrait ? 'selected' : ''}>${escapeHtml(SQUAD_TRAIT_LABELS[k])}</option>`)
+      .join('');
+    return `
+      <div class="tac-intel-card">
+        <div style="display:grid;gap:6px;">
+          <label style="font-size:0.72rem;color:#E8D5A8;font-weight:800;">أسلوب الخصم
+            <select data-intel-select="opponent" class="tac-intel-select" style="margin-top:3px;">${oppOpts}</select>
+          </label>
+          <label style="font-size:0.72rem;color:#E8D5A8;font-weight:800;">حالة المباراة
+            <select data-intel-select="state" class="tac-intel-select" style="margin-top:3px;">${stateOpts}</select>
+          </label>
+          <label style="font-size:0.72rem;color:#E8D5A8;font-weight:800;">هوية فريقنا
+            <select data-intel-select="trait" class="tac-intel-select" style="margin-top:3px;">${traitOpts}</select>
+          </label>
+        </div>
+      </div>
+      <div class="tac-intel-card tac-intel-card-gold">
+        <div class="row between" style="margin-bottom:6px;gap:6px;">
+          <strong style="color:#E8D5A8;font-size:0.82rem;">🧭 التوصية التكتيكية (<bdi dir="ltr">${escapeHtml(rec.size)}</bdi>)</strong>
+          <span class="badge"><bdi dir="ltr">${escapeHtml(rec.suggestedFormationId)}</bdi></span>
+        </div>
+        <div class="tac-intel-kv">
+          <div class="tac-intel-row"><strong>1. التشكيلة المقترحة</strong>${escapeHtml(rec.suggestedFormationName)}</div>
+          <div class="tac-intel-row"><strong>2. الهدف الرئيسي</strong>${escapeHtml(rec.mainObjective)}</div>
+          <div class="tac-intel-row"><strong>3. الأدوار المحورية</strong>${rec.keyRoles.map((r) => `• <bdi dir="ltr"><strong>${escapeHtml(r.roleId)}</strong></bdi>: ${escapeHtml(r.instruction)}`).join('<br/>')}</div>
+          <div class="tac-intel-row"><strong>4. النمط الهجومي</strong>${escapeHtml(rec.attackingPattern)}</div>
+          <div class="tac-intel-row"><strong>5. الهيكل الدفاعي</strong>${escapeHtml(rec.defensiveStructure)}</div>
+          <div class="tac-intel-row"><strong>6. خطة التحولات</strong>${escapeHtml(rec.transitionPlan)}</div>
+          <div class="tac-intel-row"><strong>7. الميزة الرئيسية</strong>${escapeHtml(rec.keyAdvantage)}</div>
+          <div class="tac-intel-row"><strong>8. الخطر الأهم</strong>${escapeHtml(rec.keyRisk)}</div>
+          <div class="tac-intel-row"><strong>9. رد الخصم</strong>${escapeHtml(rec.opponentCounter)}</div>
+          <div class="tac-intel-row"><strong>10. التشكيلة البديلة</strong>${escapeHtml(rec.alternativeFormationName)} (<bdi dir="ltr">${escapeHtml(rec.alternativeFormationId)}</bdi>)</div>
+        </div>
+        <div class="tac-intel-actions">
+          <button type="button" data-intel-apply-form="${escapeHtml(rec.suggestedFormationId)}" class="tac-intel-btn tac-intel-btn-primary">⚡ طبّق ${escapeHtml(rec.suggestedFormationId)}</button>
+          <button type="button" data-intel-apply-form="${escapeHtml(rec.alternativeFormationId)}" class="tac-intel-btn">🔁 البديل ${escapeHtml(rec.alternativeFormationId)}</button>
+          <button type="button" data-intel-demo-sc="${escapeHtml(rec.demoScenarioId)}" class="tac-intel-btn">▶ عرض متحرك</button>
+        </div>
+        <p class="muted" style="font-size:0.69rem;margin-top:7px;line-height:1.5;">ℹ️ ${escapeHtml(rec.assumptionsNote)}</p>
+      </div>
+    `;
+  }
+
+  private buildAcademyHtml(): string {
+    const coreFmt = normalizeCoreFormat(this.prefs.size);
+    const subChips = `
+      <div class="tac-intel-chip-bar" role="tablist">
+        <button type="button" data-intel-academy="techniques" class="tac-intel-chip ${this.intelAcademyView === 'techniques' ? 'active' : ''}">المبادئ والتقنيات (${TACTICAL_TECHNIQUES.length})</button>
+        <button type="button" data-intel-academy="styles" class="tac-intel-chip ${this.intelAcademyView === 'styles' ? 'active' : ''}">أساليب اللعب (${TACTICAL_GAME_STYLES.length})</button>
+        <button type="button" data-intel-academy="lessons" class="tac-intel-chip ${this.intelAcademyView === 'lessons' ? 'active' : ''}">دروس 8 خطوات (${PROGRESSIVE_LESSONS.length})</button>
+      </div>
+    `;
+
+    if (this.intelAcademyView === 'styles') {
+      return `
+        ${subChips}
+        <div style="display:flex;flex-direction:column;gap:6px;max-height:420px;overflow-y:auto;">
+          ${TACTICAL_GAME_STYLES.map((st) => {
+            const f = st.byFormat[coreFmt];
+            return `<details class="tac-role9-item">
+              <summary><span>${st.icon} ${escapeHtml(st.name)}</span><span class="badge" dir="ltr">${f.recommendedFormations[0]}</span></summary>
+              <div style="margin-top:6px;display:grid;gap:4px;">
+                <div><strong>الفكرة:</strong> ${escapeHtml(st.summary)}</div>
+                <div><strong>متى نستخدمه:</strong> ${escapeHtml(st.whenToUse)}</div>
+                <div><strong>المبادئ:</strong> ${st.keyPrinciples.map((p) => escapeHtml(p)).join(' • ')}</div>
+                <div><strong>التطبيق في <bdi dir="ltr">${coreFmt}</bdi>:</strong> ${escapeHtml(f.executionNote)} (${f.recommendedFormations.join(' / ')})</div>
+                <div style="color:#fda4af;"><strong>المخاطر:</strong> ${escapeHtml(st.risks)}</div>
+                <div class="tac-intel-actions">
+                  <button type="button" data-intel-apply-form="${escapeHtml(f.recommendedFormations[0])}" class="tac-intel-btn">⚡ طبّق ${escapeHtml(f.recommendedFormations[0])}</button>
+                  <button type="button" data-intel-demo-sc="${escapeHtml(f.demoScenarioId)}" class="tac-intel-btn tac-intel-btn-primary">▶ عرض حي</button>
+                </div>
+              </div>
+            </details>`;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    if (this.intelAcademyView === 'lessons') {
+      const levels: Array<{ id: 'all' | LessonLevel; label: string }> = [
+        { id: 'all', label: 'الكل' },
+        { id: 'beginner', label: 'مبتدئ' },
+        { id: 'intermediate', label: 'متوسط' },
+        { id: 'advanced', label: 'متقدم' },
+      ];
+      const lessons =
+        this.intelLessonLevel === 'all'
+          ? PROGRESSIVE_LESSONS
+          : PROGRESSIVE_LESSONS.filter((l) => l.level === this.intelLessonLevel);
+      return `
+        ${subChips}
+        <div class="tac-intel-chip-bar">
+          ${levels.map((lv) => `<button type="button" data-intel-level="${lv.id}" class="tac-intel-chip ${this.intelLessonLevel === lv.id ? 'active' : ''}">${lv.label}</button>`).join('')}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;max-height:420px;overflow-y:auto;">
+          ${lessons
+            .map(
+              (l) => `<details class="tac-role9-item">
+                <summary><span>🎓 ${escapeHtml(l.title)}</span><span class="badge">${escapeHtml(l.levelAr)}</span></summary>
+                <div style="margin-top:6px;display:grid;gap:4px;">
+                  <div><strong>1. المفهوم:</strong> ${escapeHtml(l.concept)}</div>
+                  <div><strong>2. لماذا مهم؟</strong> ${escapeHtml(l.why)}</div>
+                  <div><strong>3. أين تقف؟</strong> ${escapeHtml(l.where)}</div>
+                  <div><strong>4. متى تتحرك؟</strong> ${escapeHtml(l.when)}</div>
+                  <div><strong>5. تفاعل الزملاء:</strong> ${escapeHtml(l.teammates)}</div>
+                  <div style="color:#fda4af;"><strong>6. الخطأ الشائع:</strong> ${escapeHtml(l.mistake)}</div>
+                  <div style="color:#86efac;"><strong>7. التصحيح:</strong> ${escapeHtml(l.correction)}</div>
+                  <div><strong>8. التمرين العملي (${l.durationMin} د):</strong> ${escapeHtml(l.trainingDrill)}</div>
+                  <div><strong>تكييف <bdi dir="ltr">${coreFmt}</bdi>:</strong> ${escapeHtml(l.formatAdaptations[coreFmt])}</div>
+                  <div class="tac-intel-actions">
+                    <button type="button" data-intel-demo-sc="${escapeHtml(l.demoScenarioByFormat[coreFmt])}" class="tac-intel-btn tac-intel-btn-primary">▶ تشغيل الدرس على الملعب</button>
+                  </div>
+                </div>
+              </details>`
+            )
+            .join('')}
+        </div>
+      `;
+    }
+
+    // Techniques view (default)
+    const cats: Array<{ id: 'all' | TacticalTechniqueCategory; label: string }> = [
+      { id: 'all', label: 'الكل' },
+      { id: 'attack', label: 'هجومية' },
+      { id: 'defend', label: 'دفاعية' },
+      { id: 'transition', label: 'التحولات' },
+    ];
+    const list =
+      this.intelTechCat === 'all'
+        ? TACTICAL_TECHNIQUES
+        : TACTICAL_TECHNIQUES.filter((t) => t.category === this.intelTechCat);
+    return `
+      ${subChips}
+      <div class="tac-intel-chip-bar">
+        ${cats.map((c) => `<button type="button" data-intel-techcat="${c.id}" class="tac-intel-chip ${this.intelTechCat === c.id ? 'active' : ''}">${c.label}</button>`).join('')}
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:420px;overflow-y:auto;">
+        ${list
+          .map(
+            (t) => `<details class="tac-role9-item">
+              <summary><span>${escapeHtml(t.name)}</span><span class="badge">${t.category === 'attack' ? 'هجومي' : t.category === 'defend' ? 'دفاعي' : 'تحوّل'}</span></summary>
+              <div style="margin-top:6px;display:grid;gap:4px;">
+                <div><strong>الهدف:</strong> ${escapeHtml(t.objective)}</div>
+                <div><strong>الشرح:</strong> ${escapeHtml(t.explanation)}</div>
+                <div><strong>أفضل الظروف:</strong> ${escapeHtml(t.bestConditions)}</div>
+                <div><strong>الحركات المطلوبة:</strong> ${escapeHtml(t.requiredMovements)}</div>
+                <div><strong>المراكز المعنية:</strong> <bdi dir="ltr">${t.involvedRoles.join(' • ')}</bdi></div>
+                <div><strong>إشارة التوقيت:</strong> ${escapeHtml(t.timingCues)}</div>
+                <div style="color:#fda4af;"><strong>الخطأ الشائع:</strong> ${escapeHtml(t.commonMistakes)}</div>
+                <div style="color:#86efac;"><strong>التنفيذ الصحيح:</strong> ${escapeHtml(t.correctExecution)}</div>
+                <div><strong>في نظام <bdi dir="ltr">${coreFmt}</bdi>:</strong> ${escapeHtml(t.formatVariations[coreFmt])}</div>
+                <div class="tac-intel-actions">
+                  <button type="button" data-intel-demo-sc="${escapeHtml(t.demoScenarioByFormat[coreFmt])}" class="tac-intel-btn tac-intel-btn-primary">▶ عرض سيناريو تطبيقي</button>
+                  <button type="button" data-intel-demo-phase="${escapeHtml(t.demoPhase)}" class="tac-intel-btn">⚡ مرحلة الملعب</button>
+                </div>
+              </div>
+            </details>`
+          )
+          .join('')}
+      </div>
+    `;
+  }
+
+  private renderTacticalIntelligenceHub(): void {
+    const body = document.getElementById('tacIntelBody');
+    const badge = document.getElementById('tacIntelFormatBadge');
+    if (badge) badge.textContent = this.prefs.size;
+    if (!body) return;
+
+    document.querySelectorAll<HTMLButtonElement>('[data-intel-tab]').forEach((btn) => {
+      const active = btn.dataset.intelTab === this.intelTab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+
+    if (this.intelTab === 'formation') {
+      body.innerHTML = this.buildFormationGuideHtml();
+    } else if (this.intelTab === 'counter') {
+      body.innerHTML = this.buildOpponentCounterHtml();
+    } else if (this.intelTab === 'advisor') {
+      body.innerHTML = this.buildMatchAdvisorHtml();
+    } else {
+      body.innerHTML = this.buildAcademyHtml();
+    }
+  }
+
+  // ==================== MULTI-FORMAT ANIMATED SCENARIOS (6v6 / 7v7 / 11v11) ====================
 
   private renderScenariosSection(): void {
     const filterEl = document.getElementById('tacScenarioFilters');
     const listEl = document.getElementById('scenariosList');
     if (!listEl) return;
 
-    const cats = ['الكل', 'هجومي', 'دفاعي', 'كرات ثابتة', 'مواقف حاسمة'];
+    const formatScenarios = getScenariosForFormat(this.prefs.size);
+    const displayFmt = normalizeCoreFormat(this.prefs.size);
+    const countBadge = document.getElementById('tacScenariosCountBadge');
+    if (countBadge) countBadge.textContent = String(formatScenarios.length);
+    const fmtBadge = document.getElementById('tacScenariosFormatBadge');
+    if (fmtBadge) fmtBadge.textContent = displayFmt;
+    const cmpFmtBadge = document.getElementById('tacCompareFormatBadge');
+    if (cmpFmtBadge) cmpFmtBadge.textContent = displayFmt;
+
+    const uniqueCats = Array.from(new Set(formatScenarios.map((s) => s.category)));
+    const cats = ['الكل', ...uniqueCats];
+    if (!cats.includes(this.scenarioCatFilter)) {
+      this.scenarioCatFilter = 'الكل';
+    }
     if (filterEl) {
       filterEl.innerHTML = cats
         .map(
@@ -4539,15 +5971,16 @@ class TacticsStudioController {
 
     const filtered =
       this.scenarioCatFilter === 'الكل'
-        ? TACTICAL_SCENARIOS_10
-        : TACTICAL_SCENARIOS_10.filter((s) => s.category === this.scenarioCatFilter);
+        ? formatScenarios
+        : formatScenarios.filter((s) => s.category === this.scenarioCatFilter);
 
     listEl.innerHTML = filtered
       .map((sc) => {
         const active = this.activeScenarioId === sc.id;
+        const prefix = sc.id === ROLE_10_SCENARIO_ID ? `${sc.icon} مميز • ` : `${sc.icon} ${sc.index}. `;
         return `<button type="button" data-scenario-id="${escapeHtml(sc.id)}" class="scenario-card ${active ? 'active' : ''}">
-          <div class="row between" style="width:100%;margin-bottom:3px;">
-            <strong style="font-size:0.84rem;color:${active ? '#070709' : '#f8fafc'};">${sc.icon} ${sc.index}. ${escapeHtml(sc.title)}</strong>
+          <div class="row between" style="width:100%;margin-bottom:3px;gap:6px;">
+            <strong style="font-size:0.84rem;color:${active ? '#070709' : '#f8fafc'};text-align:right;">${prefix}${escapeHtml(sc.title)}</strong>
             <span class="scenario-cat-tag">${escapeHtml(sc.category)}</span>
           </div>
           <div style="font-size:0.74rem;color:${active ? '#18181b' : '#a1a1aa'};text-align:right;">${escapeHtml(sc.summary)}</div>
@@ -4856,6 +6289,9 @@ class TacticsStudioController {
         this.cameraAngle = cam;
         this.renderViewModeTabs();
         this.renderPitchShellClasses();
+        if (this.viewMode === 'cinematic') {
+          this.renderSvgPitch();
+        }
       });
     });
 
@@ -4908,13 +6344,17 @@ class TacticsStudioController {
       }
     });
 
-    // In-pitch Callout clear audio button (speaks current frame narration locally when Web Speech API is available)
+    // In-pitch Callout voice button (explicit user gesture -> speaks current frame with Web Speech API)
     document.getElementById('btnTacCalloutToggle')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (!this.isSpeechSupported()) return;
+      this.sfxEngine.unlockFromGesture();
+      if (!this.isSpeechSupported()) {
+        this.ctx?.toast('متصفحك لا يدعم النطق الصوتي — الشرح النصي يعمل بالكامل.');
+        return;
+      }
       const frame = this.sequence.frames[this.frameIdx] || this.sequence.frames[0];
       if (frame?.narration) {
-        this.speakText(frame.narration);
+        this.speakText(frame.narration, true);
       }
     });
 
@@ -5021,9 +6461,9 @@ class TacticsStudioController {
     // Timeline controls
     document.getElementById('btnTacPlay')?.addEventListener('click', () => {
       if (this.isPlaying) this.pause();
-      else this.play();
+      else this.play(true);
     });
-    document.getElementById('btnTacReplay')?.addEventListener('click', () => this.replay());
+    document.getElementById('btnTacReplay')?.addEventListener('click', () => this.replay(true));
     document.getElementById('btnTacPrev')?.addEventListener('click', () => this.stepPrev());
     document.getElementById('btnTacNext')?.addEventListener('click', () => this.stepNext());
     document.getElementById('btnTacSpeedCycle')?.addEventListener('click', () => {
@@ -5031,24 +6471,142 @@ class TacticsStudioController {
       this.renderTimelineButtons();
     });
     document.getElementById('btnTacVoice')?.addEventListener('click', () => {
+      this.sfxEngine.unlockFromGesture();
       if (!this.isSpeechSupported()) {
-        this.ctx?.toast('التعليق الصوتي العربي غير مدعوم على هذا المتصفح — الشرح النصي يعمل بسلاسة');
+        this.ctx?.toast('تشغيل الصوت غير مدعوم على هذا المتصفح — الشرح النصي يعمل بسلاسة');
         return;
       }
       this.voiceEnabled = !this.voiceEnabled;
-      if (!this.voiceEnabled) this.stopSpeech();
-      else {
+      this.voiceErrorToastShown = false;
+      this.rebuildTimelineMetrics();
+      if (!this.voiceEnabled) {
+        this.stopSpeech();
+      } else {
         const cur = this.sequence.frames[this.frameIdx];
-        if (cur?.narration) this.speakText(cur.narration);
+        if (cur?.narration) {
+          this.speakText(cur.narration, true);
+        }
       }
-      this.renderTimelineButtons();
+      this.renderNarrationAndTimeline();
     });
+
+    // Voice Settings Modal (⚙️ إعدادات الصوت), SFX Mute Toggle, & Recording Mode (وضع التسجيل 🎬)
+    document.getElementById('btnTacVoiceSettings')?.addEventListener('click', () => {
+      this.openVoiceSettingsModal();
+    });
+    document.getElementById('btnCloseTacVoiceSettings')?.addEventListener('click', () => {
+      this.closeVoiceSettingsModal();
+    });
+    document.getElementById('tacVoiceSettingsModal')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) {
+        this.closeVoiceSettingsModal();
+      }
+    });
+    document.getElementById('tacVoiceList')?.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      const testBtn = target.closest<HTMLButtonElement>('[data-voice-test]');
+      if (testBtn?.dataset.voiceTest) {
+        this.sfxEngine.unlockFromGesture();
+        this.voiceEnabled = true;
+        this.renderTimelineButtons();
+        void this.speechEngine.speakSample(testBtn.dataset.voiceTest, {
+          onStart: () => this.setVoiceLiveStatus('speaking', '🔊 يتحدث الآن...'),
+          onError: (msg) => {
+            this.setVoiceLiveStatus('error', `خطأ المتصفح: ${msg}`);
+            this.ctx?.toast(msg);
+          },
+          onComplete: (res) => {
+            if (res.reason !== 'error' && res.reason !== 'unsupported') {
+              this.setVoiceLiveStatus(this.voiceEnabled ? 'idle' : 'muted');
+            }
+          },
+        });
+        return;
+      }
+      const selBtn = target.closest<HTMLButtonElement>('[data-voice-select]');
+      if (selBtn?.dataset.voiceSelect) {
+        this.speechEngine.updateSettings({ voiceURI: selBtn.dataset.voiceSelect });
+        this.rebuildTimelineMetrics();
+        this.renderVoiceSettingsModal();
+        this.renderNarrationAndTimeline();
+      }
+    });
+    document.getElementById('tacVoiceRateRange')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value);
+      if (!Number.isFinite(val)) return;
+      this.speechEngine.updateSettings({ rate: val });
+      this.rebuildTimelineMetrics();
+      this.renderVoiceSettingsModal();
+      this.renderNarrationAndTimeline();
+    });
+    document.getElementById('tacVoicePitchRange')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value);
+      if (!Number.isFinite(val)) return;
+      this.speechEngine.updateSettings({ pitch: val });
+      this.renderVoiceSettingsModal();
+    });
+    document.getElementById('btnTacVoiceQuickTest')?.addEventListener('click', () => {
+      this.sfxEngine.unlockFromGesture();
+      if (!this.isSpeechSupported()) {
+        this.setVoiceLiveStatus('error', 'خطأ المتصفح: النطق غير مدعوم');
+        this.ctx?.toast('متصفحك لا يدعم النطق الصوتي');
+        return;
+      }
+      this.voiceEnabled = true;
+      this.renderTimelineButtons();
+      void this.speechEngine.speakQuickTest({
+        onStart: () => this.setVoiceLiveStatus('speaking', '🔊 يتحدث الآن...'),
+        onError: (msg) => {
+          this.setVoiceLiveStatus('error', `خطأ المتصفح: ${msg}`);
+          this.ctx?.toast(msg);
+        },
+        onComplete: (res) => {
+          if (res.reason !== 'error' && res.reason !== 'unsupported') {
+            this.setVoiceLiveStatus(this.voiceEnabled ? 'idle' : 'muted');
+          }
+        },
+      });
+    });
+    document.getElementById('btnTacVoiceTestSelected')?.addEventListener('click', () => {
+      this.sfxEngine.unlockFromGesture();
+      if (!this.isSpeechSupported()) {
+        this.setVoiceLiveStatus('error', 'خطأ المتصفح: النطق غير مدعوم');
+        return;
+      }
+      this.voiceEnabled = true;
+      this.renderTimelineButtons();
+      void this.speechEngine.speakSample(undefined, {
+        onStart: () => this.setVoiceLiveStatus('speaking', '🔊 يتحدث الآن...'),
+        onError: (msg) => {
+          this.setVoiceLiveStatus('error', `خطأ المتصفح: ${msg}`);
+          this.ctx?.toast(msg);
+        },
+        onComplete: (res) => {
+          if (res.reason !== 'error' && res.reason !== 'unsupported') {
+            this.setVoiceLiveStatus(this.voiceEnabled ? 'idle' : 'muted');
+          }
+        },
+      });
+    });
+
+    const toggleSfx = () => {
+      this.sfxEngine.unlockFromGesture();
+      const next = !this.speechEngine.getSettings().sfxEnabled;
+      this.speechEngine.updateSettings({ sfxEnabled: next });
+      this.sfxEngine.setEnabled(next);
+      if (next) this.sfxEngine.playFrameClick();
+      this.renderTimelineButtons();
+      this.renderVoiceSettingsModal();
+    };
+    document.getElementById('btnTacSfxMute')?.addEventListener('click', toggleSfx);
+    document.getElementById('btnTacVoiceModalSfx')?.addEventListener('click', toggleSfx);
 
     document.querySelectorAll<HTMLButtonElement>('[data-tac-speed]').forEach((b) => {
       b.addEventListener('click', () => {
         this.speed = Number(b.dataset.tacSpeed) || 1;
         this.speedDrawerOpen = false;
-        this.renderTimelineButtons();
+        this.rebuildTimelineMetrics();
+        this.renderNarrationAndTimeline();
       });
     });
 
@@ -5138,6 +6696,212 @@ class TacticsStudioController {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-scenario-id]');
       if (!btn?.dataset.scenarioId) return;
       this.loadScenario(btn.dataset.scenarioId);
+    });
+
+    // Tactical Intelligence Hub tabs & delegated interactive actions
+    document.querySelectorAll<HTMLButtonElement>('[data-intel-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const t = btn.dataset.intelTab as 'formation' | 'counter' | 'advisor' | 'academy' | undefined;
+        if (!t) return;
+        this.intelTab = t;
+        this.renderTacticalIntelligenceHub();
+      });
+    });
+
+    const handleIntelInteraction = (rootEl: HTMLElement | null) => {
+      if (!rootEl) return;
+      rootEl.addEventListener('change', (e) => {
+        const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('[data-intel-select]');
+        if (!sel?.dataset.intelSelect) return;
+        const kind = sel.dataset.intelSelect;
+        if (kind === 'opponent') this.intelOpponentStyle = sel.value as OpponentStyleId;
+        else if (kind === 'state') this.intelMatchState = sel.value as MatchStateId;
+        else if (kind === 'trait') this.intelSquadTrait = sel.value as SquadTraitId;
+        this.renderTacticalIntelligenceHub();
+        if (this.isProFullscreen) this.renderProLeftPanel();
+      });
+      rootEl.addEventListener('click', (e) => {
+        const t = e.target as HTMLElement;
+        const spotBtn = t.closest<HTMLButtonElement>('[data-intel-spot]');
+        if (spotBtn?.dataset.intelSpot !== undefined) {
+          this.enterRoleSpotlight(Number(spotBtn.dataset.intelSpot));
+          if (this.isProFullscreen && window.innerWidth < 1024) this.proMobileDrawer = 'none';
+          return;
+        }
+        const applyBtn = t.closest<HTMLButtonElement>('[data-intel-apply-form]');
+        if (applyBtn?.dataset.intelApplyForm) {
+          this.onFormationSelectChanged(applyBtn.dataset.intelApplyForm);
+          this.ctx?.toast(`تم تطبيق التشكيلة ${applyBtn.dataset.intelApplyForm} ✓`);
+          if (this.isProFullscreen && window.innerWidth < 1024) this.proMobileDrawer = 'none';
+          return;
+        }
+        const scBtn = t.closest<HTMLButtonElement>('[data-intel-demo-sc]');
+        if (scBtn?.dataset.intelDemoSc) {
+          this.loadScenario(scBtn.dataset.intelDemoSc);
+          if (this.isProFullscreen && window.innerWidth < 1024) this.proMobileDrawer = 'none';
+          return;
+        }
+        const phBtn = t.closest<HTMLButtonElement>('[data-intel-demo-phase]');
+        if (phBtn?.dataset.intelDemoPhase) {
+          this.phase = phBtn.dataset.intelDemoPhase as TacticalPhaseId;
+          this.activeScenarioId = null;
+          this.activeComparisonId = null;
+          this.spotlightSlotIdx = null;
+          this.spotlightInfo = null;
+          this.loadCurrentPhaseSequence(true);
+          this.renderAll();
+          if (this.isProFullscreen && window.innerWidth < 1024) this.proMobileDrawer = 'none';
+          return;
+        }
+        const acadBtn = t.closest<HTMLButtonElement>('[data-intel-academy]');
+        if (acadBtn?.dataset.intelAcademy) {
+          this.intelAcademyView = acadBtn.dataset.intelAcademy as 'techniques' | 'styles' | 'lessons';
+          this.renderTacticalIntelligenceHub();
+          return;
+        }
+        const catBtn = t.closest<HTMLButtonElement>('[data-intel-techcat]');
+        if (catBtn?.dataset.intelTechcat) {
+          this.intelTechCat = catBtn.dataset.intelTechcat as 'all' | TacticalTechniqueCategory;
+          this.renderTacticalIntelligenceHub();
+          if (this.isProFullscreen) this.renderProLeftPanel();
+          return;
+        }
+        const lvBtn = t.closest<HTMLButtonElement>('[data-intel-level]');
+        if (lvBtn?.dataset.intelLevel) {
+          this.intelLessonLevel = lvBtn.dataset.intelLevel as 'all' | LessonLevel;
+          this.renderTacticalIntelligenceHub();
+          if (this.isProFullscreen) this.renderProLeftPanel();
+        }
+      });
+    };
+
+    handleIntelInteraction(document.getElementById('tacIntelBody'));
+    handleIntelInteraction(document.getElementById('tacProLeftBody'));
+
+    const handleCoachHubInteraction = (rootEl: HTMLElement | null) => {
+      if (!rootEl) return;
+      rootEl.addEventListener('click', (e) => {
+        const t = e.target as HTMLElement;
+
+        const langBtn = t.closest<HTMLButtonElement>('[data-coach-lang]');
+        if (langBtn?.dataset.coachLang) {
+          this.setStudioLanguage(langBtn.dataset.coachLang as TacticsLang, true);
+          return;
+        }
+
+        const routeBtn = t.closest<HTMLButtonElement>('[data-coach-route]');
+        if (routeBtn?.dataset.coachRoute) {
+          this.coachHubRoute = routeBtn.dataset.coachRoute as CoachHubRoute;
+          this.renderCoachIdentityHub();
+          if (this.isProFullscreen) this.renderProLeftPanel();
+          return;
+        }
+
+        const hubFmtBtn = t.closest<HTMLButtonElement>('[data-coach-hub-format]');
+        if (hubFmtBtn?.dataset.coachHubFormat) {
+          this.setPitchSize(hubFmtBtn.dataset.coachHubFormat as PitchSizeId);
+          return;
+        }
+
+        const hubFormBtn = t.closest<HTMLButtonElement>('[data-coach-hub-formation]');
+        if (hubFormBtn?.dataset.coachHubFormation) {
+          this.onFormationSelectChanged(hubFormBtn.dataset.coachHubFormation);
+          return;
+        }
+
+        const coachBtn = t.closest<HTMLButtonElement>('[data-select-coach]');
+        if (coachBtn?.dataset.selectCoach) {
+          this.selectedCoachId = coachBtn.dataset.selectCoach as CoachId;
+          this.inspectedIdentityId = null;
+          this.renderCoachIdentityHub();
+          if (this.isProFullscreen) this.renderProLeftPanel();
+          return;
+        }
+
+        const coachFmtBtn = t.closest<HTMLButtonElement>('[data-coach-route-format]');
+        if (coachFmtBtn?.dataset.coachRouteFormat) {
+          this.selectedCoachFormat = coachFmtBtn.dataset.coachRouteFormat as CoreTacticalFormatId;
+          this.inspectedIdentityId = null;
+          this.renderCoachIdentityHub();
+          if (this.isProFullscreen) this.renderProLeftPanel();
+          return;
+        }
+
+        const inspectBtn = t.closest<HTMLButtonElement>('[data-inspect-identity]');
+        if (inspectBtn?.dataset.inspectIdentity) {
+          this.inspectedIdentityId = inspectBtn.dataset.inspectIdentity;
+          this.selectedIdentityRoleSlotId = null;
+          this.renderCoachIdentityHub();
+          return;
+        }
+
+        const applyIdBtn = t.closest<HTMLButtonElement>('[data-apply-identity]');
+        if (applyIdBtn?.dataset.applyIdentity) {
+          this.applyTacticalIdentity(applyIdBtn.dataset.applyIdentity, true);
+          if (this.isProFullscreen && window.innerWidth < 1024) {
+            this.proMobileDrawer = 'none';
+            this.renderProControlsState();
+          }
+          return;
+        }
+
+        const playPhaseBtn = t.closest<HTMLButtonElement>('[data-play-identity-id]');
+        if (playPhaseBtn?.dataset.playIdentityId && playPhaseBtn.dataset.playIdentityPhase) {
+          this.applyTacticalIdentity(
+            playPhaseBtn.dataset.playIdentityId,
+            true,
+            playPhaseBtn.dataset.playIdentityPhase as IdentityPlaybackPhase
+          );
+          return;
+        }
+
+        const detailTabBtn = t.closest<HTMLButtonElement>('[data-identity-detail-tab]');
+        if (detailTabBtn?.dataset.identityDetailTab) {
+          this.identityDetailTab = detailTabBtn.dataset.identityDetailTab as IdentityDetailTab;
+          this.renderCoachIdentityHub();
+          return;
+        }
+
+        const roleSlotBtn = t.closest<HTMLButtonElement>('[data-identity-role-slot]');
+        if (roleSlotBtn?.dataset.identityRoleSlot) {
+          this.selectedIdentityRoleSlotId = roleSlotBtn.dataset.identityRoleSlot;
+          this.renderCoachIdentityHub();
+          return;
+        }
+
+        const spotSlotBtn = t.closest<HTMLButtonElement>('[data-spotlight-identity-slot]');
+        if (spotSlotBtn?.dataset.spotlightIdentitySlot) {
+          const targetSlotId = spotSlotBtn.dataset.spotlightIdentitySlot;
+          const inspected = getIdentityById(this.inspectedIdentityId) || this.getMatchingActiveIdentity();
+          if (inspected && inspected.identityId !== this.activeIdentityId) {
+            this.applyTacticalIdentity(inspected.identityId, false);
+          }
+          const form = this.getCurrentFormation();
+          const idx = form.slots.findIndex((s) => s.id === targetSlotId);
+          if (idx >= 0) {
+            this.enterRoleSpotlight(idx);
+          }
+          return;
+        }
+
+        const clearBtn = t.closest<HTMLButtonElement>('[data-clear-identity]');
+        if (clearBtn) {
+          this.clearTacticalIdentity();
+          return;
+        }
+      });
+    };
+
+    handleCoachHubInteraction(document.getElementById('tacCoachIdentityBody'));
+    handleCoachHubInteraction(document.getElementById('tacActiveIdentityBanner'));
+    handleCoachHubInteraction(document.getElementById('tacProLeftBody'));
+
+    window.addEventListener('maydan:langChanged', (ev) => {
+      const detail = (ev as CustomEvent<{ lang?: string }>).detail;
+      const next: TacticsLang = detail?.lang === 'en' ? 'en' : 'ar';
+      if (next !== this.studioLang) {
+        this.setStudioLanguage(next, false);
+      }
     });
 
     // Captain tools tabs
@@ -5234,12 +6998,14 @@ class TacticsStudioController {
           ];
 
     const planName = `خطة ${form.id} (${this.prefs.size}) #${this.prefs.customPlans.length + 1}`;
+    const activeId = this.getMatchingActiveIdentity();
     const plan: CustomPlan = {
       id: 'plan_' + Date.now(),
       name: planName,
       size: this.prefs.size,
       formationId: form.id,
       frames: framesToSave,
+      ...(activeId ? { identityId: activeId.identityId } : {}),
     };
     this.prefs.customPlans.unshift(plan);
     this.prefs.customPlans = this.prefs.customPlans.slice(0, 12);
@@ -5323,9 +7089,12 @@ class TacticsStudioController {
       } else if (frame?.narration) {
         narrEl.classList.remove('hidden');
         const stepLbl = `${this.frameIdx + 1}/${Math.max(1, this.sequence.frames.length)}`;
-        narrEl.innerHTML = `<div class="tac-pro-caption-pill">
+        const isEnPro = Boolean(
+          this.getMatchingActiveIdentity() && this.studioLang === 'en' && !/[\u0600-\u06FF]/.test(frame.narration || '')
+        );
+        narrEl.innerHTML = `<div class="tac-pro-caption-pill" dir="${isEnPro ? 'ltr' : 'rtl'}">
           <span class="tac-pro-caption-step" dir="ltr">${stepLbl}</span>
-          <span class="tac-pro-caption-txt">${escapeHtml(frame.title ? `${frame.title} — ${frame.narration}` : frame.narration)}</span>
+          <span class="tac-pro-caption-txt" dir="${isEnPro ? 'ltr' : 'rtl'}">${escapeHtml(frame.title ? `${frame.title} — ${frame.narration}` : frame.narration)}</span>
         </div>`;
       } else {
         narrEl.classList.add('hidden');
@@ -5426,6 +7195,27 @@ class TacticsStudioController {
     const libBtn = document.getElementById('btnTacProLibrary');
     if (libBtn) libBtn.classList.toggle('active', this.proLibraryOpen);
 
+    const botXrayBtn = document.getElementById('btnTacProBottomXray');
+    if (botXrayBtn) {
+      botXrayBtn.classList.toggle('active', this.xrayEnabled);
+      botXrayBtn.setAttribute('aria-pressed', this.xrayEnabled ? 'true' : 'false');
+    }
+
+    const moreBtn = document.getElementById('btnTacProMore');
+    const morePop = document.getElementById('tacProMorePop');
+    if (moreBtn) {
+      moreBtn.classList.toggle('active', this.proMoreOpen);
+      moreBtn.setAttribute('aria-expanded', this.proMoreOpen ? 'true' : 'false');
+    }
+    if (morePop) {
+      morePop.classList.toggle('hidden', !this.proMoreOpen);
+    }
+
+    const mobLeft = document.getElementById('btnTacProMobLeft');
+    const mobRight = document.getElementById('btnTacProMobRight');
+    if (mobLeft) mobLeft.classList.toggle('open', this.proMobileDrawer === 'left');
+    if (mobRight) mobRight.classList.toggle('open', this.proMobileDrawer === 'right');
+
     // Mobile drawer classes
     const overlay = document.getElementById('tacFullscreenOverlay');
     if (overlay) {
@@ -5469,6 +7259,11 @@ class TacticsStudioController {
         <button type="button" id="btnTacProNewFormation" class="tac-pro-new-btn">
           <span>+ تشكيل جديد</span>
         </button>
+        <details class="tac-role9-item" style="margin-top:8px;">
+          <summary><span>📘 دليل تشكيلة <bdi dir="ltr">${escapeHtml(curForm.id)}</bdi> (11 محوراً + الأدوار)</span><span>▾</span></summary>
+          <div style="margin-top:8px;">${this.buildFormationGuideHtml()}</div>
+        </details>
+        ${renderProCoachIdentityPanelHtml(this.getCoachHubState())}
       `;
       return;
     }
@@ -5483,18 +7278,49 @@ class TacticsStudioController {
         { id: 'possession', label: 'الاستحواذ والمثلثات', desc: 'تدوير الكرة وبناء مثلثات آمنة' },
         { id: 'setpieces', label: 'الكرات الثابتة', desc: 'تنظيم الركنيات والضربات الحرة' },
       ];
-      body.innerHTML = `
-        <div class="tac-pro-panel-head">خطط اللعب — <bdi dir="ltr">${escapeHtml(curForm.id)}</bdi></div>
-        <div class="tac-pro-stack">
-          ${phases
-            .map(
-              (p) => `<button type="button" data-pro-phase="${p.id}" class="tac-pro-list-item ${this.phase === p.id && !this.activeScenarioId ? 'active' : ''}">
-                <strong>${p.label}</strong>
-                <span>${p.desc}</span>
-              </button>`
-            )
-            .join('')}
+      const subBar = `
+        <div class="tac-intel-chip-bar" role="tablist">
+          <button type="button" data-pro-plans-sub="phases" class="tac-intel-chip ${this.proPlansSubTab === 'phases' ? 'active' : ''}">المراحل (7)</button>
+          <button type="button" data-pro-plans-sub="counter" class="tac-intel-chip ${this.proPlansSubTab === 'counter' ? 'active' : ''}">رد الخصم</button>
+          <button type="button" data-pro-plans-sub="advisor" class="tac-intel-chip ${this.proPlansSubTab === 'advisor' ? 'active' : ''}">المستشار</button>
+          <button type="button" data-pro-plans-sub="styles" class="tac-intel-chip ${this.proPlansSubTab === 'styles' ? 'active' : ''}">الأساليب (13)</button>
         </div>
+      `;
+      let inner = '';
+      if (this.proPlansSubTab === 'counter') {
+        inner = this.buildOpponentCounterHtml();
+      } else if (this.proPlansSubTab === 'advisor') {
+        inner = this.buildMatchAdvisorHtml();
+      } else if (this.proPlansSubTab === 'styles') {
+        const coreFmt = normalizeCoreFormat(this.prefs.size);
+        inner = `<div class="tac-pro-stack">${TACTICAL_GAME_STYLES.map((st) => {
+          const f = st.byFormat[coreFmt];
+          return `<details class="tac-role9-item">
+            <summary><span>${st.icon} ${escapeHtml(st.name)}</span><span class="badge" dir="ltr">${f.recommendedFormations[0]}</span></summary>
+            <div style="margin-top:6px;display:grid;gap:4px;">
+              <div>${escapeHtml(st.summary)}</div>
+              <div><strong>في <bdi dir="ltr">${coreFmt}</bdi>:</strong> ${escapeHtml(f.executionNote)}</div>
+              <div class="tac-intel-actions">
+                <button type="button" data-intel-apply-form="${escapeHtml(f.recommendedFormations[0])}" class="tac-intel-btn">⚡ طبّق ${escapeHtml(f.recommendedFormations[0])}</button>
+                <button type="button" data-intel-demo-sc="${escapeHtml(f.demoScenarioId)}" class="tac-intel-btn tac-intel-btn-primary">▶ عرض</button>
+              </div>
+            </div>
+          </details>`;
+        }).join('')}</div>`;
+      } else {
+        inner = `<div class="tac-pro-stack">${phases
+          .map(
+            (p) => `<button type="button" data-pro-phase="${p.id}" class="tac-pro-list-item ${this.phase === p.id && !this.activeScenarioId ? 'active' : ''}">
+              <strong>${p.label}</strong>
+              <span>${p.desc}</span>
+            </button>`
+          )
+          .join('')}</div>`;
+      }
+      body.innerHTML = `
+        <div class="tac-pro-panel-head">خطط اللعب — <bdi dir="ltr">${escapeHtml(curForm.id)} (${escapeHtml(this.prefs.size)})</bdi></div>
+        ${subBar}
+        ${inner}
       `;
       return;
     }
@@ -5502,8 +7328,53 @@ class TacticsStudioController {
     if (this.proSection === 'moves') {
       const stepNo = this.frameIdx + 1;
       const totalSteps = Math.max(1, this.sequence.frames.length);
+      const coreFmt = normalizeCoreFormat(this.prefs.size);
+      const subBar = `
+        <div class="tac-intel-chip-bar" role="tablist">
+          <button type="button" data-pro-moves-sub="controls" class="tac-intel-chip ${this.proMovesSubTab === 'controls' ? 'active' : ''}">التحكم والتسجيل</button>
+          <button type="button" data-pro-moves-sub="techniques" class="tac-intel-chip ${this.proMovesSubTab === 'techniques' ? 'active' : ''}">المبادئ والتقنيات (${TACTICAL_TECHNIQUES.length})</button>
+        </div>
+      `;
+      if (this.proMovesSubTab === 'techniques') {
+        const cats: Array<{ id: 'all' | TacticalTechniqueCategory; label: string }> = [
+          { id: 'all', label: 'الكل' },
+          { id: 'attack', label: 'هجومية' },
+          { id: 'defend', label: 'دفاعية' },
+          { id: 'transition', label: 'تحولات' },
+        ];
+        const filteredTechs =
+          this.intelTechCat === 'all'
+            ? TACTICAL_TECHNIQUES
+            : TACTICAL_TECHNIQUES.filter((t) => t.category === this.intelTechCat);
+        body.innerHTML = `
+          <div class="tac-pro-panel-head">المبادئ والحركات التكتيكية (<bdi dir="ltr">${coreFmt}</bdi>)</div>
+          ${subBar}
+          <div class="tac-intel-chip-bar">
+            ${cats.map((c) => `<button type="button" data-intel-techcat="${c.id}" class="tac-intel-chip ${this.intelTechCat === c.id ? 'active' : ''}">${c.label}</button>`).join('')}
+          </div>
+          <div class="tac-pro-stack">
+            ${filteredTechs
+              .map(
+                (t) => `<details class="tac-role9-item">
+                  <summary><span>${escapeHtml(t.name)}</span><span class="badge">${t.category === 'attack' ? 'هجومي' : t.category === 'defend' ? 'دفاعي' : 'تحول'}</span></summary>
+                  <div style="margin-top:5px;display:grid;gap:4px;">
+                    <div><strong>الهدف:</strong> ${escapeHtml(t.objective)}</div>
+                    <div><strong>التنفيذ الصحيح:</strong> ${escapeHtml(t.correctExecution)}</div>
+                    <div><strong>في <bdi dir="ltr">${coreFmt}</bdi>:</strong> ${escapeHtml(t.formatVariations[coreFmt])}</div>
+                    <div class="tac-intel-actions">
+                      <button type="button" data-intel-demo-sc="${escapeHtml(t.demoScenarioByFormat[coreFmt])}" class="tac-intel-btn tac-intel-btn-primary">▶ عرض حي</button>
+                    </div>
+                  </div>
+                </details>`
+              )
+              .join('')}
+          </div>
+        `;
+        return;
+      }
       body.innerHTML = `
         <div class="tac-pro-panel-head">الحركات التكتيكية والتسجيل</div>
+        ${subBar}
         <div class="tac-pro-move-card">
           <div class="tac-pro-move-row">
             <span>الخطوة الحالية</span>
@@ -5550,13 +7421,46 @@ class TacticsStudioController {
     }
 
     if (this.proSection === 'learn') {
+      const formatScenarios = getScenariosForFormat(this.prefs.size);
+      const coreFmt = normalizeCoreFormat(this.prefs.size);
+      const subBar = `
+        <div class="tac-intel-chip-bar" role="tablist">
+          <button type="button" data-pro-learn-sub="scenarios" class="tac-intel-chip ${this.proLearnSubTab === 'scenarios' ? 'active' : ''}">السيناريوهات (${formatScenarios.length} • <bdi dir="ltr">${coreFmt}</bdi>)</button>
+          <button type="button" data-pro-learn-sub="lessons" class="tac-intel-chip ${this.proLearnSubTab === 'lessons' ? 'active' : ''}">دروس 8 خطوات (${PROGRESSIVE_LESSONS.length})</button>
+        </div>
+      `;
+      if (this.proLearnSubTab === 'lessons') {
+        body.innerHTML = `
+          <div class="tac-pro-panel-head">التعلّم والتدريب المتدرّج (<bdi dir="ltr">${coreFmt}</bdi>)</div>
+          ${subBar}
+          <div class="tac-pro-stack">
+            ${PROGRESSIVE_LESSONS.map(
+              (l) => `<details class="tac-role9-item">
+                <summary><span>🎓 ${escapeHtml(l.title)}</span><span class="badge">${escapeHtml(l.levelAr)}</span></summary>
+                <div style="margin-top:6px;display:grid;gap:4px;">
+                  <div><strong>المفهوم:</strong> ${escapeHtml(l.concept)}</div>
+                  <div><strong>أين ومتى:</strong> ${escapeHtml(l.where)} — ${escapeHtml(l.when)}</div>
+                  <div style="color:#fda4af;"><strong>الخطأ:</strong> ${escapeHtml(l.mistake)}</div>
+                  <div style="color:#86efac;"><strong>التصحيح:</strong> ${escapeHtml(l.correction)}</div>
+                  <div><strong>التمرين:</strong> ${escapeHtml(l.trainingDrill)}</div>
+                  <div class="tac-intel-actions">
+                    <button type="button" data-intel-demo-sc="${escapeHtml(l.demoScenarioByFormat[coreFmt])}" class="tac-intel-btn tac-intel-btn-primary">▶ تشغيل الدرس</button>
+                  </div>
+                </div>
+              </details>`
+            ).join('')}
+          </div>
+        `;
+        return;
+      }
       body.innerHTML = `
-        <div class="tac-pro-panel-head">المراحل والسيناريوهات التدريبية (10)</div>
+        <div class="tac-pro-panel-head">التعلّم والتدريب — <bdi dir="ltr">${coreFmt}</bdi> (${formatScenarios.length} سيناريو)</div>
+        ${subBar}
         <div class="tac-pro-stack">
-          ${TACTICAL_SCENARIOS_10.map(
-            (sc, idx) => `<button type="button" data-pro-scenario="${escapeHtml(sc.id)}" class="tac-pro-list-item ${this.activeScenarioId === sc.id ? 'active' : ''}">
-              <strong>${idx + 1}. ${escapeHtml(sc.title)}</strong>
-              <span>${escapeHtml(sc.category)} • ${sc.frames.length} مراحل</span>
+          ${formatScenarios.map(
+            (sc) => `<button type="button" data-pro-scenario="${escapeHtml(sc.id)}" class="tac-pro-list-item ${this.activeScenarioId === sc.id ? 'active' : ''}">
+              <strong>${sc.id === ROLE_10_SCENARIO_ID ? '🎯 ' : `${sc.icon} ${sc.index}. `}${escapeHtml(sc.title)}</strong>
+              <span>${escapeHtml(sc.category)} • ${sc.frames.length} مراحل • <bdi dir="ltr">${escapeHtml(sc.formationId || curForm.id)}</bdi></span>
             </button>`
           ).join('')}
         </div>
@@ -5612,7 +7516,7 @@ class TacticsStudioController {
     const teamName = this.ctx?.getTeamSettings().teamName || 'ميدان 6v6';
     const split = splitFairTeams(players, teamName, readiness);
     const smart = suggestSmartLineup(players, curForm, readiness);
-    const chem = computeTeamChemistry(curForm, this.getAssignedPlayersForCurrentFormation());
+    const chem = computeTeamChemistry(curForm, this.getAssignedPlayersForCurrentFormation(), this.ctx?.getPlayerOvr);
     body.innerHTML = `
       <div class="tac-pro-panel-head">أدوات الكابتن</div>
       <div class="tac-pro-stack">
@@ -5905,11 +7809,13 @@ class TacticsStudioController {
     document.getElementById('btnTacProBack')?.addEventListener('click', () => this.exitProFullscreen());
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.isProFullscreen) {
-        if (this.proSettingsOpen || this.proLibraryOpen) {
+        if (this.proSettingsOpen || this.proLibraryOpen || this.proMoreOpen) {
           this.proSettingsOpen = false;
           this.proLibraryOpen = false;
+          this.proMoreOpen = false;
           this.renderProSettingsPopover();
           this.renderProLibraryModal();
+          this.renderProControlsState();
         } else {
           this.exitProFullscreen();
         }
@@ -5992,6 +7898,24 @@ class TacticsStudioController {
       const szBtn = target.closest<HTMLButtonElement>('[data-pro-size]');
       if (szBtn?.dataset.proSize) {
         this.setPitchSize(szBtn.dataset.proSize as PitchSizeId);
+        return;
+      }
+      const pSubBtn = target.closest<HTMLButtonElement>('[data-pro-plans-sub]');
+      if (pSubBtn?.dataset.proPlansSub) {
+        this.proPlansSubTab = pSubBtn.dataset.proPlansSub as 'phases' | 'counter' | 'advisor' | 'styles';
+        this.renderProLeftPanel();
+        return;
+      }
+      const mSubBtn = target.closest<HTMLButtonElement>('[data-pro-moves-sub]');
+      if (mSubBtn?.dataset.proMovesSub) {
+        this.proMovesSubTab = mSubBtn.dataset.proMovesSub as 'controls' | 'techniques';
+        this.renderProLeftPanel();
+        return;
+      }
+      const lSubBtn = target.closest<HTMLButtonElement>('[data-pro-learn-sub]');
+      if (lSubBtn?.dataset.proLearnSub) {
+        this.proLearnSubTab = lSubBtn.dataset.proLearnSub as 'scenarios' | 'lessons';
+        this.renderProLeftPanel();
         return;
       }
       const formBtn = target.closest<HTMLButtonElement>('[data-pro-formation]');
@@ -6215,14 +8139,17 @@ class TacticsStudioController {
 
     document.getElementById('btnTacProVoice')?.addEventListener('click', () => {
       if (!this.isSpeechSupported()) {
-        this.ctx?.toast('التعليق الصوتي العربي غير مدعوم على هذا المتصفح — الشرح النصي يعمل بسلاسة');
+        this.ctx?.toast('تشغيل الصوت غير مدعوم على هذا المتصفح — الشرح النصي يعمل بسلاسة');
         return;
       }
       this.voiceEnabled = !this.voiceEnabled;
       if (!this.voiceEnabled) this.stopSpeech();
       else {
+        this.sfxEngine.unlockFromGesture();
         const cur = this.sequence.frames[this.frameIdx];
-        if (cur?.narration) this.speakText(cur.narration);
+        if (cur?.narration) {
+          void this.speakText(cur.narration);
+        }
       }
       this.renderTimelineButtons();
       this.renderProControlsState();
@@ -6230,6 +8157,54 @@ class TacticsStudioController {
 
     document.getElementById('btnTacProShare')?.addEventListener('click', () => {
       void this.shareLineupOnWhatsApp();
+    });
+    document.getElementById('btnTacProBottomSave')?.addEventListener('click', () => {
+      this.proSaveCurrentPlan();
+    });
+    document.getElementById('btnTacProBottomExport')?.addEventListener('click', () => {
+      void this.exportLineupPosterPng();
+    });
+    document.getElementById('btnTacProBottomXray')?.addEventListener('click', () => {
+      this.toggleXRayMode();
+      this.renderProControlsState();
+    });
+    document.getElementById('btnTacProMore')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.proSettingsOpen = false;
+      this.proLibraryOpen = false;
+      this.proMoreOpen = !this.proMoreOpen;
+      this.renderProSettingsPopover();
+      this.renderProLibraryModal();
+      this.renderProControlsState();
+    });
+    document.getElementById('tacProMorePop')?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-pro-more-act]');
+      if (!btn?.dataset.proMoreAct) return;
+      const act = btn.dataset.proMoreAct;
+      this.proMoreOpen = false;
+      if (act === 'library') {
+        this.proLibraryOpen = true;
+        this.renderProLibraryModal();
+      } else if (act === 'save') {
+        this.proSaveCurrentPlan();
+      } else if (act === 'compare') {
+        if (this.activeComparisonId) this.exitComparisonMode();
+        else this.enterComparisonMode(undefined, 'mistake');
+        this.renderProFullscreenOverlay();
+      } else if (act === 'xray') {
+        this.toggleXRayMode();
+      } else if (act === 'share') {
+        void this.shareLineupOnWhatsApp();
+      } else if (act === 'export') {
+        void this.exportLineupPosterPng();
+      } else if (act === 'zoomIn') {
+        this.proZoomPct = clampProZoomPct(this.proZoomPct + 15);
+      } else if (act === 'zoomOut') {
+        this.proZoomPct = clampProZoomPct(this.proZoomPct - 15);
+      } else if (act === 'zoomFit') {
+        this.proZoomPct = 100;
+      }
+      this.renderProControlsState();
     });
 
     // Pro SVG Pitch Pointer Events

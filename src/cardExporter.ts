@@ -1,3 +1,26 @@
+/**
+ * MAYDAN 6V6 — ROYAL CRYSTAL SHIELD 2x RETINA PNG EXPORTER
+ * Achieves 100% visual parity with the live HTML MAYDAN ROYAL CRYSTAL SHIELD
+ * using shared material definitions, shield silhouette, obsidian facets,
+ * 3D translucent faceted crystal sculpture, and 3D metallic polyhedral cage.
+ */
+
+import {
+  getRoyalShieldMaterial,
+  CAGE_NODES,
+  CAGE_BACK_EDGES,
+  CAGE_FRONT_EDGES,
+  CRYSTAL_FACETS,
+  CRYSTAL_FRACTURE_LINES,
+  CRYSTAL_MICRO_SHARDS,
+  OBSIDIAN_FG_SHARDS,
+  OBSIDIAN_FACETS,
+  type RoyalShieldMaterial,
+  type ShieldTierKey,
+  type Vec2,
+} from './royalCrystalShield';
+import type { CardGeometrySignature } from './playerDnaScout';
+
 export interface CardExportPayload {
   playerName: string;
   teamName: string;
@@ -9,1012 +32,858 @@ export interface CardExportPayload {
   ovr: number;
   posShort: string;
   jersey: string | number;
-  tierKey: 'bronze' | 'silver' | 'gold' | 'totw' | 'icon';
+  tierKey: ShieldTierKey;
   tierLabel: string;
   levelText: string;
   sixStats: Array<{ lbl: string; val: number }>;
   playStyles: Array<{ icon: string; name: string; plus: boolean }>;
   dnaTitle: string;
+  archetypeEn?: string;
+  tacticalRoleLabel?: string;
+  formLabel?: string;
+  formArrow?: 'up' | 'flat' | 'down';
+  geometrySignature?: CardGeometrySignature;
   twinText: string;
   goals: number;
   assists: number;
   commitment: string;
 }
 
-interface TierPalette {
-  borderA: string;
-  borderB: string;
-  borderC: string;
-  borderD: string;
-  borderE: string;
-  innerStroke: string;
-  bgTop: string;
-  bgMid: string;
-  bgBot: string;
-  glow: string;
-  halo: string;
-  accent: string;
-  subText: string;
-  ovrTop: string;
-  ovrMid: string;
-  ovrBot: string;
-  vein: string;
-  facetLit: string;
-  facetMid: string;
-  facetEdge: string;
-  crysHi: string;
-  crysMid: string;
-  crysDeep: string;
-  crysEdge: string;
-  spark: string;
-  ray: string;
-}
-
-const TIER_PALETTES: Record<CardExportPayload['tierKey'], TierPalette> = {
-  bronze: {
-    borderA: '#FFF5E6',
-    borderB: '#E5984C',
-    borderC: '#6B2E0E',
-    borderD: '#FCD5A4',
-    borderE: '#9A481A',
-    innerStroke: 'rgba(252, 213, 164, 0.68)',
-    bgTop: '#2a180b',
-    bgMid: '#0a0706',
-    bgBot: '#211309',
-    glow: 'rgba(229, 152, 76, 0.44)',
-    halo: 'rgba(244, 178, 108, 0.44)',
-    accent: '#F4B878',
-    subText: '#FFEDD5',
-    ovrTop: '#FFF7ED',
-    ovrMid: '#E5984C',
-    ovrBot: '#7C3812',
-    vein: 'rgba(244, 184, 120, 0.44)',
-    facetLit: 'rgba(255, 245, 230, 0.16)',
-    facetMid: 'rgba(229, 152, 76, 0.20)',
-    facetEdge: 'rgba(244, 184, 120, 0.46)',
-    crysHi: '#FFF7ED',
-    crysMid: '#E5984C',
-    crysDeep: '#6B2E0E',
-    crysEdge: 'rgba(255, 237, 213, 0.85)',
-    spark: '#FFF7ED',
-    ray: 'rgba(235, 156, 82, 0.24)',
-  },
-  silver: {
-    borderA: '#FFFFFF',
-    borderB: '#CBD5E1',
-    borderC: '#334155',
-    borderD: '#F8FAFC',
-    borderE: '#64748B',
-    innerStroke: 'rgba(241, 245, 249, 0.68)',
-    bgTop: '#1c2738',
-    bgMid: '#070a0f',
-    bgBot: '#151e2c',
-    glow: 'rgba(203, 213, 225, 0.42)',
-    halo: 'rgba(226, 232, 240, 0.42)',
-    accent: '#E2E8F0',
-    subText: '#FFFFFF',
-    ovrTop: '#FFFFFF',
-    ovrMid: '#E2E8F0',
-    ovrBot: '#475569',
-    vein: 'rgba(226, 232, 240, 0.44)',
-    facetLit: 'rgba(255, 255, 255, 0.14)',
-    facetMid: 'rgba(203, 213, 225, 0.18)',
-    facetEdge: 'rgba(226, 232, 240, 0.46)',
-    crysHi: '#FFFFFF',
-    crysMid: '#CBD5E1',
-    crysDeep: '#334155',
-    crysEdge: 'rgba(255, 255, 255, 0.88)',
-    spark: '#FFFFFF',
-    ray: 'rgba(226, 232, 240, 0.22)',
-  },
-  gold: {
-    borderA: '#FFFBEB',
-    borderB: '#FACC15',
-    borderC: '#78350F',
-    borderD: '#FEF08A',
-    borderE: '#B45309',
-    innerStroke: 'rgba(254, 240, 138, 0.72)',
-    bgTop: '#221b09',
-    bgMid: '#060608',
-    bgBot: '#1a1508',
-    glow: 'rgba(250, 204, 21, 0.48)',
-    halo: 'rgba(250, 204, 21, 0.46)',
-    accent: '#FACC15',
-    subText: '#FEF08A',
-    ovrTop: '#FFFFFF',
-    ovrMid: '#FACC15',
-    ovrBot: '#92400E',
-    vein: 'rgba(250, 204, 21, 0.48)',
-    facetLit: 'rgba(255, 251, 235, 0.16)',
-    facetMid: 'rgba(250, 204, 21, 0.20)',
-    facetEdge: 'rgba(250, 204, 21, 0.48)',
-    crysHi: '#FFFBEB',
-    crysMid: '#FACC15',
-    crysDeep: '#78350F',
-    crysEdge: 'rgba(254, 240, 138, 0.9)',
-    spark: '#FFFBEB',
-    ray: 'rgba(250, 204, 21, 0.24)',
-  },
-  totw: {
-    borderA: '#FFFFFF',
-    borderB: '#FACC15',
-    borderC: '#181409',
-    borderD: '#FDE047',
-    borderE: '#CA8A04',
-    innerStroke: 'rgba(250, 204, 21, 0.86)',
-    bgTop: '#120f05',
-    bgMid: '#030305',
-    bgBot: '#100d04',
-    glow: 'rgba(250, 204, 21, 0.56)',
-    halo: 'rgba(250, 204, 21, 0.54)',
-    accent: '#FDE047',
-    subText: '#FEF9C3',
-    ovrTop: '#FFFFFF',
-    ovrMid: '#FACC15',
-    ovrBot: '#A16207',
-    vein: 'rgba(250, 204, 21, 0.68)',
-    facetLit: 'rgba(255, 251, 235, 0.14)',
-    facetMid: 'rgba(250, 204, 21, 0.24)',
-    facetEdge: 'rgba(250, 204, 21, 0.58)',
-    crysHi: '#FFFBEB',
-    crysMid: '#FACC15',
-    crysDeep: '#1C1606',
-    crysEdge: 'rgba(253, 224, 71, 0.95)',
-    spark: '#FEF08A',
-    ray: 'rgba(250, 204, 21, 0.30)',
-  },
-  icon: {
-    borderA: '#FFFFFF',
-    borderB: '#FEF9C3',
-    borderC: '#9A6B12',
-    borderD: '#FFFFFF',
-    borderE: '#D4A017',
-    innerStroke: 'rgba(255, 251, 235, 0.88)',
-    bgTop: '#2e2715',
-    bgMid: '#0c0a07',
-    bgBot: '#262011',
-    glow: 'rgba(254, 249, 195, 0.58)',
-    halo: 'rgba(255, 251, 235, 0.58)',
-    accent: '#FEF9C3',
-    subText: '#FFFFFF',
-    ovrTop: '#FFFFFF',
-    ovrMid: '#FDE68A',
-    ovrBot: '#A16207',
-    vein: 'rgba(254, 249, 195, 0.56)',
-    facetLit: 'rgba(255, 255, 255, 0.18)',
-    facetMid: 'rgba(254, 249, 195, 0.22)',
-    facetEdge: 'rgba(254, 249, 195, 0.56)',
-    crysHi: '#FFFFFF',
-    crysMid: '#FEF3C7',
-    crysDeep: '#92660A',
-    crysEdge: 'rgba(255, 255, 255, 0.96)',
-    spark: '#FFFFFF',
-    ray: 'rgba(254, 249, 195, 0.32)',
-  },
-};
-
-function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
+function loadImageSafe(src?: string): Promise<HTMLImageElement | null> {
+  if (!src) return Promise.resolve(null);
   return new Promise((resolve) => {
-    if (!src || !src.startsWith('data:image/')) {
-      resolve(null);
-      return;
-    }
     const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    img.crossOrigin = 'anonymous';
+    const timer = window.setTimeout(() => resolve(null), 4000);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      resolve(null);
+    };
     img.src = src;
   });
 }
 
-function drawRoundedRectPath(
+function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
   h: number,
-  rTop: number,
-  rBottom: number
-): void {
+  r: number
+) {
+  const rad = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
-  ctx.moveTo(x + rTop, y);
-  ctx.lineTo(x + w - rTop, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rTop);
-  ctx.lineTo(x + w, y + h - rBottom);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rBottom, y + h);
-  ctx.lineTo(x + rBottom, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rBottom);
-  ctx.lineTo(x, y + rTop);
-  ctx.quadraticCurveTo(x, y, x + rTop, y);
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
   ctx.closePath();
 }
 
-function drawSculptedShieldPath(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number
-): void {
-  const pts: Array<[number, number]> = [
-    [0.50, 0.006],
-    [0.72, 0.032],
-    [0.90, 0.024],
-    [0.986, 0.084],
-    [0.986, 0.735],
-    [0.94, 0.832],
-    [0.75, 0.928],
-    [0.50, 0.994],
-    [0.25, 0.928],
-    [0.06, 0.832],
-    [0.014, 0.735],
-    [0.014, 0.084],
-    [0.10, 0.024],
-    [0.28, 0.032],
-  ];
-  ctx.beginPath();
-  pts.forEach(([px, py], i) => {
-    const cx = x + px * w;
-    const cy = y + py * h;
-    if (i === 0) ctx.moveTo(cx, cy);
-    else ctx.lineTo(cx, cy);
-  });
-  ctx.closePath();
-}
-
-function drawDiamondDivider(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  accent: string,
-  lineColor: string
-): void {
-  const cx = x + w / 2;
-  ctx.save();
-  const leftGrad = ctx.createLinearGradient(x, y, cx - 18, y);
-  leftGrad.addColorStop(0, 'rgba(250, 204, 21, 0)');
-  leftGrad.addColorStop(1, lineColor);
-  ctx.strokeStyle = leftGrad;
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(cx - 16, y);
-  ctx.stroke();
-
-  const rightGrad = ctx.createLinearGradient(cx + 18, y, x + w, y);
-  rightGrad.addColorStop(0, lineColor);
-  rightGrad.addColorStop(1, 'rgba(250, 204, 21, 0)');
-  ctx.strokeStyle = rightGrad;
-  ctx.beginPath();
-  ctx.moveTo(cx + 16, y);
-  ctx.lineTo(x + w, y);
-  ctx.stroke();
-
-  // Center crystal diamond (◆)
-  ctx.fillStyle = accent;
-  ctx.beginPath();
-  ctx.moveTo(cx, y - 6.5);
-  ctx.lineTo(cx + 6.5, y);
-  ctx.lineTo(cx, y + 6.5);
-  ctx.lineTo(cx - 6.5, y);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawStarFlare(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  radius: number,
-  color: string
-): void {
-  ctx.save();
-  const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, radius * 1.45);
-  glow.addColorStop(0, color);
-  glow.addColorStop(0.45, color);
-  glow.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.globalAlpha = 0.5;
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.globalAlpha = 0.96;
-  ctx.fillStyle = color;
-  const inner = radius * 0.22;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - radius);
-  ctx.lineTo(cx + inner, cy - inner);
-  ctx.lineTo(cx + radius, cy);
-  ctx.lineTo(cx + inner, cy + inner);
-  ctx.lineTo(cx, cy + radius);
-  ctx.lineTo(cx - inner, cy + inner);
-  ctx.lineTo(cx - radius, cy);
-  ctx.lineTo(cx - inner, cy - inner);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.arc(cx, cy, Math.max(2, radius * 0.18), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawProtrudingCrystals(
+/**
+ * Trace the exact Royal Crystal Shield silhouette (mapped from 340×500 reference space).
+ */
+function traceRoyalShieldPath(
   ctx: CanvasRenderingContext2D,
   sx: number,
   sy: number,
   sw: number,
   sh: number,
-  pal: TierPalette
-): void {
-  // Exact coordinate transform matching DOM .shield-crystals-svg viewBox="0 0 376 572"
-  // where the shield spans [18..358, 36..536] (340 x 500)
-  const ox = sx - (18 / 340) * sw;
-  const oy = sy - (36 / 500) * sh;
-  const rx = sw / 340;
-  const ry = sh / 500;
+  inset = 0
+) {
+  const mx = (u: number) => sx + inset + ((u - 10) / 320) * (sw - inset * 2);
+  const my = (v: number) => sy + inset + ((v - 4) / 492) * (sh - inset * 2);
 
-  const poly = (pts: Array<[number, number]>, fill: string, stroke?: string, lw = 1.2) => {
-    ctx.beginPath();
-    pts.forEach(([x, y], i) => {
-      const px = ox + x * rx;
-      const py = oy + y * ry;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    });
-    ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.fill();
-    if (stroke) {
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = lw;
-      ctx.stroke();
-    }
-  };
+  ctx.beginPath();
+  ctx.moveTo(mx(170), my(4));
+  ctx.bezierCurveTo(mx(178), my(16), mx(198), my(18), mx(222), my(18));
+  ctx.bezierCurveTo(mx(254), my(18), mx(294), my(28), mx(330), my(46));
+  ctx.lineTo(mx(330), my(402));
+  ctx.bezierCurveTo(mx(330), my(442), mx(292), my(464), mx(240), my(474));
+  ctx.bezierCurveTo(mx(206), my(481), mx(184), my(486), mx(170), my(496));
+  ctx.bezierCurveTo(mx(156), my(486), mx(134), my(481), mx(100), my(474));
+  ctx.bezierCurveTo(mx(48), my(464), mx(10), my(442), mx(10), my(402));
+  ctx.lineTo(mx(10), my(46));
+  ctx.bezierCurveTo(mx(46), my(28), mx(86), my(18), mx(118), my(18));
+  ctx.bezierCurveTo(mx(142), my(18), mx(162), my(16), mx(170), my(4));
+  ctx.closePath();
+}
 
+function drawPolygon(
+  ctx: CanvasRenderingContext2D,
+  points: Vec2[],
+  mapX: (u: number) => number,
+  mapY: (v: number) => number,
+  fill: string | CanvasGradient,
+  stroke?: string,
+  lineWidth = 1.2,
+  alpha = 1
+) {
+  if (!points.length) return;
   ctx.save();
-  ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 16;
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();
+  ctx.moveTo(mapX(points[0].x), mapY(points[0].y));
+  for (let i = 1; i < points.length; i++) {
+    ctx.lineTo(mapX(points[i].x), mapY(points[i].y));
+  }
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineWidth;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 
-  // 1. TOP ROYAL CROWN CRYSTAL CLUSTER
-  // Outer-Left & Outer-Right Mini Shards
-  poly([[122, 22], [146, 44], [139, 47]], pal.crysHi, pal.crysEdge, 1.1);
-  poly([[122, 22], [152, 38], [146, 44]], pal.crysMid, pal.crysEdge, 0.9);
-  poly([[139, 47], [146, 44], [152, 38], [149, 49]], pal.crysDeep);
+function drawPositionSignatureCanvas(
+  ctx: CanvasRenderingContext2D,
+  signature: CardGeometrySignature,
+  strokeColor: string,
+  mapX: (u: number) => number,
+  mapY: (v: number) => number
+) {
+  ctx.save();
+  ctx.strokeStyle = strokeColor;
+  ctx.fillStyle = strokeColor;
+  ctx.lineWidth = 1.6;
+  ctx.globalAlpha = 0.44;
 
-  poly([[254, 22], [230, 44], [237, 47]], pal.crysMid, pal.crysEdge, 1.1);
-  poly([[254, 22], [224, 38], [230, 44]], pal.crysHi, pal.crysEdge, 0.9);
-  poly([[237, 47], [230, 44], [224, 38], [227, 49]], pal.crysDeep);
-
-  // Inner-Left & Inner-Right Crown Spires
-  poly([[151, 10], [169, 36], [157, 46]], pal.crysHi, pal.crysEdge, 1.3);
-  poly([[151, 10], [177, 39], [169, 36]], pal.crysMid, pal.crysEdge, 1.0);
-  poly([[157, 46], [169, 36], [177, 39], [171, 48]], pal.crysDeep);
-
-  poly([[225, 10], [207, 36], [219, 46]], pal.crysMid, pal.crysEdge, 1.3);
-  poly([[225, 10], [199, 39], [207, 36]], pal.crysHi, pal.crysEdge, 1.0);
-  poly([[219, 46], [207, 36], [199, 39], [205, 48]], pal.crysDeep);
-
-  // Center Tall Crown Obelisk Crystal
-  poly([[188, 2], [188, 36], [175, 26]], pal.crysHi, pal.crysEdge, 1.5);
-  poly([[188, 2], [201, 26], [188, 36]], pal.crysMid, pal.crysEdge, 1.5);
-  poly([[175, 26], [188, 36], [179, 45]], pal.crysMid);
-  poly([[201, 26], [188, 36], [197, 45]], pal.crysDeep);
-  poly([[179, 45], [188, 36], [197, 45], [188, 50]], pal.crysDeep, pal.crysEdge, 1.0);
-
-  // Embedded Center Crown Diamond Jewel
-  poly([[188, 25], [196, 35], [188, 45], [180, 35]], pal.crysHi, pal.crysEdge, 1.4);
-  poly([[188, 25], [196, 35], [188, 35]], '#FFFFFF');
-  poly([[188, 35], [196, 35], [188, 45]], pal.crysMid);
-
-  // 2. RIGHT SHOULDER PROTRUDING 3D CRYSTAL WINGS
-  poly([[373, 50], [347, 76], [333, 53]], pal.crysHi, pal.crysEdge, 1.4);
-  poly([[373, 50], [356, 88], [347, 76]], pal.crysMid, pal.crysEdge, 1.2);
-  poly([[333, 53], [347, 76], [356, 88], [346, 94]], pal.crysDeep);
-
-  poly([[370, 104], [353, 115], [352, 88]], pal.crysHi, pal.crysEdge, 1.3);
-  poly([[370, 104], [353, 134], [353, 115]], pal.crysMid, pal.crysEdge, 1.1);
-  poly([[352, 126], [353, 115], [353, 134], [348, 140]], pal.crysDeep);
-
-  poly([[364, 152], [352, 158], [353, 142]], pal.crysHi, pal.crysEdge, 1.0);
-  poly([[364, 152], [353, 167], [352, 158]], pal.crysDeep);
-
-  // 3. LEFT SHOULDER PROTRUDING 3D CRYSTAL WINGS
-  poly([[3, 50], [29, 76], [43, 53]], pal.crysHi, pal.crysEdge, 1.4);
-  poly([[3, 50], [20, 88], [29, 76]], pal.crysMid, pal.crysEdge, 1.2);
-  poly([[43, 53], [29, 76], [20, 88], [30, 94]], pal.crysDeep);
-
-  poly([[6, 104], [23, 115], [24, 88]], pal.crysHi, pal.crysEdge, 1.3);
-  poly([[6, 104], [23, 134], [23, 115]], pal.crysMid, pal.crysEdge, 1.1);
-  poly([[24, 126], [23, 115], [23, 134], [28, 140]], pal.crysDeep);
-
-  poly([[12, 152], [24, 158], [23, 142]], pal.crysHi, pal.crysEdge, 1.0);
-  poly([[12, 152], [23, 167], [24, 158]], pal.crysDeep);
-
-  // 4. LOWER FLANK 3D CRYSTAL SHARDS
-  poly([[366, 426], [347, 424], [353, 396]], pal.crysHi, pal.crysEdge, 1.3);
-  poly([[366, 426], [339, 450], [347, 424]], pal.crysMid, pal.crysEdge, 1.1);
-  poly([[339, 450], [347, 424], [335, 442]], pal.crysDeep);
-  poly([[338, 476], [318, 476], [332, 456]], pal.crysHi, pal.crysEdge, 1.1);
-  poly([[338, 476], [304, 487], [318, 476]], pal.crysDeep);
-
-  poly([[10, 426], [29, 424], [23, 396]], pal.crysHi, pal.crysEdge, 1.3);
-  poly([[10, 426], [37, 450], [29, 424]], pal.crysMid, pal.crysEdge, 1.1);
-  poly([[37, 450], [29, 424], [41, 442]], pal.crysDeep);
-  poly([[38, 476], [58, 476], [44, 456]], pal.crysHi, pal.crysEdge, 1.1);
-  poly([[38, 476], [72, 487], [58, 476]], pal.crysDeep);
-
-  // 5. BOTTOM CRYSTAL SPEARHEAD PINNACLE + FLANKING DIAMOND SPURS
-  poly([[154, 545], [174, 536], [169, 527]], pal.crysHi, pal.crysEdge, 1.1);
-  poly([[154, 545], [178, 543], [174, 536]], pal.crysDeep);
-  poly([[222, 545], [202, 536], [207, 527]], pal.crysMid, pal.crysEdge, 1.1);
-  poly([[222, 545], [198, 543], [202, 536]], pal.crysDeep);
-
-  poly([[188, 570], [176, 536], [188, 529]], pal.crysHi, pal.crysEdge, 1.5);
-  poly([[188, 570], [200, 536], [188, 529]], pal.crysMid, pal.crysEdge, 1.5);
-  poly([[176, 536], [188, 529], [182, 524]], pal.crysMid);
-  poly([[200, 536], [188, 529], [194, 524]], pal.crysDeep);
+  if (signature === 'playmaker') {
+    ctx.beginPath();
+    ctx.ellipse(mapX(170), mapY(245), (112 / 340) * 648, (42 / 500) * 980, -0.31, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([6, 10]);
+    ctx.beginPath();
+    ctx.ellipse(mapX(170), mapY(245), (74 / 340) * 648, (26 / 500) * 980, 0.24, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (signature === 'inverted_winger') {
+    ctx.beginPath();
+    ctx.moveTo(mapX(30), mapY(296));
+    ctx.lineTo(mapX(166), mapY(218));
+    ctx.lineTo(mapX(288), mapY(180));
+    ctx.stroke();
+    ctx.setLineDash([8, 10]);
+    ctx.beginPath();
+    ctx.moveTo(mapX(46), mapY(314));
+    ctx.lineTo(mapX(182), mapY(236));
+    ctx.lineTo(mapX(274), mapY(206));
+    ctx.stroke();
+  } else if (signature === 'poacher') {
+    ctx.beginPath();
+    ctx.moveTo(mapX(170), mapY(192));
+    ctx.lineTo(mapX(228), mapY(236));
+    ctx.lineTo(mapX(170), mapY(280));
+    ctx.lineTo(mapX(112), mapY(236));
+    ctx.closePath();
+    ctx.stroke();
+  } else if (signature === 'ball_playing_def') {
+    ctx.beginPath();
+    ctx.moveTo(mapX(170), mapY(210));
+    ctx.lineTo(mapX(236), mapY(266));
+    ctx.lineTo(mapX(170), mapY(322));
+    ctx.lineTo(mapX(104), mapY(266));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(mapX(170), mapY(322));
+    ctx.lineTo(mapX(232), mapY(188));
+    ctx.stroke();
+  } else if (signature === 'anchor') {
+    ctx.beginPath();
+    ctx.moveTo(mapX(128), mapY(186));
+    ctx.lineTo(mapX(128), mapY(338));
+    ctx.moveTo(mapX(212), mapY(186));
+    ctx.lineTo(mapX(212), mapY(338));
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.arc(mapX(170), mapY(288), (126 / 340) * 648, Math.PI, Math.PI * 2);
+    ctx.stroke();
+  }
 
   ctx.restore();
+}
 
-  // 6. DIAMOND 4-POINT STAR FLARES (✦) ON CRYSTAL TIPS & OVR CORNER
-  drawStarFlare(ctx, ox + 188 * rx, oy + 7 * ry, 18, pal.spark);
-  drawStarFlare(ctx, ox + 368 * rx, oy + 50 * ry, 14, pal.spark);
-  drawStarFlare(ctx, ox + 8 * rx, oy + 50 * ry, 14, pal.spark);
-  drawStarFlare(ctx, ox + 332 * rx, oy + 85 * ry, 16, pal.spark);
-  drawStarFlare(ctx, ox + 13 * rx, oy + 425 * ry, 12, pal.spark);
-  drawStarFlare(ctx, ox + 188 * rx, oy + 566 * ry, 14, pal.spark);
+function drawCrystalSculptureAndCage(
+  ctx: CanvasRenderingContext2D,
+  mat: RoyalShieldMaterial,
+  mapX: (u: number) => number,
+  mapY: (v: number) => number
+) {
+  // 1. Warm Crystalline Ambient Halo behind the 3D Gemstone
+  const halo = ctx.createRadialGradient(mapX(218), mapY(128), 10, mapX(218), mapY(128), 265);
+  halo.addColorStop(0, mat.crystalGlow);
+  halo.addColorStop(0.55, mat.subtleReflect);
+  halo.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(mapX(0), mapY(0), mapX(340) - mapX(0), mapY(310) - mapY(0));
+
+  // 2. Back Metallic Polyhedral Cage Struts (behind the translucent crystal)
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const [a, b] of CAGE_BACK_EDGES) {
+    const pa = CAGE_NODES[a];
+    const pb = CAGE_NODES[b];
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.52)';
+    ctx.lineWidth = 6.8;
+    ctx.beginPath();
+    ctx.moveTo(mapX(pa.x), mapY(pa.y));
+    ctx.lineTo(mapX(pb.x), mapY(pb.y));
+    ctx.stroke();
+
+    ctx.strokeStyle = mat.cageBack;
+    ctx.lineWidth = 3.6;
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(mapX(pa.x), mapY(pa.y));
+    ctx.lineTo(mapX(pb.x), mapY(pb.y));
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+
+  // 3. 20-Polygon 3D Translucent Multi-Faceted Crystal Sculpture
+  const coreFireGrad = ctx.createRadialGradient(mapX(200), mapY(124), 4, mapX(200), mapY(124), 115);
+  coreFireGrad.addColorStop(0, mat.crystalCoreFire);
+  coreFireGrad.addColorStop(0.42, mat.crystalHighlight);
+  coreFireGrad.addColorStop(0.78, mat.crystalBright);
+  coreFireGrad.addColorStop(1, mat.crystalMid);
+
+  const toneFill = (tone: (typeof CRYSTAL_FACETS)[number]['tone']): string | CanvasGradient => {
+    if (tone === 'coreFire') return coreFireGrad;
+    if (tone === 'highlight') return mat.crystalHighlight;
+    if (tone === 'bright') return mat.crystalBright;
+    if (tone === 'mid') return mat.crystalMid;
+    if (tone === 'warm') return mat.crystalWarm;
+    if (tone === 'smoked') return mat.crystalSmoked;
+    return mat.crystalShadow;
+  };
+  for (const facet of CRYSTAL_FACETS) {
+    const lw = facet.tone === 'coreFire' || facet.tone === 'highlight' ? 1.9 : 1.3;
+    drawPolygon(ctx, facet.points, mapX, mapY, toneFill(facet.tone), mat.crystalEdge, lw, facet.opacity);
+  }
+
+  // 3b. Internal Crystalline Refraction Cleavage Lines & Light Glints
+  ctx.save();
+  ctx.strokeStyle = mat.crystalInnerFracture;
+  ctx.lineWidth = 1.4;
+  ctx.lineCap = 'round';
+  for (const [p1, p2] of CRYSTAL_FRACTURE_LINES) {
+    ctx.beginPath();
+    ctx.moveTo(mapX(p1.x), mapY(p1.y));
+    ctx.lineTo(mapX(p2.x), mapY(p2.y));
+    ctx.stroke();
+  }
+  const glints: Array<[number, number, number, number]> = [
+    [186, 128, 3.8, 0.92],
+    [206, 98, 2.8, 0.85],
+    [226, 118, 2.5, 0.78],
+  ];
+  for (const [gx, gy, gr, ga] of glints) {
+    ctx.globalAlpha = ga;
+    ctx.fillStyle = mat.crystalCoreFire;
+    ctx.beginPath();
+    ctx.arc(mapX(gx), mapY(gy), gr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 4. Front 3D Forged Architectural Metallic Gold Cage Struts (4-layer cylindrical depth)
+  const metalGrad = ctx.createLinearGradient(mapX(100), mapY(16), mapX(328), mapY(236));
+  metalGrad.addColorStop(0, mat.cageSpec);
+  metalGrad.addColorStop(0.24, mat.cageFront);
+  metalGrad.addColorStop(0.54, mat.cageMid);
+  metalGrad.addColorStop(0.82, mat.cageFront);
+  metalGrad.addColorStop(1, mat.cageBack);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const [a, b] of CAGE_FRONT_EDGES) {
+    const pa = CAGE_NODES[a];
+    const pb = CAGE_NODES[b];
+    // Cast dark recess shadow
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.lineWidth = 11.4;
+    ctx.beginPath();
+    ctx.moveTo(mapX(pa.x), mapY(pa.y));
+    ctx.lineTo(mapX(pb.x), mapY(pb.y));
+    ctx.stroke();
+
+    // Base dark bronze bevel
+    ctx.strokeStyle = mat.cageBack;
+    ctx.lineWidth = 8.4;
+    ctx.beginPath();
+    ctx.moveTo(mapX(pa.x), mapY(pa.y));
+    ctx.lineTo(mapX(pb.x), mapY(pb.y));
+    ctx.stroke();
+
+    // Main metallic gold cylinder body
+    ctx.strokeStyle = metalGrad;
+    ctx.lineWidth = 6.1;
+    ctx.beginPath();
+    ctx.moveTo(mapX(pa.x), mapY(pa.y));
+    ctx.lineTo(mapX(pb.x), mapY(pb.y));
+    ctx.stroke();
+
+    // High-intensity specular laser ridge
+    ctx.strokeStyle = mat.cageSpec;
+    ctx.globalAlpha = 0.88;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(mapX(pa.x), mapY(pa.y));
+    ctx.lineTo(mapX(pb.x), mapY(pb.y));
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  // 5. Collared 3D Spherical Metallic Joint Nodes at Vertices
+  const nodeKeys: Array<keyof typeof CAGE_NODES> = [
+    'topCrown',
+    'topRight',
+    'upperRightRim',
+    'leftWing',
+    'centerHub',
+    'rightHub',
+    'lowerLeftNode',
+    'lowerCenterNode',
+    'lowerRightNode',
+  ];
+  for (const k of nodeKeys) {
+    const p = CAGE_NODES[k];
+    const cx = mapX(p.x);
+    const cy = mapY(p.y);
+    const isHub = k === 'centerHub' || k === 'leftWing';
+    const r = isHub ? 8.4 : 6.8;
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.74)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 1.2, 0, Math.PI * 2);
+    ctx.fillStyle = mat.nodeCollar;
+    ctx.fill();
+    ctx.strokeStyle = mat.cageMid;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = mat.nodeBase;
+    ctx.fill();
+    ctx.strokeStyle = mat.cageFront;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.28, cy - r * 0.28, r * 0.36, 0, Math.PI * 2);
+    ctx.fillStyle = mat.nodeHighlight;
+    ctx.fill();
+  }
+
+  // 6. Floating Metallic Micro-Shards
+  for (const shard of CRYSTAL_MICRO_SHARDS) {
+    drawPolygon(ctx, shard.points, mapX, mapY, mat.cageFront, mat.cageSpec, 0.7, shard.opacity);
+  }
+
+  // 7. Dramatic Foreground Dark Obsidian Monolith Pyramids overlapping lower crystal
+  const m0 = OBSIDIAN_FG_SHARDS[0];
+  if (m0) {
+    const m0Grad = ctx.createLinearGradient(mapX(148), mapY(156), mapX(310), mapY(298));
+    m0Grad.addColorStop(0, 'rgba(26, 28, 36, 0.96)');
+    m0Grad.addColorStop(0.45, 'rgba(11, 12, 17, 0.98)');
+    m0Grad.addColorStop(1, 'rgba(4, 4, 7, 0.99)');
+    drawPolygon(ctx, m0.points, mapX, mapY, m0Grad, mat.facetHairline, 1.5, 0.96);
+    if (m0.edge) {
+      ctx.save();
+      ctx.strokeStyle = mat.monolithEdgeGlow;
+      ctx.globalAlpha = 0.86;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(mapX(m0.edge[0].x), mapY(m0.edge[0].y));
+      ctx.lineTo(mapX(m0.edge[1].x), mapY(m0.edge[1].y));
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (m0.secondaryEdge) {
+      ctx.save();
+      ctx.strokeStyle = mat.cageFront;
+      ctx.globalAlpha = 0.74;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(mapX(m0.secondaryEdge[0].x), mapY(m0.secondaryEdge[0].y));
+      ctx.lineTo(mapX(m0.secondaryEdge[1].x), mapY(m0.secondaryEdge[1].y));
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  const m1 = OBSIDIAN_FG_SHARDS[1];
+  if (m1) {
+    drawPolygon(ctx, m1.points, mapX, mapY, 'rgba(6, 7, 10, 0.97)', mat.facetHairline, 1.2, 0.97);
+    if (m1.edge) {
+      ctx.save();
+      ctx.strokeStyle = mat.cageMid;
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(mapX(m1.edge[0].x), mapY(m1.edge[0].y));
+      ctx.lineTo(mapX(m1.edge[1].x), mapY(m1.edge[1].y));
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  const m2 = OBSIDIAN_FG_SHARDS[2];
+  if (m2) {
+    drawPolygon(ctx, m2.points, mapX, mapY, 'rgba(13, 14, 19, 0.92)', mat.facetHairline, 1.2, 0.92);
+    if (m2.edge) {
+      ctx.save();
+      ctx.strokeStyle = mat.facetHairline;
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(mapX(m2.edge[0].x), mapY(m2.edge[0].y));
+      ctx.lineTo(mapX(m2.edge[1].x), mapY(m2.edge[1].y));
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+function drawRoyalDivider(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  y: number,
+  halfSpan: number,
+  mat: RoyalShieldMaterial
+) {
+  ctx.save();
+  const leftGrad = ctx.createLinearGradient(centerX - halfSpan, y, centerX - 14, y);
+  leftGrad.addColorStop(0, 'rgba(216, 178, 86, 0)');
+  leftGrad.addColorStop(1, mat.divider);
+  ctx.strokeStyle = leftGrad;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(centerX - halfSpan, y);
+  ctx.lineTo(centerX - 14, y);
+  ctx.stroke();
+
+  const rightGrad = ctx.createLinearGradient(centerX + 14, y, centerX + halfSpan, y);
+  rightGrad.addColorStop(0, mat.divider);
+  rightGrad.addColorStop(1, 'rgba(216, 178, 86, 0)');
+  ctx.strokeStyle = rightGrad;
+  ctx.beginPath();
+  ctx.moveTo(centerX + 14, y);
+  ctx.lineTo(centerX + halfSpan, y);
+  ctx.stroke();
+
+  ctx.fillStyle = mat.accent;
+  ctx.beginPath();
+  ctx.moveTo(centerX, y - 5);
+  ctx.lineTo(centerX + 5, y);
+  ctx.lineTo(centerX, y + 5);
+  ctx.lineTo(centerX - 5, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 export async function renderFifaCardToCanvas(
   payload: CardExportPayload
 ): Promise<{ dataUrl: string; blob: Blob | null }> {
-  // 2x Retina Resolution (logical 380x580 -> physical 760x1160)
   const W = 760;
   const H = 1160;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas context unavailable');
+  if (!ctx) throw new Error('Canvas 2D unavailable');
 
-  const pal = TIER_PALETTES[payload.tierKey] || TIER_PALETTES.gold;
-  const fontStack = 'system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif';
+  const mat = getRoyalShieldMaterial(payload.tierKey);
+  const fontStack = '"Cairo", "Tajawal", "Segoe UI", Tahoma, sans-serif';
 
-  // 1. Royal Obsidian Canvas Backdrop + Radiant Aura Behind Shield
-  const backGrad = ctx.createLinearGradient(0, 0, W, H);
-  backGrad.addColorStop(0, '#070709');
-  backGrad.addColorStop(0.5, '#0e1017');
-  backGrad.addColorStop(1, '#070709');
-  ctx.fillStyle = backGrad;
+  // 1. Deep Obsidian Studio Backdrop
+  const studioBg = ctx.createRadialGradient(W / 2, H * 0.34, 60, W / 2, H / 2, 760);
+  studioBg.addColorStop(0, '#14151B');
+  studioBg.addColorStop(0.55, '#07080B');
+  studioBg.addColorStop(1, '#020203');
+  ctx.fillStyle = studioBg;
   ctx.fillRect(0, 0, W, H);
 
-  const stageAura = ctx.createRadialGradient(W / 2, H * 0.48, 40, W / 2, H * 0.48, 460);
-  stageAura.addColorStop(0, pal.ray);
-  stageAura.addColorStop(1, 'transparent');
-  ctx.fillStyle = stageAura;
-  ctx.fillRect(0, 0, W, H);
+  // Shield bounding box
+  const sx = 56;
+  const sy = 56;
+  const sw = 648;
+  const sh = 980;
+  const mapX = (u: number) => sx + (u / 340) * sw;
+  const mapY = (v: number) => sy + (v / 500) * sh;
 
-  // Subtle intersecting royal gold crystal rays on backdrop
+  // Ambient shadow under shield
   ctx.save();
-  ctx.strokeStyle = pal.vein;
-  ctx.globalAlpha = 0.25;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-40, 210);
-  ctx.lineTo(W + 40, 520);
-  ctx.moveTo(W + 40, 140);
-  ctx.lineTo(-40, 480);
-  ctx.moveTo(120, -20);
-  ctx.lineTo(540, H + 20);
-  ctx.stroke();
-  ctx.restore();
-
-  // 2. Top Header: Team Emblem & Name
-  const teamLogoImg = payload.teamLogo ? await loadImageSafe(payload.teamLogo) : null;
-  ctx.save();
-  ctx.direction = 'rtl';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = pal.accent;
-  ctx.font = `900 28px ${fontStack}`;
-  ctx.fillText(payload.teamName || 'فريق السداسي', W / 2, 52);
-  ctx.fillStyle = '#a1a1aa';
-  ctx.font = `700 18px ${fontStack}`;
-  ctx.fillText(`${payload.appName || 'ميدان 6v6'} • درع ميدان الملكي`, W / 2, 82);
-  ctx.restore();
-
-  if (teamLogoImg) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(W - 76, 58, 28, 0, Math.PI * 2);
-    ctx.closePath();
-    ctx.clip();
-    ctx.drawImage(teamLogoImg, W - 104, 30, 56, 56);
-    ctx.restore();
-    ctx.strokeStyle = pal.accent;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(W - 76, 58, 28, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // 3. True Sculpted Forged-Bevel Outer Shell (sized to leave generous room for protruding 3D crystals)
-  const sx = 72;
-  const sy = 144;
-  const sw = W - 144; // 616
-  const sh = 884;
-
-  ctx.save();
-  ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 54;
-  ctx.shadowOffsetY = 16;
-  drawSculptedShieldPath(ctx, sx, sy, sw, sh);
-  const frameGrad = ctx.createLinearGradient(sx, sy, sx + sw, sy + sh);
-  frameGrad.addColorStop(0, pal.borderA);
-  frameGrad.addColorStop(0.22, pal.borderB);
-  frameGrad.addColorStop(0.44, pal.borderC);
-  frameGrad.addColorStop(0.64, pal.borderD);
-  frameGrad.addColorStop(0.84, pal.borderE);
-  frameGrad.addColorStop(1, pal.borderA);
-  ctx.fillStyle = frameGrad;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
+  ctx.shadowBlur = 46;
+  ctx.shadowOffsetY = 24;
+  traceRoyalShieldPath(ctx, sx, sy, sw, sh, 0);
+  ctx.fillStyle = mat.obsidianMid;
   ctx.fill();
   ctx.restore();
 
-  // Dark carved bevel channel between outer rim and inner shield surface
+  // 2. Clip inside Royal Crystal Shield
   ctx.save();
-  drawSculptedShieldPath(ctx, sx + 6, sy + 7, sw - 12, sh - 14);
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.78)';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.restore();
-
-  // Inner Sculpted Obsidian Shield Surface
-  const ix = sx + 9;
-  const iy = sy + 10;
-  const iw = sw - 18;
-  const ih = sh - 20;
-
-  ctx.save();
-  drawSculptedShieldPath(ctx, ix, iy, iw, ih);
+  traceRoyalShieldPath(ctx, sx, sy, sw, sh, 0);
   ctx.clip();
 
-  const innerGrad = ctx.createLinearGradient(ix, iy, ix + iw, iy + ih);
-  innerGrad.addColorStop(0, pal.bgTop);
-  innerGrad.addColorStop(0.46, pal.bgMid);
-  innerGrad.addColorStop(1, pal.bgBot);
-  ctx.fillStyle = innerGrad;
-  ctx.fillRect(ix, iy, iw, ih);
+  // Base obsidian gradient
+  const obBg = ctx.createLinearGradient(sx, sy, sx + sw, sy + sh);
+  obBg.addColorStop(0, mat.obsidianTop);
+  obBg.addColorStop(0.5, mat.obsidianMid);
+  obBg.addColorStop(1, mat.obsidianBot);
+  ctx.fillStyle = obBg;
+  ctx.fillRect(sx, sy, sw, sh);
 
-  // Radiant Sunburst Core & Diagonal Light Rays Behind Player Portrait
-  const burstCx = ix + iw * 0.34;
-  const burstCy = iy + ih * 0.24;
-  const burstGlow = ctx.createRadialGradient(burstCx, burstCy, 14, burstCx, burstCy, 340);
-  burstGlow.addColorStop(0, pal.halo);
-  burstGlow.addColorStop(0.45, pal.ray);
-  burstGlow.addColorStop(1, 'transparent');
-  ctx.fillStyle = burstGlow;
-  ctx.fillRect(ix, iy, iw, ih);
+  // Low-contrast angular obsidian architectural facets
+  for (const f of OBSIDIAN_FACETS) {
+    const shade =
+      f.shade === 'light'
+        ? mat.facetPlaneLight
+        : f.shade === 'mid'
+          ? mat.facetPlaneMid
+          : mat.facetPlaneDark;
+    drawPolygon(ctx, f.points, mapX, mapY, shade, mat.facetHairline, 1.2, 1);
+  }
 
-  const drawRay = (p1: [number, number], p2: [number, number], alpha: number) => {
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = pal.ray;
-    ctx.beginPath();
-    ctx.moveTo(burstCx, burstCy);
-    ctx.lineTo(ix + p1[0] * iw, iy + p1[1] * ih);
-    ctx.lineTo(ix + p2[0] * iw, iy + p2[1] * ih);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  };
-  drawRay([0.08, 0], [0.22, 0], 0.72);
-  drawRay([0.42, 0], [0.56, 0], 0.62);
-  drawRay([0.78, 0], [0.94, 0], 0.50);
-  drawRay([1.0, 0.12], [1.0, 0.22], 0.45);
-  drawRay([1.0, 0.36], [1.0, 0.46], 0.36);
-  drawRay([0.0, 0.15], [0.0, 0.25], 0.52);
-  drawRay([0.0, 0.40], [0.0, 0.50], 0.36);
+  // Position/Role Subtle Geometric Signature
+  drawPositionSignatureCanvas(
+    ctx,
+    payload.geometrySignature || 'playmaker',
+    mat.facetHairline,
+    mapX,
+    mapY
+  );
 
-  // High-Contrast Obsidian Crystal Polygons with Illuminated Facet Edges
-  const drawFacet = (pts: Array<[number, number]>, fill: string) => {
-    ctx.beginPath();
-    pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(ix + px * iw, iy + py * ih) : ctx.lineTo(ix + px * iw, iy + py * ih)));
-    ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.strokeStyle = pal.facetEdge;
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-  };
-  drawFacet([[0.50, 0.01], [0.83, 0.04], [0.63, 0.23], [0.34, 0.19]], pal.facetLit);
-  drawFacet([[0.0, 0.08], [0.34, 0.19], [0.18, 0.40], [0.0, 0.36]], pal.facetMid);
-  drawFacet([[0.83, 0.04], [1.0, 0.09], [1.0, 0.35], [0.63, 0.23]], pal.facetMid);
-  drawFacet([[0.34, 0.19], [0.63, 0.23], [0.76, 0.47], [0.41, 0.43]], 'rgba(0, 0, 0, 0.42)');
-  drawFacet([[0.63, 0.23], [1.0, 0.35], [0.90, 0.62], [0.76, 0.47]], pal.facetLit);
-  drawFacet([[0.0, 0.36], [0.18, 0.40], [0.33, 0.65], [0.0, 0.70]], 'rgba(0, 0, 0, 0.40)');
-  drawFacet([[0.10, 0.74], [0.50, 0.64], [0.90, 0.74], [0.50, 0.99]], pal.facetMid);
-  drawFacet([[0.50, 0.64], [0.90, 0.74], [0.75, 0.92], [0.50, 0.99]], pal.facetLit);
+  // 3. 3D Faceted Translucent Crystal + Metallic Polyhedral Cage
+  drawCrystalSculptureAndCage(ctx, mat, mapX, mapY);
 
-  // Razor Diagonal Gold/Tier Lightning Veins
-  ctx.save();
-  ctx.strokeStyle = pal.vein;
-  ctx.lineWidth = 2.0;
-  ctx.beginPath();
-  ctx.moveTo(ix, iy + ih * 0.25);
-  ctx.lineTo(ix + iw, iy + ih * 0.55);
-  ctx.moveTo(ix + iw, iy + ih * 0.14);
-  ctx.lineTo(ix, iy + ih * 0.49);
-  ctx.moveTo(ix + iw * 0.08, iy + ih * 0.75);
-  ctx.lineTo(ix + iw * 0.92, iy + ih * 0.45);
-  ctx.stroke();
-  ctx.restore();
-
-  // Holographic Diagonal Glass Sheen Band across upper-mid shield
-  ctx.save();
-  const sheenGrad = ctx.createLinearGradient(ix + iw * 0.1, iy, ix + iw * 0.78, iy + ih * 0.68);
-  sheenGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-  sheenGrad.addColorStop(0.42, 'rgba(255, 255, 255, 0.02)');
-  sheenGrad.addColorStop(0.50, 'rgba(255, 255, 255, 0.14)');
-  sheenGrad.addColorStop(0.56, 'rgba(254, 240, 138, 0.09)');
-  sheenGrad.addColorStop(0.66, 'rgba(255, 255, 255, 0)');
-  sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = sheenGrad;
-  ctx.fillRect(ix, iy, iw, ih);
-  ctx.restore();
-
-  // 4. Seamless Player Portrait (Left Side of Shield Hero, matching RTL card)
-  const photoImg = payload.photo ? await loadImageSafe(payload.photo) : null;
-  const pBoxX = ix + 24;
-  const pBoxY = iy + 24;
-  const pBoxW = 342;
-  const pBoxH = 322;
+  // 4. Feathered Human Hero Portrait (positioned so face/eyes are crystal-clear & harmonized with crystal)
+  const photoImg = await loadImageSafe(payload.photo);
+  const pBoxX = sx + 122;
+  const pBoxY = sy + 92;
+  const pBoxW = 356;
+  const pBoxH = 380;
 
   if (photoImg) {
-    const off = document.createElement('canvas');
-    off.width = pBoxW;
-    off.height = pBoxH;
-    const octx = off.getContext('2d')!;
-    const zoom = Math.max(0.9, Math.min(1.6, Number(payload.photoZoom || 105) / 100));
-    const yPct = Math.max(0, Math.min(60, Number(payload.photoY ?? 18))) / 100;
+    const pCan = document.createElement('canvas');
+    pCan.width = pBoxW;
+    pCan.height = pBoxH;
+    const pCtx = pCan.getContext('2d');
+    if (pCtx) {
+      const zoom = Math.max(0.85, Math.min(1.65, (payload.photoZoom || 105) / 100));
+      const yPct = Math.max(0, Math.min(55, typeof payload.photoY === 'number' ? payload.photoY : 18)) / 100;
+      const baseScale = Math.max(pBoxW / photoImg.width, pBoxH / photoImg.height);
+      const drawW = photoImg.width * baseScale * zoom;
+      const drawH = photoImg.height * baseScale * zoom;
+      const dx = (pBoxW - drawW) / 2;
+      const dy = (pBoxH - drawH) * yPct;
 
-    const imgRatio = photoImg.width / Math.max(1, photoImg.height);
-    const boxRatio = pBoxW / pBoxH;
-    let dw = pBoxW;
-    let dh = pBoxH;
-    if (imgRatio > boxRatio) {
-      dh = pBoxH * zoom;
-      dw = dh * imgRatio;
-    } else {
-      dw = pBoxW * zoom;
-      dh = dw / imgRatio;
+      pCtx.drawImage(photoImg, dx, dy, drawW, drawH);
+
+      // Soft feathered mask (zero rectangular edges)
+      pCtx.globalCompositeOperation = 'destination-in';
+      const vMask = pCtx.createLinearGradient(0, 0, 0, pBoxH);
+      vMask.addColorStop(0, 'rgba(0,0,0,0)');
+      vMask.addColorStop(0.11, 'rgba(0,0,0,0.92)');
+      vMask.addColorStop(0.66, 'rgba(0,0,0,1)');
+      vMask.addColorStop(0.88, 'rgba(0,0,0,0.45)');
+      vMask.addColorStop(1, 'rgba(0,0,0,0)');
+      pCtx.fillStyle = vMask;
+      pCtx.fillRect(0, 0, pBoxW, pBoxH);
+
+      const hMask = pCtx.createLinearGradient(0, 0, pBoxW, 0);
+      hMask.addColorStop(0, 'rgba(0,0,0,0)');
+      hMask.addColorStop(0.18, 'rgba(0,0,0,0.95)');
+      hMask.addColorStop(0.82, 'rgba(0,0,0,0.95)');
+      hMask.addColorStop(1, 'rgba(0,0,0,0)');
+      pCtx.fillStyle = hMask;
+      pCtx.fillRect(0, 0, pBoxW, pBoxH);
+
+      ctx.drawImage(pCan, pBoxX, pBoxY);
     }
-    const dx = (pBoxW - dw) / 2;
-    const dy = (pBoxH - dh) * yPct;
-
-    // Subtle lighting & contrast calibration to harmonize with dark obsidian/gold shield
-    octx.save();
-    if ('filter' in octx) {
-      octx.filter = 'brightness(0.94) contrast(1.09) saturate(1.04) sepia(0.08)';
-    }
-    octx.drawImage(photoImg, dx, dy, dw, dh);
-    octx.restore();
-
-    // Soft obsidian/gold atmospheric shading along bottom & side edges
-    octx.save();
-    octx.globalCompositeOperation = 'source-atop';
-    const bottomObsidian = octx.createLinearGradient(0, pBoxH * 0.52, 0, pBoxH);
-    bottomObsidian.addColorStop(0, 'rgba(8, 9, 13, 0)');
-    bottomObsidian.addColorStop(0.58, 'rgba(11, 12, 17, 0.44)');
-    bottomObsidian.addColorStop(1, 'rgba(8, 9, 13, 0.90)');
-    octx.fillStyle = bottomObsidian;
-    octx.fillRect(0, 0, pBoxW, pBoxH);
-
-    const sideObsidian = octx.createLinearGradient(0, 0, pBoxW, 0);
-    sideObsidian.addColorStop(0, 'rgba(8, 9, 13, 0.72)');
-    sideObsidian.addColorStop(0.24, 'rgba(8, 9, 13, 0)');
-    sideObsidian.addColorStop(0.74, 'rgba(8, 9, 13, 0)');
-    sideObsidian.addColorStop(1, 'rgba(8, 9, 13, 0.78)');
-    octx.fillStyle = sideObsidian;
-    octx.fillRect(0, 0, pBoxW, pBoxH);
-
-    const warmSheen = octx.createRadialGradient(pBoxW * 0.5, pBoxH * 0.36, 12, pBoxW * 0.5, pBoxH * 0.42, pBoxW * 0.52);
-    warmSheen.addColorStop(0, 'rgba(250, 204, 21, 0.08)');
-    warmSheen.addColorStop(0.62, 'rgba(250, 204, 21, 0)');
-    warmSheen.addColorStop(1, 'rgba(7, 7, 9, 0.48)');
-    octx.fillStyle = warmSheen;
-    octx.fillRect(0, 0, pBoxW, pBoxH);
-    octx.restore();
-
-    // Multi-axis feathered alpha mask (guarantees 0 opacity at all 4 edges — zero rectangular cut)
-    octx.save();
-    octx.globalCompositeOperation = 'destination-in';
-
-    // 1) Horizontal soft side fade
-    const hMask = octx.createLinearGradient(0, 0, pBoxW, 0);
-    hMask.addColorStop(0, 'rgba(0,0,0,0)');
-    hMask.addColorStop(0.11, 'rgba(0,0,0,0.34)');
-    hMask.addColorStop(0.23, 'rgba(0,0,0,0.88)');
-    hMask.addColorStop(0.32, 'rgba(0,0,0,1)');
-    hMask.addColorStop(0.70, 'rgba(0,0,0,1)');
-    hMask.addColorStop(0.81, 'rgba(0,0,0,0.88)');
-    hMask.addColorStop(0.91, 'rgba(0,0,0,0.32)');
-    hMask.addColorStop(1, 'rgba(0,0,0,0)');
-    octx.fillStyle = hMask;
-    octx.fillRect(0, 0, pBoxW, pBoxH);
-
-    // 2) Vertical deep bottom dissolve + gentle top crown feather
-    const vMask = octx.createLinearGradient(0, 0, 0, pBoxH);
-    vMask.addColorStop(0, 'rgba(0,0,0,0)');
-    vMask.addColorStop(0.07, 'rgba(0,0,0,0.55)');
-    vMask.addColorStop(0.16, 'rgba(0,0,0,1)');
-    vMask.addColorStop(0.52, 'rgba(0,0,0,1)');
-    vMask.addColorStop(0.64, 'rgba(0,0,0,0.92)');
-    vMask.addColorStop(0.77, 'rgba(0,0,0,0.56)');
-    vMask.addColorStop(0.89, 'rgba(0,0,0,0.16)');
-    vMask.addColorStop(1, 'rgba(0,0,0,0)');
-    octx.fillStyle = vMask;
-    octx.fillRect(0, 0, pBoxW, pBoxH);
-
-    // 3) Soft elliptical radial feather centered on face/chest
-    octx.save();
-    octx.translate(pBoxW * 0.5, pBoxH * 0.42);
-    octx.scale(1, (pBoxH * 0.54) / (pBoxW * 0.49));
-    const rMask = octx.createRadialGradient(0, 0, pBoxW * 0.12, 0, 0, pBoxW * 0.49);
-    rMask.addColorStop(0, 'rgba(0,0,0,1)');
-    rMask.addColorStop(0.46, 'rgba(0,0,0,0.98)');
-    rMask.addColorStop(0.68, 'rgba(0,0,0,0.78)');
-    rMask.addColorStop(0.85, 'rgba(0,0,0,0.32)');
-    rMask.addColorStop(1, 'rgba(0,0,0,0)');
-    octx.fillStyle = rMask;
-    octx.fillRect(-pBoxW, -pBoxH, pBoxW * 2, pBoxH * 2);
-    octx.restore();
-
-    octx.restore();
-
-    ctx.drawImage(off, pBoxX, pBoxY);
-  } else {
-    ctx.save();
-    const silGrad = ctx.createLinearGradient(pBoxX, pBoxY + 26, pBoxX, pBoxY + pBoxH);
-    silGrad.addColorStop(0, pal.halo);
-    silGrad.addColorStop(1, 'rgba(250, 204, 21, 0.04)');
-    ctx.fillStyle = silGrad;
-    ctx.beginPath();
-    ctx.arc(pBoxX + pBoxW * 0.5, pBoxY + 108, 54, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(pBoxX + 68, pBoxY + 294);
-    ctx.bezierCurveTo(pBoxX + 75, pBoxY + 202, pBoxX + 124, pBoxY + 178, pBoxX + pBoxW * 0.5, pBoxY + 178);
-    ctx.bezierCurveTo(pBoxX + 206, pBoxY + 178, pBoxX + 255, pBoxY + 202, pBoxX + 262, pBoxY + 294);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
   }
 
-  // 5. Right Glass Meta Strip (Metallic Gradient OVR, Pos, Jersey, Tier)
-  const metaW = 186;
-  const metaH = 248;
-  const metaX = ix + iw - metaW - 32;
-  const metaY = iy + 44;
-
+  // 5. Calm Lower Obsidian Identity Slab (subtle bevel seam matching reference foreground)
   ctx.save();
-  drawRoundedRectPath(ctx, metaX, metaY, metaW, metaH, 26, 26);
-  const glassGrad = ctx.createLinearGradient(metaX, metaY, metaX, metaY + metaH);
-  glassGrad.addColorStop(0, 'rgba(14, 15, 22, 0.80)');
-  glassGrad.addColorStop(1, 'rgba(7, 7, 9, 0.58)');
-  ctx.fillStyle = glassGrad;
-  ctx.fill();
-  ctx.strokeStyle = pal.innerStroke;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  ctx.direction = 'rtl';
-  ctx.textAlign = 'center';
-
-  // Metallic 24K Gradient OVR with deep shadow
-  ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.94)';
-  ctx.shadowBlur = 12;
-  ctx.shadowOffsetY = 5;
-  const ovrGrad = ctx.createLinearGradient(metaX, metaY + 18, metaX, metaY + 98);
-  ovrGrad.addColorStop(0, pal.ovrTop);
-  ovrGrad.addColorStop(0.52, pal.ovrMid);
-  ovrGrad.addColorStop(1, pal.ovrBot);
-  ctx.fillStyle = ovrGrad;
-  ctx.font = `900 90px ${fontStack}`;
-  ctx.fillText(String(payload.ovr), metaX + metaW / 2, metaY + 94);
-  ctx.restore();
-
-  ctx.fillStyle = pal.subText;
-  ctx.font = `900 28px ${fontStack}`;
-  ctx.fillText(payload.posShort || 'MID', metaX + metaW / 2, metaY + 134);
-
-  // Jersey Pill
-  drawRoundedRectPath(ctx, metaX + 42, metaY + 150, metaW - 84, 38, 19, 19);
-  ctx.fillStyle = 'rgba(250, 204, 21, 0.14)';
-  ctx.fill();
-  ctx.strokeStyle = pal.innerStroke;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  ctx.fillStyle = pal.accent;
-  ctx.font = `900 23px ${fontStack}`;
-  ctx.fillText(`#${payload.jersey}`, metaX + metaW / 2, metaY + 177);
-
-  ctx.fillStyle = pal.subText;
-  ctx.font = `800 17px ${fontStack}`;
-  ctx.fillText(payload.tierLabel, metaX + metaW / 2, metaY + 224);
-  ctx.restore();
-
-  // Divider 1 (◆)
-  drawDiamondDivider(ctx, ix + 40, iy + 332, iw - 80, pal.accent, pal.innerStroke);
-
-  // 6. Player Nameplate + Level + DNA + Global Twin Ribbon
-  const npX = ix + 34;
-  const npY = iy + 344;
-  const npW = iw - 68;
-  const npH = 114;
-
-  ctx.save();
-  ctx.direction = 'rtl';
-  ctx.textAlign = 'center';
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.88)';
-  ctx.shadowBlur = 10;
-  ctx.fillStyle = '#FFFBEB';
-  ctx.font = `900 42px ${fontStack}`;
-  ctx.fillText(payload.playerName || 'اللاعب', npX + npW / 2, npY + 42);
-  ctx.shadowBlur = 0;
-
-  ctx.fillStyle = pal.accent;
-  ctx.font = `800 19px ${fontStack}`;
-  ctx.fillText(`${payload.dnaTitle}  •  ${payload.levelText}`, npX + npW / 2, npY + 76);
-
-  if (payload.twinText) {
-    ctx.fillStyle = '#e4e4e7';
-    ctx.font = `700 17px ${fontStack}`;
-    ctx.fillText(payload.twinText, npX + npW / 2, npY + 104);
-  }
-  ctx.restore();
-
-  // Divider 2 (◆)
-  drawDiamondDivider(ctx, ix + 40, npY + npH + 10, iw - 80, pal.accent, pal.innerStroke);
-
-  // 7. 6 Core Stats Grid (2 cols × 3 rows)
-  const stX = ix + 36;
-  const stY = npY + npH + 24;
-  const stW = iw - 72;
-  const stH = 166;
-
-  ctx.save();
-  drawRoundedRectPath(ctx, stX, stY, stW, stH, 22, 22);
-  ctx.fillStyle = 'rgba(7, 7, 9, 0.68)';
-  ctx.fill();
-  ctx.strokeStyle = pal.facetEdge;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-
-  // Tapered vertical center divider
-  const vDiv = ctx.createLinearGradient(0, stY + 16, 0, stY + stH - 16);
-  vDiv.addColorStop(0, 'rgba(250, 204, 21, 0)');
-  vDiv.addColorStop(0.5, pal.innerStroke);
-  vDiv.addColorStop(1, 'rgba(250, 204, 21, 0)');
-  ctx.strokeStyle = vDiv;
+  const slabGrad = ctx.createLinearGradient(sx, sy + 420, sx, sy + sh);
+  slabGrad.addColorStop(0, 'rgba(10, 10, 14, 0.86)');
+  slabGrad.addColorStop(0.28, 'rgba(8, 8, 11, 0.94)');
+  slabGrad.addColorStop(1, 'rgba(5, 5, 7, 0.98)');
+  ctx.fillStyle = slabGrad;
   ctx.beginPath();
-  ctx.moveTo(stX + stW / 2, stY + 16);
-  ctx.lineTo(stX + stW / 2, stY + stH - 16);
+  ctx.moveTo(sx, sy + 474);
+  ctx.lineTo(sx + sw * 0.48, sy + 436);
+  ctx.lineTo(sx + sw, sy + 412);
+  ctx.lineTo(sx + sw, sy + sh);
+  ctx.lineTo(sx, sy + sh);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = mat.facetHairline;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(sx + 10, sy + 474);
+  ctx.lineTo(sx + sw * 0.48, sy + 436);
+  ctx.lineTo(sx + sw - 10, sy + 412);
+  ctx.stroke();
+  ctx.restore();
+
+  // 6. Upper Rating Rail (OVR + Form Indicator + Position + Jersey + Rarity)
+  const railX = sx + 40;
+  const railY = sy + 94;
+  const railW = 148;
+  const railH = 294;
+  ctx.save();
+  drawRoundedRect(ctx, railX, railY, railW, railH, 22);
+  const railBg = ctx.createLinearGradient(railX, railY, railX, railY + railH);
+  railBg.addColorStop(0, 'rgba(14, 15, 20, 0.84)');
+  railBg.addColorStop(1, 'rgba(7, 7, 10, 0.68)');
+  ctx.fillStyle = railBg;
+  ctx.fill();
+  ctx.strokeStyle = mat.divider;
+  ctx.lineWidth = 1.6;
   ctx.stroke();
 
+  const rCx = railX + railW / 2;
+  ctx.textAlign = 'center';
+
+  // OVR numeral
+  const ovrGrad = ctx.createLinearGradient(rCx, railY + 22, rCx, railY + 114);
+  ovrGrad.addColorStop(0, mat.ovrStops[0]);
+  ovrGrad.addColorStop(0.55, mat.ovrStops[1]);
+  ovrGrad.addColorStop(1, mat.ovrStops[2]);
+  ctx.fillStyle = ovrGrad;
+  ctx.font = `900 84px ${fontStack}`;
+  ctx.fillText(String(payload.ovr), rCx, railY + 96);
+
+  // Separate Form Indicator
+  const formText = payload.formLabel || '▬ مستقر';
+  const formColor =
+    payload.formArrow === 'up'
+      ? '#86efac'
+      : payload.formArrow === 'down'
+        ? '#fda4af'
+        : '#d4d4d8';
+  drawRoundedRect(ctx, rCx - 54, railY + 110, 108, 30, 15);
+  ctx.fillStyle = 'rgba(18, 20, 26, 0.9)';
+  ctx.fill();
+  ctx.strokeStyle = formColor;
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.fillStyle = formColor;
+  ctx.font = `800 15px ${fontStack}`;
+  ctx.fillText(formText, rCx, railY + 131);
+
+  // Position code
+  ctx.fillStyle = mat.subText;
+  ctx.font = `900 30px ${fontStack}`;
+  ctx.fillText(String(payload.posShort || 'CM').toUpperCase(), rCx, railY + 178);
+
+  // Jersey Number
+  drawRoundedRect(ctx, rCx - 42, railY + 194, 84, 34, 17);
+  ctx.fillStyle = 'rgba(216, 178, 86, 0.14)';
+  ctx.fill();
+  ctx.strokeStyle = mat.divider;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.fillStyle = mat.accent;
+  ctx.font = `900 22px ${fontStack}`;
+  ctx.fillText(`#${payload.jersey || '10'}`, rCx, railY + 219);
+
+  // Rarity label
+  ctx.fillStyle = mat.subText;
+  ctx.font = `800 15px ${fontStack}`;
+  ctx.fillText(payload.tierLabel || mat.materialNameAr, rCx, railY + 264);
+  ctx.restore();
+
+  // 7. Lower Identity Zone: Player Name, Primary Archetype, Tactical Role
+  const cx = W / 2;
+  ctx.save();
+  ctx.textAlign = 'center';
+
+  // Player Name
   ctx.direction = 'rtl';
+  ctx.fillStyle = '#FFFDF5';
+  ctx.font = `900 44px ${fontStack}`;
+  ctx.fillText(payload.playerName || 'لاعب ميدان', cx, sy + 506);
+
+  // Primary Archetype (bidi-isolated EN signature + AR title so #10 never flips)
+  const archLine = payload.archetypeEn
+    ? `\u2066${payload.archetypeEn}\u2069  •  \u2067${payload.dnaTitle}\u2069`
+    : payload.dnaTitle || 'THE TEMPO ARCHITECT';
+  ctx.direction = 'ltr';
+  ctx.fillStyle = mat.accent;
+  ctx.font = `800 20px ${fontStack}`;
+  ctx.fillText(archLine, cx, sy + 542);
+
+  // Tactical Role Subtitle
+  ctx.direction = 'rtl';
+  const roleSubtitle = payload.tacticalRoleLabel
+    ? `${payload.tacticalRoleLabel} • ${payload.levelText}`
+    : payload.levelText;
+  ctx.fillStyle = 'rgba(235, 232, 222, 0.78)';
+  ctx.font = `700 18px ${fontStack}`;
+  ctx.fillText(roleSubtitle, cx, sy + 572);
+  ctx.restore();
+
+  drawRoyalDivider(ctx, cx, sy + 592, 236, mat);
+
+  // 8. Six Core Attributes Grid (Architectural 2-Column)
+  const gridX = sx + 56;
+  const gridY = sy + 608;
+  const gridW = sw - 112;
+  const gridH = 158;
+  ctx.save();
+  drawRoundedRect(ctx, gridX, gridY, gridW, gridH, 20);
+  ctx.fillStyle = 'rgba(12, 13, 18, 0.78)';
+  ctx.fill();
+  ctx.strokeStyle = mat.facetHairline;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Center vertical hairline
+  const midGrad = ctx.createLinearGradient(cx, gridY + 16, cx, gridY + gridH - 16);
+  midGrad.addColorStop(0, 'rgba(216,178,86,0)');
+  midGrad.addColorStop(0.5, mat.divider);
+  midGrad.addColorStop(1, 'rgba(216,178,86,0)');
+  ctx.strokeStyle = midGrad;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx, gridY + 16);
+  ctx.lineTo(cx, gridY + gridH - 16);
+  ctx.stroke();
+
   const stats = payload.sixStats.slice(0, 6);
   for (let i = 0; i < stats.length; i++) {
     const col = i % 2;
     const row = Math.floor(i / 2);
-    const cellX = col === 0 ? stX + stW / 2 + 22 : stX + 22;
-    const cellW = stW / 2 - 44;
-    const cy = stY + 42 + row * 48;
+    const cellX = col === 0 ? gridX + 26 : cx + 26;
+    const cellW = gridW / 2 - 52;
+    const cellY = gridY + 42 + row * 48;
 
-    ctx.textAlign = 'right';
-    ctx.fillStyle = pal.accent;
-    ctx.font = `900 30px ${fontStack}`;
-    ctx.fillText(String(stats[i].val), cellX + cellW, cy);
-
+    ctx.direction = 'ltr';
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#e4e4e7';
-    ctx.font = `800 20px ${fontStack}`;
-    ctx.fillText(stats[i].lbl, cellX, cy - 2);
+    ctx.fillStyle = mat.accent;
+    ctx.font = `900 32px ${fontStack}`;
+    ctx.fillText(String(stats[i].val), cellX, cellY);
+
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#E5E7EB';
+    ctx.font = `700 20px ${fontStack}`;
+    ctx.fillText(stats[i].lbl, cellX + cellW, cellY - 2);
   }
   ctx.restore();
 
-  // Divider 3 (◆)
-  drawDiamondDivider(ctx, ix + 52, stY + stH + 14, iw - 104, pal.accent, pal.innerStroke);
+  drawRoyalDivider(ctx, cx, sy + 784, 212, mat);
 
-  // 8. PlayStyle+ Badges Row
-  const psY = stY + stH + 26;
-  const badges = payload.playStyles.slice(0, 3);
-  if (badges.length > 0) {
+  // 9. Top 3 PlayStyles Strip
+  const topPs = (payload.playStyles || []).slice(0, 3);
+  if (topPs.length) {
     ctx.save();
-    ctx.direction = 'rtl';
-    ctx.font = `800 18px ${fontStack}`;
+    ctx.font = `800 17px ${fontStack}`;
+    const pillWidths = topPs.map((p) => Math.min(182, Math.max(114, ctx.measureText(`${p.icon} ${p.name}`).width + 26)));
     const gap = 10;
-    const pillWidths = badges.map((b) => Math.max(138, ctx.measureText(`${b.icon} ${b.name}`).width + 30));
-    const totalW = pillWidths.reduce((a, b) => a + b, 0) + gap * (badges.length - 1);
-    let cursorX = ix + (iw - Math.min(iw - 76, totalW)) / 2;
+    const totalW = pillWidths.reduce((a, b) => a + b, 0) + gap * (topPs.length - 1);
+    let px = cx - totalW / 2;
+    const py = sy + 798;
 
-    badges.forEach((b, idx) => {
-      const pw = Math.min(176, pillWidths[idx]);
-      drawRoundedRectPath(ctx, cursorX, psY, pw, 38, 19, 19);
-      ctx.fillStyle = b.plus ? 'rgba(250, 204, 21, 0.22)' : 'rgba(255, 255, 255, 0.08)';
+    topPs.forEach((p, idx) => {
+      const pw = pillWidths[idx];
+      drawRoundedRect(ctx, px, py, pw, 34, 17);
+      ctx.fillStyle = p.plus ? 'rgba(216, 178, 86, 0.2)' : 'rgba(255, 255, 255, 0.06)';
       ctx.fill();
-      ctx.strokeStyle = b.plus ? pal.innerStroke : 'rgba(255, 255, 255, 0.22)';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = p.plus ? mat.accent : mat.facetHairline;
+      ctx.lineWidth = 1.3;
       ctx.stroke();
 
+      ctx.direction = 'rtl';
       ctx.textAlign = 'center';
-      ctx.fillStyle = b.plus ? pal.subText : '#f4f4f5';
-      ctx.font = `800 17px ${fontStack}`;
-      ctx.fillText(`${b.icon} ${b.name}`, cursorX + pw / 2, psY + 25);
-      cursorX += pw + gap;
+      ctx.fillStyle = p.plus ? mat.subText : '#E5E7EB';
+      ctx.fillText(`${p.icon} ${p.name}`, px + pw / 2, py + 23);
+      px += pw + gap;
     });
     ctx.restore();
   }
 
-  // Divider 4 (◆) + 9. Bottom Stats Row (Goals / Assists / Commitment)
-  const footY = psY + 50;
-  drawDiamondDivider(ctx, ix + 104, footY, iw - 208, pal.accent, pal.innerStroke);
-
+  // 10. Footer Strip (Goals • Assists • Commitment)
+  const footY = sy + 876;
+  const cols = [
+    { lbl: 'أهداف', val: String(payload.goals) },
+    { lbl: 'تمريرات', val: String(payload.assists) },
+    { lbl: 'الالتزام', val: String(payload.commitment || '—') },
+  ];
   ctx.save();
   ctx.direction = 'rtl';
   ctx.textAlign = 'center';
-  const cols = [
-    { lbl: 'أهداف', val: String(payload.goals), color: '#FFFBEB' },
-    { lbl: 'تمريرات', val: String(payload.assists), color: '#FFFBEB' },
-    { lbl: 'الالتزام', val: payload.commitment || '100%', color: pal.accent },
-  ];
-  const colW = (iw - 196) / 3;
-  cols.forEach((c, idx) => {
-    const cx = ix + iw - 98 - colW * idx - colW / 2;
-    ctx.fillStyle = '#a1a1aa';
+  cols.forEach((c, i) => {
+    const fx = cx + (1 - i) * 142;
+    ctx.fillStyle = 'rgba(200, 200, 210, 0.72)';
     ctx.font = `700 17px ${fontStack}`;
-    ctx.fillText(c.lbl, cx, footY + 28);
-    ctx.fillStyle = c.color;
-    ctx.font = `900 30px ${fontStack}`;
-    ctx.fillText(c.val, cx, footY + 64);
+    ctx.fillText(c.lbl, fx, footY);
+
+    ctx.fillStyle = i === 2 ? mat.accent : '#FFFDF5';
+    ctx.font = `900 28px ${fontStack}`;
+    ctx.fillText(c.val, fx, footY + 34);
   });
-  ctx.restore();
-
-  // Inner Specular Filigree Inset Border
-  ctx.save();
-  drawSculptedShieldPath(ctx, ix + 10, iy + 10, iw - 20, ih - 20);
-  ctx.strokeStyle = pal.innerStroke;
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
-
-  // Bottom Inner Micro-Gem
-  const topJx = ix + iw / 2;
-  const botJy = iy + ih - 28;
-  ctx.fillStyle = pal.borderB;
-  ctx.beginPath();
-  ctx.moveTo(topJx, botJy - 8);
-  ctx.lineTo(topJx + 7, botJy);
-  ctx.lineTo(topJx, botJy + 8);
-  ctx.lineTo(topJx - 7, botJy);
-  ctx.closePath();
-  ctx.fill();
   ctx.restore();
 
   ctx.restore(); // end shield clip
 
-  // 10. PROTRUDING 3D FACETED CRYSTALS & 4-POINT DIAMOND STAR FLARES (OVER & OUTSIDE SHIELD RIM!)
-  drawProtrudingCrystals(ctx, sx, sy, sw, sh, pal);
+  // 11. Sleek Dual Thin Forged-Gold Rim (exact reference silhouette)
+  ctx.save();
+  const rimGrad = ctx.createLinearGradient(sx, sy, sx + sw, sy + sh);
+  rimGrad.addColorStop(0, mat.rimSpec);
+  rimGrad.addColorStop(0.24, mat.rimMid);
+  rimGrad.addColorStop(0.5, mat.rimDeep);
+  rimGrad.addColorStop(0.75, mat.rimSpec);
+  rimGrad.addColorStop(1, mat.rimMid);
 
-  // 11. Royal Watermark Footer
+  traceRoyalShieldPath(ctx, sx, sy, sw, sh, 0);
+  ctx.strokeStyle = rimGrad;
+  ctx.lineWidth = 6.2;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  traceRoyalShieldPath(ctx, sx, sy, sw, sh, 7);
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.78)';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  traceRoyalShieldPath(ctx, sx, sy, sw, sh, 12);
+  ctx.strokeStyle = mat.rimInner;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+
+  // 12. Subtle Luxury Watermark Footer
   ctx.save();
   ctx.direction = 'rtl';
   ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(250, 204, 21, 0.8)';
-  ctx.font = `800 19px ${fontStack}`;
-  ctx.fillText(`👑 ${payload.appName || 'ميدان 6v6'} — النسخة الملكية • درع ميدان عالي الدقة`, W / 2, H - 22);
+  ctx.fillStyle = mat.divider;
+  ctx.font = `800 18px ${fontStack}`;
+  ctx.fillText(`MAYDAN ROYAL CRYSTAL SHIELD • ${payload.teamName || payload.appName || 'ميدان 6v6'}`, W / 2, H - 30);
   ctx.restore();
 
   const dataUrl = canvas.toDataURL('image/png');
@@ -1038,13 +907,13 @@ export async function downloadOrSharePng(
       if (!navAny.canShare || navAny.canShare({ files: [file] })) {
         await navigator.share({
           title: shareTitle,
-          text: `${shareTitle} — ميدان 6v6 👑⚽`,
+          text: `${shareTitle} — MAYDAN 6v6`,
           files: [file],
         });
         return 'shared';
       }
     } catch {
-      // User canceled or unsupported share target; fall back cleanly to download
+      // Fall back cleanly to download
     }
   }
 
@@ -1079,21 +948,21 @@ export function launchGoldConfetti(): void {
     return;
   }
 
-  const colors = ['#FACC15', '#FEF08A', '#EAB308', '#FFFFFF', '#F59E0B'];
-  const particles = Array.from({ length: 58 }, () => ({
+  const colors = ['#EDD07A', '#FFF8DF', '#BE963C', '#FFFFFF', '#D8B256'];
+  const particles = Array.from({ length: 54 }, () => ({
     x: Math.random() * canvas.width,
     y: -20 - Math.random() * 140,
     w: 6 + Math.random() * 6,
     h: 9 + Math.random() * 7,
-    vx: (Math.random() - 0.5) * 4.2,
-    vy: 3.2 + Math.random() * 4.5,
+    vx: (Math.random() - 0.5) * 4.0,
+    vy: 3.0 + Math.random() * 4.2,
     rot: Math.random() * Math.PI * 2,
-    vrot: (Math.random() - 0.5) * 0.22,
+    vrot: (Math.random() - 0.5) * 0.2,
     color: colors[Math.floor(Math.random() * colors.length)],
   }));
 
   const start = performance.now();
-  const duration = 2100;
+  const duration = 2000;
 
   function frame(now: number) {
     if (!ctx || document.body.classList.contains('data-saver')) {
@@ -1106,7 +975,7 @@ export function launchGoldConfetti(): void {
       return;
     }
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const fade = elapsed > 1500 ? Math.max(0, 1 - (elapsed - 1500) / 600) : 1;
+    const fade = elapsed > 1450 ? Math.max(0, 1 - (elapsed - 1450) / 550) : 1;
     ctx.globalAlpha = fade;
 
     for (const p of particles) {

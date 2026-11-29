@@ -6,6 +6,7 @@ import {
   computeAmbientGain,
   TacticalNeuralNarrator,
 } from './tacticalNarrator';
+import { NarrationAudioManager } from './narrationAudio';
 
 test('pickDocumentaryMaleArabicVoice prefers male natural Arabic voices over female or non-Arabic voices', () => {
   const picked = pickDocumentaryMaleArabicVoice([
@@ -111,9 +112,10 @@ test('TacticalNeuralNarrator never invokes window.speechSynthesis even when a fa
   };
 
   try {
-    const narrator = new TacticalNeuralNarrator();
+    const isolatedAudio = new NarrationAudioManager({ fetcher: null as unknown as typeof fetch });
+    const narrator = new TacticalNeuralNarrator(undefined, isolatedAudio);
     narrator.unlockFromUserGesture();
-    narrator.speakSegment('تحرّك الجناح يفتح زاوية التمرير في العمق.');
+    narrator.speakSegment('تحرّك الجناح يفتح زاوية التمرير في العمق.', 1, 'blackbox.buildup_under_pressure.setup');
     narrator.pause();
     narrator.resume();
     narrator.cancelSpeech();
@@ -123,4 +125,84 @@ test('TacticalNeuralNarrator never invokes window.speechSynthesis even when a fa
     g.window = prevWin;
   }
 });
+
+test('TacticalNeuralNarrator reports isSpeaking=true ONLY when a genuine MP3 clip plays and text-fallback when missing', async () => {
+  const holder: { onEnded: (() => void) | null } = { onEnded: null };
+  const audioManager = new NarrationAudioManager({
+    fetcher: null as unknown as typeof fetch,
+    createAudio: (src) => ({
+      src,
+      currentTime: 0,
+      volume: 1,
+      muted: false,
+      playbackRate: 1,
+      preload: 'none',
+      paused: false,
+      play: () => Promise.resolve(),
+      pause: () => {},
+      addEventListener: (type, fn) => {
+        if (type === 'ended') holder.onEnded = fn;
+      },
+      removeEventListener: (type, fn) => {
+        if (type === 'ended' && holder.onEnded === fn) holder.onEnded = null;
+      },
+    }),
+  });
+
+  audioManager.setManifest({
+    version: 1,
+    basePath: '/assets/audio/narration',
+    clips: [
+      {
+        id: 'blackbox.buildup_under_pressure.setup',
+        category: 'blackbox',
+        source: 'test',
+        titleAr: 'بداية البناء',
+        textAr: 'يفتح المدافعان العرض تحت الضغط.',
+        expectedPath: '/assets/audio/narration/blackbox_buildup_under_pressure_setup.mp3',
+        file: '/assets/audio/narration/blackbox_buildup_under_pressure_setup.mp3',
+        available: true,
+        status: 'available',
+      },
+      {
+        id: 'blackbox.buildup_under_pressure.error',
+        category: 'blackbox',
+        source: 'test',
+        titleAr: 'الخطأ',
+        textAr: 'التجمع في الوسط يقتل زوايا التمرير.',
+        expectedPath: '/assets/audio/narration/blackbox_buildup_under_pressure_error.mp3',
+        file: null,
+        available: false,
+        status: 'missing',
+      },
+    ],
+  });
+
+  const narrator = new TacticalNeuralNarrator(undefined, audioManager);
+  narrator.unlockFromUserGesture();
+
+  // 1. Genuine available MP3 clip -> isSpeaking=true, playbackMode='audio'
+  narrator.speakSegment('يفتح المدافعان العرض تحت الضغط.', 1, 'blackbox.buildup_under_pressure.setup');
+  await Promise.resolve();
+  assert.equal(narrator.getState().isSpeaking, true);
+  assert.equal(narrator.getState().playbackMode, 'audio');
+  assert.equal(narrator.getState().currentClipId, 'blackbox.buildup_under_pressure.setup');
+
+  // Audio ends -> returns cleanly to idle
+  assert.ok(holder.onEnded);
+  holder.onEnded();
+  await Promise.resolve();
+  assert.equal(narrator.getState().isSpeaking, false);
+  assert.equal(narrator.getState().playbackMode, 'idle');
+
+  // 2. Missing MP3 clip -> honest text-fallback, isSpeaking remains false
+  narrator.speakSegment('التجمع في الوسط يقتل زوايا التمرير.', 1, 'blackbox.buildup_under_pressure.error');
+  await Promise.resolve();
+  assert.equal(narrator.getState().isSpeaking, false, 'Missing clip must NEVER set isSpeaking=true');
+  assert.equal(narrator.getState().playbackMode, 'text-fallback');
+  assert.equal(narrator.getState().fallbackReason, 'missing_asset');
+
+  narrator.dispose();
+});
+
 

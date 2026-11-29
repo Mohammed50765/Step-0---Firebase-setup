@@ -1,21 +1,29 @@
 /**
- * MAYDAN BLACK BOX — SYNCHRONIZED TACTICAL NARRATOR & AMBIENT AUDIO ENGINE
- * Synchronized Arabic tactical text cadence + subtle optional Web Audio transition cues & pad.
+ * MAYDAN BLACK BOX — RECORDED NARRATION & AMBIENT AUDIO ENGINE
+ * Delegates spoken tactical commentary to NarrationAudioManager (genuine recorded MP3 files
+ * via HTMLAudioElement) with honest text-only fallback when a recording is missing.
  *
  * Strictly honors:
- * - Zero reliance on `window.speechSynthesis` or `SpeechSynthesisUtterance` (no unstable browser voices)
+ * - Zero reliance on `window.speechSynthesis` or `SpeechSynthesisUtterance`
+ * - Zero Web Audio tones or timers pretending to be spoken narration
  * - Zero paid APIs or external audio dependencies
  * - Browser autoplay policies (audio starts ONLY after explicit user interaction)
- * - Automatic ambient pad ducking during active narration reading segments
+ * - Automatic ambient pad ducking during genuine MP3 narration playback
  * - Clean mute, volume, pause, resume, replay, and unavailable-audio fallback
- * - Zero audio resource leaks (`dispose()` releases AudioContext and clears timers)
+ * - Zero audio resource leaks (`dispose()` detaches subscribers, stops narration, and releases AudioContext)
  */
 
 import {
   prepareArabicNarrationText,
-  estimateSpeechTimeoutMs,
   type VoiceCandidate,
 } from '../tacticsVoice';
+import {
+  NarrationAudioManager,
+  getSharedNarrationAudioManager,
+  type NarrationAudioState,
+  type NarrationFallbackReason,
+  type NarrationPlaybackMode,
+} from './narrationAudio';
 
 export interface NarratorAudioState {
   userUnlocked: boolean;
@@ -24,9 +32,13 @@ export interface NarratorAudioState {
   speechEnabled: boolean;
   musicEnabled: boolean;
   speechAvailable: boolean;
+  hasAvailableAudioClips: boolean;
   webAudioAvailable: boolean;
   isSpeaking: boolean;
   isPaused: boolean;
+  playbackMode: NarrationPlaybackMode;
+  currentClipId: string | null;
+  fallbackReason: NarrationFallbackReason;
   selectedVoiceName: string | null;
 }
 
@@ -80,7 +92,7 @@ export function pickDocumentaryMaleArabicVoice<T extends VoiceCandidate>(
 }
 
 /**
- * Computes calm, documentary reading cadence parameters for synchronized text timing.
+ * Computes calm, documentary playback rate parameters for recorded narration.
  */
 export function computeDocumentaryVoiceParams(playbackRate = 1): {
   rate: number;
@@ -93,7 +105,7 @@ export function computeDocumentaryVoiceParams(playbackRate = 1): {
 }
 
 /**
- * Computes background music gain with automatic ducking during active narration reading segments.
+ * Computes background music gain with automatic ducking during genuine narration audio playback.
  */
 export function computeAmbientGain(opts: {
   muted: boolean;
@@ -109,23 +121,31 @@ export function computeAmbientGain(opts: {
 
 export class TacticalNeuralNarrator {
   private state: NarratorAudioState;
+  private readonly narrationAudio: NarrationAudioManager;
+  private unsubscribeAudio: (() => void) | null = null;
   private audioCtx: AudioContext | null = null;
   private padGain: GainNode | null = null;
   private padOscs: OscillatorNode[] = [];
   private padFilter: BiquadFilterNode | null = null;
-  private speechTimerId: number | null = null;
   private lastSpokenText = '';
   private onStateChange?: (state: NarratorAudioState) => void;
   private disposed = false;
 
-  constructor(onStateChange?: (state: NarratorAudioState) => void) {
+  constructor(
+    onStateChange?: (state: NarratorAudioState) => void,
+    narrationAudio?: NarrationAudioManager
+  ) {
     this.onStateChange = onStateChange;
+    this.narrationAudio = narrationAudio || getSharedNarrationAudioManager();
+
     const webAudioAvailable =
       typeof window !== 'undefined' &&
       Boolean(
         window.AudioContext ||
           (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       );
+    const htmlAudioAvailable = typeof Audio !== 'undefined' || Boolean(narrationAudio);
+    const audioSnap = this.narrationAudio.getState();
 
     this.state = {
       userUnlocked: false,
@@ -133,13 +153,48 @@ export class TacticalNeuralNarrator {
       volume: 0.85,
       speechEnabled: true,
       musicEnabled: false,
-      // Synchronized text & Web Audio cue cadence is deterministic and never depends on browser speechSynthesis
-      speechAvailable: webAudioAvailable,
+      speechAvailable: htmlAudioAvailable && audioSnap.availableClipCount > 0,
+      hasAvailableAudioClips: audioSnap.availableClipCount > 0,
       webAudioAvailable,
       isSpeaking: false,
       isPaused: false,
-      selectedVoiceName: 'التوجيه النصي المتزامن',
+      playbackMode: audioSnap.playbackMode,
+      currentClipId: audioSnap.currentClipId,
+      fallbackReason: audioSnap.fallbackReason,
+      selectedVoiceName:
+        audioSnap.availableClipCount > 0
+          ? 'التعليق الصوتي العربي المسجّل'
+          : 'وضع الشرح النصي (بانتظار التسجيلات الصوتية)',
     };
+
+    this.narrationAudio.setVolume(this.state.volume);
+    this.narrationAudio.setMuted(this.state.muted);
+    this.unsubscribeAudio = this.narrationAudio.subscribe((nextAudio) => {
+      this.syncFromAudioManager(nextAudio);
+    });
+  }
+
+  private syncFromAudioManager(audioState: NarrationAudioState): void {
+    if (this.disposed) return;
+    const htmlAudioAvailable = typeof Audio !== 'undefined' || audioState.availableClipCount > 0;
+    this.state.hasAvailableAudioClips = audioState.availableClipCount > 0;
+    this.state.speechAvailable = htmlAudioAvailable && audioState.availableClipCount > 0;
+    this.state.playbackMode = audioState.playbackMode;
+    this.state.isSpeaking = audioState.isPlayingAudio && audioState.playbackMode === 'audio';
+    this.state.isPaused = audioState.isPaused && audioState.playbackMode === 'paused';
+    this.state.currentClipId = audioState.currentClipId;
+    this.state.fallbackReason = audioState.fallbackReason;
+    this.state.selectedVoiceName = this.state.hasAvailableAudioClips
+      ? 'التعليق الصوتي العربي المسجّل'
+      : 'وضع الشرح النصي (بانتظار التسجيلات الصوتية)';
+    this.updateAmbientPadGain();
+    this.emit();
+  }
+
+  public async ensureManifestLoaded(): Promise<void> {
+    if (this.disposed) return;
+    await this.narrationAudio.loadManifest();
+    this.syncFromAudioManager(this.narrationAudio.getState());
   }
 
   public getState(): NarratorAudioState {
@@ -166,6 +221,7 @@ export class TacticalNeuralNarrator {
 
   public setMuted(muted: boolean): void {
     this.state.muted = Boolean(muted);
+    this.narrationAudio.setMuted(this.state.muted);
     if (this.state.muted) {
       this.cancelSpeech();
     }
@@ -180,6 +236,7 @@ export class TacticalNeuralNarrator {
 
   public setVolume(vol: number): void {
     this.state.volume = Math.max(0, Math.min(1, Number.isFinite(vol) ? vol : 0.85));
+    this.narrationAudio.setVolume(this.state.volume);
     this.updateAmbientPadGain();
     this.emit();
   }
@@ -204,61 +261,71 @@ export class TacticalNeuralNarrator {
   }
 
   /**
-   * Triggers a synchronized Arabic tactical explanation segment with an optional soft Web Audio
-   * phase-transition cue and timed reading cadence — with zero use of window.speechSynthesis.
+   * Requests genuine recorded MP3 narration playback via NarrationAudioManager.
+   * When the recording is unavailable, transitions cleanly to text-only fallback
+   * without playing tones/beeps or falsely setting isSpeaking = true.
    */
-  public speakSegment(rawArabicText: string, playbackRate = 1): void {
+  public speakSegment(rawArabicText: string, playbackRate = 1, clipId?: string): void {
     if (this.disposed) return;
     const clean = prepareArabicNarrationText(rawArabicText);
     this.lastSpokenText = clean;
-    this.cancelSpeech();
 
-    if (
-      !clean ||
-      !this.state.userUnlocked ||
-      this.state.muted ||
-      !this.state.speechEnabled ||
-      !this.state.speechAvailable
-    ) {
-      this.updateAmbientPadGain();
+    if (!clean) {
+      this.cancelSpeech();
       return;
     }
 
-    try {
-      const { rate } = computeDocumentaryVoiceParams(playbackRate);
-      this.state.isSpeaking = true;
-      this.state.isPaused = false;
-      this.updateAmbientPadGain();
-      this.playSoftFeedback('select');
-      this.emit();
-
-      const clearSpeaking = () => {
-        if (this.speechTimerId !== null) {
-          window.clearTimeout(this.speechTimerId);
-          this.speechTimerId = null;
-        }
-        this.state.isSpeaking = false;
-        this.state.isPaused = false;
-        this.updateAmbientPadGain();
-        this.emit();
-      };
-
-      const readingMs = estimateSpeechTimeoutMs(clean, rate);
-      if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
-        this.speechTimerId = window.setTimeout(clearSpeaking, readingMs);
-      } else {
-        clearSpeaking();
-      }
-    } catch {
+    if (!this.state.speechEnabled) {
+      this.narrationAudio.stop();
+      this.state.playbackMode = 'text-fallback';
       this.state.isSpeaking = false;
+      this.state.isPaused = false;
+      this.state.currentClipId = clipId || null;
+      this.state.fallbackReason = 'disabled';
       this.updateAmbientPadGain();
       this.emit();
+      return;
     }
+
+    if (this.state.muted) {
+      this.narrationAudio.stop();
+      this.state.playbackMode = 'text-fallback';
+      this.state.isSpeaking = false;
+      this.state.isPaused = false;
+      this.state.currentClipId = clipId || null;
+      this.state.fallbackReason = 'muted';
+      this.updateAmbientPadGain();
+      this.emit();
+      return;
+    }
+
+    if (!this.state.userUnlocked) {
+      this.state.playbackMode = 'text-fallback';
+      this.state.isSpeaking = false;
+      this.state.isPaused = false;
+      this.state.currentClipId = clipId || null;
+      this.state.fallbackReason = 'autoplay_blocked';
+      this.updateAmbientPadGain();
+      this.emit();
+      return;
+    }
+
+    const rate = Number.isFinite(playbackRate) ? Math.max(0.5, Math.min(2, playbackRate)) : 1;
+    void this.narrationAudio.play({
+      clipId,
+      text: clean,
+      eventKey: clipId ? `bbox:${clipId}` : undefined,
+      playbackRate: rate,
+    });
   }
 
   public pause(): void {
     if (this.disposed) return;
-    this.state.isPaused = true;
+    this.narrationAudio.pause();
+    const audioSnap = this.narrationAudio.getState();
+    this.state.isPaused = audioSnap.isPaused;
+    this.state.isSpeaking = audioSnap.isPlayingAudio;
+    this.state.playbackMode = audioSnap.playbackMode;
     try {
       if (this.audioCtx && this.audioCtx.state === 'running') {
         void this.audioCtx.suspend();
@@ -271,7 +338,13 @@ export class TacticalNeuralNarrator {
 
   public resume(): void {
     if (this.disposed) return;
-    this.state.isPaused = false;
+    if (this.state.speechEnabled && !this.state.muted) {
+      void this.narrationAudio.resume();
+    }
+    const audioSnap = this.narrationAudio.getState();
+    this.state.isPaused = audioSnap.isPaused;
+    this.state.isSpeaking = audioSnap.isPlayingAudio;
+    this.state.playbackMode = audioSnap.playbackMode;
     try {
       if (this.audioCtx && this.audioCtx.state === 'suspended' && this.state.musicEnabled && !this.state.muted) {
         void this.audioCtx.resume();
@@ -283,12 +356,12 @@ export class TacticalNeuralNarrator {
   }
 
   public cancelSpeech(): void {
-    if (this.speechTimerId !== null && typeof window !== 'undefined') {
-      window.clearTimeout(this.speechTimerId);
-      this.speechTimerId = null;
-    }
+    this.narrationAudio.stop();
     this.state.isSpeaking = false;
     this.state.isPaused = false;
+    this.state.playbackMode = 'idle';
+    this.state.currentClipId = null;
+    this.state.fallbackReason = null;
     this.updateAmbientPadGain();
   }
 
@@ -437,6 +510,10 @@ export class TacticalNeuralNarrator {
 
   public dispose(): void {
     this.disposed = true;
+    if (this.unsubscribeAudio) {
+      this.unsubscribeAudio();
+      this.unsubscribeAudio = null;
+    }
     this.cancelSpeech();
     this.stopAmbientPad();
     if (this.audioCtx) {

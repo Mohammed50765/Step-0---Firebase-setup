@@ -339,7 +339,11 @@ class MaydanBackendService {
 
   async signOut(): Promise<void> {
     this.clearSessionData();
-    await signOut(auth);
+    try {
+      await signOut(auth);
+    } finally {
+      this.clearSessionData();
+    }
   }
 
   getLocalCacheMode(): 'memory' | 'persistent' {
@@ -1595,7 +1599,7 @@ class MaydanBackendService {
     if (!targetState || !this.isMultiMode()) return;
     const tid = this.activeTeamId;
     try {
-      const snap = await getDocs(collection(db, 'teams', tid, 'members'));
+      const snap = await getDocs(query(collection(db, 'teams', tid, 'members'), limit(100)));
       quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
       targetState.players = snap.docs.map((d) => {
         const clean: Record<string, unknown> = stripForbiddenHealthFields({ id: d.id, ...d.data() });
@@ -1620,7 +1624,7 @@ class MaydanBackendService {
     if (!targetState || !uid || !this.isMultiMode()) return;
     const tid = this.activeTeamId;
     try {
-      const snap = await getDocs(collection(db, 'teams', tid, 'members', uid, 'private'));
+      const snap = await getDocs(query(collection(db, 'teams', tid, 'members', uid, 'private'), limit(60)));
       quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
       const rd: Array<Record<string, unknown>> = [];
       const inj: Array<Record<string, unknown>> = [];
@@ -1770,11 +1774,12 @@ class MaydanBackendService {
     const tid = this.activeTeamId;
     try {
       const q = isMulti
-        ? query(collection(db, 'teams', tid, 'peerRatingStats'), where('count', '>=', 3))
+        ? query(collection(db, 'teams', tid, 'peerRatingStats'), where('count', '>=', 3), limit(100))
         : query(
             collection(db, 'peerRatingStats'),
             where('teamId', '==', TEAM_ID),
-            where('count', '>=', 3)
+            where('count', '>=', 3),
+            limit(100)
           );
       const snap = await getDocs(q);
       quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
@@ -1818,7 +1823,7 @@ class MaydanBackendService {
           snap.docs.map((d) => ({ id: d.id, ...d.data() }))
         );
       } else {
-        const snap = await getDocs(query(collection(db, 'attendance'), where('teamId', '==', TEAM_ID)));
+        const snap = await getDocs(query(collection(db, 'attendance'), where('teamId', '==', TEAM_ID), limit(100)));
         quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
         targetState.attendance = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       }
@@ -1843,8 +1848,8 @@ class MaydanBackendService {
     const tid = this.activeTeamId;
     try {
       const snap = isMulti
-        ? await getDocs(collection(db, 'teams', tid, 'adminRatings'))
-        : await getDocs(query(collection(db, 'adminRatings'), where('teamId', '==', TEAM_ID)));
+        ? await getDocs(query(collection(db, 'teams', tid, 'adminRatings'), limit(100)))
+        : await getDocs(query(collection(db, 'adminRatings'), where('teamId', '==', TEAM_ID), limit(100)));
       quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
       targetState.adminRatings = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       if (this.activeOnUpdate) this.activeOnUpdate();
@@ -1919,14 +1924,15 @@ class MaydanBackendService {
     try {
       const q = isMulti
         ? this.activeIsCaptain
-          ? collection(db, 'teams', tid, 'footballLibrary')
-          : query(collection(db, 'teams', tid, 'footballLibrary'), where('published', '==', true))
+          ? query(collection(db, 'teams', tid, 'footballLibrary'), limit(60))
+          : query(collection(db, 'teams', tid, 'footballLibrary'), where('published', '==', true), limit(60))
         : this.activeIsCaptain
-          ? query(collection(db, 'footballLibrary'), where('teamId', '==', TEAM_ID))
+          ? query(collection(db, 'footballLibrary'), where('teamId', '==', TEAM_ID), limit(60))
           : query(
               collection(db, 'footballLibrary'),
               where('teamId', '==', TEAM_ID),
-              where('published', '==', true)
+              where('published', '==', true),
+              limit(60)
             );
       const snap = await getDocs(q);
       quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
@@ -2038,7 +2044,7 @@ class MaydanBackendService {
 
     this.coreUnsubs.push(
       onSnapshot(
-        query(collection(db, 'players'), where('teamId', '==', TEAM_ID)),
+        query(collection(db, 'players'), where('teamId', '==', TEAM_ID), limit(100)),
         (snap) => {
           quotaMonitor.recordReads('core', Math.max(1, snap.docChanges().length || snap.size));
           quotaMonitor.markQuotaExceeded(false);
@@ -2253,7 +2259,7 @@ class MaydanBackendService {
           );
           this.tabUnsubs.push(
             onSnapshot(
-              collection(db, 'teams', tid, 'lineupVotes'),
+              query(collection(db, 'teams', tid, 'lineupVotes'), limit(100)),
               (snap) => {
                 quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
                 const votes: Record<string, string> = {};
@@ -2313,7 +2319,7 @@ class MaydanBackendService {
     const subReports = () => {
       this.tabUnsubs.push(
         onSnapshot(
-          query(collection(db, 'reports'), where('teamId', '==', TEAM_ID)),
+          query(collection(db, 'reports'), where('teamId', '==', TEAM_ID), limit(100)),
           (snap) => {
             quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
             state.reports = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -2327,7 +2333,7 @@ class MaydanBackendService {
     const subMatches = () => {
       this.tabUnsubs.push(
         onSnapshot(
-          query(collection(db, 'matches'), where('teamId', '==', TEAM_ID)),
+          query(collection(db, 'matches'), where('teamId', '==', TEAM_ID), limit(60)),
           (snap) => {
             quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
             state.matches = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -2341,7 +2347,7 @@ class MaydanBackendService {
     const subAdminRatings = () => {
       this.tabUnsubs.push(
         onSnapshot(
-          query(collection(db, 'adminRatings'), where('teamId', '==', TEAM_ID)),
+          query(collection(db, 'adminRatings'), where('teamId', '==', TEAM_ID), limit(100)),
           (snap) => {
             quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
             state.adminRatings = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -2354,8 +2360,8 @@ class MaydanBackendService {
 
     const subReadiness = () => {
       const readinessQuery = isCaptain
-        ? query(collection(db, 'readiness'), where('teamId', '==', TEAM_ID))
-        : query(collection(db, 'readiness'), where('ownerUid', '==', uid));
+        ? query(collection(db, 'readiness'), where('teamId', '==', TEAM_ID), limit(100))
+        : query(collection(db, 'readiness'), where('ownerUid', '==', uid), limit(100));
       this.tabUnsubs.push(
         onSnapshot(
           readinessQuery,
@@ -2371,8 +2377,8 @@ class MaydanBackendService {
 
     const subInjuries = () => {
       const injuriesQuery = isCaptain
-        ? query(collection(db, 'injuries'), where('teamId', '==', TEAM_ID))
-        : query(collection(db, 'injuries'), where('ownerUid', '==', uid));
+        ? query(collection(db, 'injuries'), where('teamId', '==', TEAM_ID), limit(100))
+        : query(collection(db, 'injuries'), where('ownerUid', '==', uid), limit(100));
       this.tabUnsubs.push(
         onSnapshot(
           injuriesQuery,
@@ -2389,7 +2395,7 @@ class MaydanBackendService {
     const subSuggestions = () => {
       this.tabUnsubs.push(
         onSnapshot(
-          query(collection(db, 'suggestions'), where('teamId', '==', TEAM_ID)),
+          query(collection(db, 'suggestions'), where('teamId', '==', TEAM_ID), limit(60)),
           (snap) => {
             quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
             state.suggestions = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -2416,8 +2422,8 @@ class MaydanBackendService {
         )
       );
       const payQuery = isCaptain
-        ? query(collection(db, 'pitchPayments'), where('teamId', '==', TEAM_ID))
-        : query(collection(db, 'pitchPayments'), where('ownerUid', '==', uid));
+        ? query(collection(db, 'pitchPayments'), where('teamId', '==', TEAM_ID), limit(100))
+        : query(collection(db, 'pitchPayments'), where('ownerUid', '==', uid), limit(100));
       void getDocs(payQuery)
         .then((snap) => {
           quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
@@ -2430,7 +2436,7 @@ class MaydanBackendService {
     const subMatchSessions = () => {
       this.tabUnsubs.push(
         onSnapshot(
-          query(collection(db, 'matchSessions'), where('teamId', '==', TEAM_ID)),
+          query(collection(db, 'matchSessions'), where('teamId', '==', TEAM_ID), limit(40)),
           (snap) => {
             quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
             state.matchSessions = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -2445,7 +2451,7 @@ class MaydanBackendService {
     const subMissionClaims = () => {
       this.tabUnsubs.push(
         onSnapshot(
-          query(collection(db, 'missionClaims'), where('teamId', '==', TEAM_ID)),
+          query(collection(db, 'missionClaims'), where('teamId', '==', TEAM_ID), limit(60)),
           (snap) => {
             quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
             state.missionClaims = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -2459,7 +2465,7 @@ class MaydanBackendService {
     const subAttendance = () => {
       this.tabUnsubs.push(
         onSnapshot(
-          query(collection(db, 'attendance'), where('teamId', '==', TEAM_ID)),
+          query(collection(db, 'attendance'), where('teamId', '==', TEAM_ID), limit(100)),
           (snap) => {
             quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
             state.attendance = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -2471,7 +2477,7 @@ class MaydanBackendService {
     };
 
     const subPlayerPhotosTeam = () => {
-      void getDocs(query(collection(db, 'playerPhotos'), where('teamId', '==', TEAM_ID)))
+      void getDocs(query(collection(db, 'playerPhotos'), where('teamId', '==', TEAM_ID), limit(100)))
         .then((snap) => {
           quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
           const nextMap: Record<string, { dataUrl: string; photoZoom: number; photoY: number }> = {
@@ -2496,7 +2502,7 @@ class MaydanBackendService {
       if (!isCaptain) return;
       this.tabUnsubs.push(
         onSnapshot(
-          query(collection(db, 'joinRequests'), where('status', '==', 'pending')),
+          query(collection(db, 'joinRequests'), where('status', '==', 'pending'), limit(MAX_PENDING_JOIN_REQUESTS)),
           (snap) => {
             quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
             state.pendingPlayers = snap.docs
@@ -2555,7 +2561,7 @@ class MaydanBackendService {
         );
         this.tabUnsubs.push(
           onSnapshot(
-            query(collection(db, 'lineupVotes'), where('teamId', '==', TEAM_ID)),
+            query(collection(db, 'lineupVotes'), where('teamId', '==', TEAM_ID), limit(100)),
             (snap) => {
               quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
               const votes: Record<string, string> = {};
@@ -2605,7 +2611,7 @@ class MaydanBackendService {
         if (isCaptain) {
           this.tabUnsubs.push(
             onSnapshot(
-              query(collection(db, 'joinRequests'), where('status', '==', 'pending')),
+              query(collection(db, 'joinRequests'), where('status', '==', 'pending'), limit(MAX_PENDING_JOIN_REQUESTS)),
               (snap) => {
                 quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
                 state.pendingPlayers = snap.docs
@@ -2618,7 +2624,7 @@ class MaydanBackendService {
           );
           this.tabUnsubs.push(
             onSnapshot(
-              collection(db, 'inviteCodes'),
+              query(collection(db, 'inviteCodes'), limit(50)),
               (snap) => {
                 quotaMonitor.recordReads('tab', Math.max(1, snap.docChanges().length || snap.size));
                 state.inviteCodes = snap.docs
@@ -5055,7 +5061,7 @@ class MaydanBackendService {
     if (!uid || !tid || tid === TEAM_ID) {
       throw new Error('حذف البيانات الخاصة من هذا المسار متاح لفرق المنصة');
     }
-    const snap = await getDocs(collection(db, 'teams', tid, 'members', uid, 'private'));
+    const snap = await getDocs(query(collection(db, 'teams', tid, 'members', uid, 'private'), limit(200)));
     let deletedCount = 0;
     for (const chunk of chunkItemsForBatch(snap.docs, 400)) {
       const batch = writeBatch(db);
@@ -5216,7 +5222,7 @@ class MaydanBackendService {
 
     const cleanTeamPersonalSubdocs = async (tid: string) => {
       try {
-        const privSnap = await getDocs(collection(db, 'teams', tid, 'members', uid, 'private'));
+        const privSnap = await getDocs(query(collection(db, 'teams', tid, 'members', uid, 'private'), limit(200)));
         for (const chunk of chunkItemsForBatch(privSnap.docs, 400)) {
           const b = writeBatch(db);
           chunk.forEach((d) => {
@@ -5320,7 +5326,7 @@ class MaydanBackendService {
         const legacyOwnerCollections = ['readiness', 'injuries'] as const;
         for (const colName of legacyOwnerCollections) {
           try {
-            const snap = await getDocs(query(collection(db, colName), where('ownerUid', '==', uid)));
+            const snap = await getDocs(query(collection(db, colName), where('ownerUid', '==', uid), limit(200)));
             for (const chunk of chunkItemsForBatch(snap.docs, 400)) {
               const b = writeBatch(db);
               chunk.forEach((d) => {
@@ -5464,17 +5470,17 @@ class MaydanBackendService {
       ppSnap,
     ] = await Promise.all([
       getDoc(doc(db, 'settings', 'team')),
-      getDocs(query(collection(db, 'players'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'matches'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'reports'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'attendance'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'readiness'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'injuries'), where('teamId', '==', TEAM_ID))),
+      getDocs(query(collection(db, 'players'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'matches'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'reports'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'attendance'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'readiness'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'injuries'), where('teamId', '==', TEAM_ID), limit(500))),
       getDoc(doc(db, 'tactics', 'current')),
-      getDocs(query(collection(db, 'suggestions'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'adminRatings'), where('teamId', '==', TEAM_ID))),
+      getDocs(query(collection(db, 'suggestions'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'adminRatings'), where('teamId', '==', TEAM_ID), limit(500))),
       getDoc(doc(db, 'pitchSessions', 'current')),
-      getDocs(query(collection(db, 'pitchPayments'), where('teamId', '==', TEAM_ID))),
+      getDocs(query(collection(db, 'pitchPayments'), where('teamId', '==', TEAM_ID), limit(500))),
     ]);
 
     return {
@@ -5542,17 +5548,17 @@ class MaydanBackendService {
       ppSnap,
     ] = await Promise.all([
       getDoc(doc(db, 'settings', 'team')),
-      getDocs(query(collection(db, 'players'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'matches'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'reports'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'attendance'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'readiness'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'injuries'), where('teamId', '==', TEAM_ID))),
+      getDocs(query(collection(db, 'players'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'matches'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'reports'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'attendance'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'readiness'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'injuries'), where('teamId', '==', TEAM_ID), limit(500))),
       getDoc(doc(db, 'tactics', 'current')),
-      getDocs(query(collection(db, 'suggestions'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'adminRatings'), where('teamId', '==', TEAM_ID))),
+      getDocs(query(collection(db, 'suggestions'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'adminRatings'), where('teamId', '==', TEAM_ID), limit(500))),
       getDoc(doc(db, 'pitchSessions', 'current')),
-      getDocs(query(collection(db, 'pitchPayments'), where('teamId', '==', TEAM_ID))),
+      getDocs(query(collection(db, 'pitchPayments'), where('teamId', '==', TEAM_ID), limit(500))),
     ]);
 
     const legSettings = settingsSnap.exists() ? settingsSnap.data() : {};
@@ -5754,24 +5760,26 @@ class MaydanBackendService {
       dstTac,
       dstSugg,
     ] = await Promise.all([
-      getDocs(query(collection(db, 'players'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'readiness'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'injuries'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'matches'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'reports'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'attendance'), where('teamId', '==', TEAM_ID))),
-      getDocs(query(collection(db, 'suggestions'), where('teamId', '==', TEAM_ID))),
-      getDocs(collection(db, 'teams', cleanTarget, 'members')),
-      getDocs(collection(db, 'teams', cleanTarget, 'matches')),
-      getDocs(collection(db, 'teams', cleanTarget, 'reports')),
-      getDocs(collection(db, 'teams', cleanTarget, 'attendance')),
+      getDocs(query(collection(db, 'players'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'readiness'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'injuries'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'matches'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'reports'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'attendance'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'suggestions'), where('teamId', '==', TEAM_ID), limit(500))),
+      getDocs(query(collection(db, 'teams', cleanTarget, 'members'), limit(200))),
+      getDocs(query(collection(db, 'teams', cleanTarget, 'matches'), limit(500))),
+      getDocs(query(collection(db, 'teams', cleanTarget, 'reports'), limit(500))),
+      getDocs(query(collection(db, 'teams', cleanTarget, 'attendance'), limit(500))),
       getDoc(doc(db, 'teams', cleanTarget, 'tactics', 'current')),
-      getDocs(collection(db, 'teams', cleanTarget, 'suggestions')),
+      getDocs(query(collection(db, 'teams', cleanTarget, 'suggestions'), limit(500))),
     ]);
 
     let dstPrivateCount = 0;
     for (const mDoc of dstMembers.docs) {
-      const pSnap = await getDocs(collection(db, 'teams', cleanTarget, 'members', mDoc.id, 'private'));
+      const pSnap = await getDocs(
+        query(collection(db, 'teams', cleanTarget, 'members', mDoc.id, 'private'), limit(200))
+      );
       dstPrivateCount += pSnap.size;
     }
 
@@ -6118,7 +6126,7 @@ class MaydanBackendService {
       'lineupVotes',
     ];
     for (const colName of colNames) {
-      const snap = await getDocs(query(collection(db, colName), where('teamId', '==', TEAM_ID)));
+      const snap = await getDocs(query(collection(db, colName), where('teamId', '==', TEAM_ID), limit(500)));
       for (let i = 0; i < snap.docs.length; i += 400) {
         const batch = writeBatch(db);
         snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
@@ -6130,7 +6138,7 @@ class MaydanBackendService {
       }
     }
 
-    const pSnap = await getDocs(query(collection(db, 'players'), where('teamId', '==', TEAM_ID)));
+    const pSnap = await getDocs(query(collection(db, 'players'), where('teamId', '==', TEAM_ID), limit(500)));
     const batch = writeBatch(db);
     pSnap.docs.forEach((d) => {
       if (d.id !== captainUid) {

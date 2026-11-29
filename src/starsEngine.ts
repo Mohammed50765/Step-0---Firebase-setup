@@ -558,11 +558,26 @@ export interface PlayerDNA {
     solidity: number;
     tempo: number;
   };
+  archetypeId?: string;
+  archetypeEn?: string;
+  weakness?: string;
+  tacticalSignature?: string;
+  gkTraits?: string[];
+}
+
+export interface PlayerDnaOptions {
+  archetypeId?: string;
+  archetypeEn?: string;
+  archetypeAr?: string;
+  weaknessAr?: string;
+  tacticalSignatureAr?: string;
+  gkTraitsAr?: string[];
 }
 
 export function computePlayerDNA(
   rawSkills: Partial<Record<SkillKey, unknown>> | undefined,
-  primaryPos: string
+  primaryPos: string,
+  options?: PlayerDnaOptions | null
 ): PlayerDNA {
   const s = normalizePlayerSkills(rawSkills);
   const creativity = Math.round(((s.passing + s.vision + s.dribbling + s.control) / 4) * 10);
@@ -570,81 +585,125 @@ export function computePlayerDNA(
   const solidity = Math.round(((s.defending * 1.3 + s.positioning + s.teamwork * 0.7) / 3) * 10);
   const tempo = Math.round(((s.speed + s.stamina + s.teamwork) / 3) * 10);
 
+  let base: PlayerDNA;
+
   if (primaryPos === 'حارس مرمى') {
     if (s.passing >= 7 || s.control >= 7) {
-      return {
+      base = {
         title: 'الحارس الليبرو صانع اللعب',
         emoji: '🧤',
         subtitle: 'تبدأ الهجمة بثقة من المرمى وتقرأ تحركات الخصم مبكراً',
         tip6v6: 'دورك الذهبي في 6v6: كن خيار التمرير الإضافي لفك الضغط وابدأ المرتدة السريعة بيدك.',
         axes: { creativity, finishing, solidity, tempo },
+        archetypeId: 'sweeper_instinct',
+        archetypeEn: 'THE SWEEPER INSTINCT',
+        weakness: 'الخروج الجريء يتطلب توقيتاً مثالياً لتجنب الكرات الساقطة من بعيد.',
+        tacticalSignature: 'تصدّي حاسم وبناء هجمات من المرمى',
+        gkTraits: ['إغلاق الزوايا القريبة', 'توزيع دقيق بالقدم واليد', 'توجيه الخط الخلفي'],
+      };
+    } else {
+      base = {
+        title: 'حائط المرمى الحديدي',
+        emoji: '🛡️',
+        subtitle: 'إغلاق زوايا صارم وتصديات حاسمة تحمي الفريق في أصعب الدقائق',
+        tip6v6: 'دورك الذهبي في 6v6: وجّه خط الدفاع بصوتك وتقدّم لغلق الزوايا في الانفرادات.',
+        axes: { creativity, finishing, solidity, tempo },
+        archetypeId: 'sweeper_instinct',
+        archetypeEn: 'THE SWEEPER INSTINCT',
+        weakness: 'يحتاج لدعم قريب في البناء الخلفي عند تعرض الفريق لضغط عالٍ.',
+        tacticalSignature: 'إغلاق زوايا صارم وردّة فعل قريبة',
+        gkTraits: ['ردّة فعل خاطفة', 'حماية خط المرمى', 'تنظيم الدفاع'],
       };
     }
-    return {
-      title: 'حائط المرمى الحديدي',
-      emoji: '🛡️',
-      subtitle: 'إغلاق زوايا صارم وتصديات حاسمة تحمي الفريق في أصعب الدقائق',
-      tip6v6: 'دورك الذهبي في 6v6: وجّه خط الدفاع بصوتك وتقدّم لغلق الزوايا في الانفرادات.',
-      axes: { creativity, finishing, solidity, tempo },
-    };
-  }
-
-  if (primaryPos === 'مدافع') {
+  } else if (primaryPos === 'مدافع') {
     if (s.speed >= 8 && (s.dribbling >= 7 || s.passing >= 7)) {
-      return {
+      base = {
         title: 'الظهير الطائر الحديث',
         emoji: '🚀',
         subtitle: 'تجمع بين التغطية الدفاعية السريعة والانطلاق الهجومي الخاطف',
         tip6v6: 'دورك الذهبي في 6v6: افتح المساحة على الطرف ثم ارتد فوراً عند فقدان الكرة.',
         axes: { creativity, finishing, solidity, tempo },
+        archetypeId: 'last_man_reader',
+        archetypeEn: 'THE LAST-MAN READER',
+        weakness: 'التقدم الهجومي المتكرر يترك مساحة خلفك تتطلب تغطية سريعة.',
+        tacticalSignature: 'تغطية سريعة وبناء هجومي من الخلف',
+      };
+    } else {
+      base = {
+        title: 'صخرة الدفاع المنظّم',
+        emoji: '🏰',
+        subtitle: 'قراءة ذكية للعب واستخلاص نظيف يمنح فريقك الأمان الكامل',
+        tip6v6: 'دورك الذهبي في 6v6: احفظ توازن الخلف وراقب مهاجم الخصم الثابت بدون اندفاع.',
+        axes: { creativity, finishing, solidity, tempo },
+        archetypeId: 'last_man_reader',
+        archetypeEn: 'THE LAST-MAN READER',
+        weakness: 'قد يواجه تحدياً أمام المهاجمين السريعين جداً في المساحات المفتوحة.',
+        tacticalSignature: 'قراءة استباقية وقيادة الخط الخلفي',
       };
     }
-    return {
-      title: 'صخرة الدفاع المنظّم',
-      emoji: '🏰',
-      subtitle: 'قراءة ذكية للعب واستخلاص نظيف يمنح فريقك الأمان الكامل',
-      tip6v6: 'دورك الذهبي في 6v6: احفظ توازن الخلف وراقب مهاجم الخصم الثابت بدون اندفاع.',
-      axes: { creativity, finishing, solidity, tempo },
-    };
-  }
-
-  if (creativity >= finishing && creativity >= solidity && creativity >= tempo - 4) {
-    return {
+  } else if (creativity >= finishing && creativity >= solidity && creativity >= tempo - 4) {
+    base = {
       title: 'مهندس المساحات الضيقة',
       emoji: '🪄',
       subtitle: 'تتحكم بالإيقاع وتصنع الفرص بتمريرات ذكية في أضيق الزوايا',
       tip6v6: 'دورك الذهبي في 6v6: اربط بين الخطوط باللمسة الواحدة وافتح ممرات التمرير للهدّافين.',
       axes: { creativity, finishing, solidity, tempo },
+      archetypeId: 'tempo_architect',
+      archetypeEn: 'THE TEMPO ARCHITECT',
+      weakness: 'يحتاج لتغطية دفاعية خلفه عند التركيز على الصناعة في الثلث الأخير.',
+      tacticalSignature: 'ضبط الإيقاع وكسر الضغط بالتمرير',
     };
-  }
-
-  if (finishing >= creativity && finishing >= solidity) {
-    return {
+  } else if (finishing >= creativity && finishing >= solidity) {
+    base = {
       title: 'قنّاص الصندوق الحاسم',
       emoji: '🎯',
       subtitle: 'حس تهديفي عالٍ وتمركز قاتل يحوّل أنصاف الفرص إلى أهداف',
       tip6v6: 'دورك الذهبي في 6v6: استغل عدم وجود التسلل واطلب الكرة خلف ظهر المدافعين.',
       axes: { creativity, finishing, solidity, tempo },
+      archetypeId: 'box_predator',
+      archetypeEn: 'THE BOX PREDATOR',
+      weakness: 'يميل للبقاء قريباً من المرمى فتقل مساهمته في الاسترجاع الدفاعي العميق.',
+      tacticalSignature: 'غريزة تهديف وإنهاء قاتل بالصندوق',
     };
-  }
-
-  if (tempo >= solidity && tempo >= creativity) {
-    return {
+  } else if (tempo >= solidity && tempo >= creativity) {
+    base = {
       title: 'صاروخ المرتدات والإيقاع',
       emoji: '⚡',
       subtitle: 'سرعة انفجارية ولياقة عالية تقلب المباراة في ثوانٍ معدودة',
       tip6v6: 'دورك الذهبي في 6v6: اربك الخصم بالتحولات السريعة والضغط العالي على حامل الكرة.',
       axes: { creativity, finishing, solidity, tempo },
+      archetypeId: 'space_breaker',
+      archetypeEn: 'THE SPACE BREAKER',
+      weakness: 'ينخفض تأثيره قليلاً أمام التكتل الدفاعي العميق إذا غابت المساحات.',
+      tacticalSignature: 'انفجار في التحولات وكسر المساحات',
+    };
+  } else {
+    base = {
+      title: 'الجوكر التكتيكي المتكامل',
+      emoji: '👑',
+      subtitle: 'توازن شامل بين الدفاع والهجوم واللعب الجماعي في كل مناطق الملعب',
+      tip6v6: 'دورك الذهبي في 6v6: غطّ المساحة الفارغة دائماً وساند الهجوم والدفاع بذكاء.',
+      axes: { creativity, finishing, solidity, tempo },
+      archetypeId: 'linkup_engine',
+      archetypeEn: 'THE LINK-UP ENGINE',
+      weakness: 'انشغاله بتغطية كل الأدوار قد يقلّل تخصصه في لحظة الحسم الفردي.',
+      tacticalSignature: 'ربط الخطوط وتوازن شامل في 6v6',
     };
   }
 
-  return {
-    title: 'الجوكر التكتيكي المتكامل',
-    emoji: '👑',
-    subtitle: 'توازن شامل بين الدفاع والهجوم واللعب الجماعي في كل مناطق الملعب',
-    tip6v6: 'دورك الذهبي في 6v6: غطّ المساحة الفارغة دائماً وساند الهجوم والدفاع بذكاء.',
-    axes: { creativity, finishing, solidity, tempo },
-  };
+  if (options && (options.archetypeEn || options.archetypeAr)) {
+    return {
+      ...base,
+      title: options.archetypeAr || base.title,
+      archetypeId: options.archetypeId || base.archetypeId,
+      archetypeEn: options.archetypeEn || base.archetypeEn,
+      weakness: options.weaknessAr || base.weakness,
+      tacticalSignature: options.tacticalSignatureAr || base.tacticalSignature,
+      gkTraits: options.gkTraitsAr && options.gkTraitsAr.length ? options.gkTraitsAr : base.gkTraits,
+    };
+  }
+
+  return base;
 }
 
 export interface PlayStyleBadge {

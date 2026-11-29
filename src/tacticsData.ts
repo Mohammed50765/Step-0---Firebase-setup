@@ -1,4 +1,11 @@
 import { SKILL_KEYS } from './security';
+import {
+  getRoleProfileForSlot,
+  getSlotRoleId,
+  resolveFormationRoleIndices,
+  type TacticalRoleId,
+  type TacticalRoleProfile,
+} from './tacticsRoles';
 
 export type PitchSizeId = '5v5' | '6v6' | '7v7' | '11v11';
 export type TacticalPhaseId =
@@ -13,6 +20,7 @@ export type RoleGroup = 'gk' | 'def' | 'mid' | 'wing' | 'fwd';
 
 export interface FormationSlotDef {
   id: string;
+  roleId?: TacticalRoleId;
   label: string;
   short: string;
   roleGroup: RoleGroup;
@@ -83,17 +91,28 @@ export interface ScenarioDef {
   title: string;
   category: 'هجومي' | 'دفاعي' | 'كرات ثابتة' | 'مواقف حاسمة';
   summary: string;
+  size?: PitchSizeId;
+  formationId?: string;
+  involvedRoles?: TacticalRoleId[];
+  expectedOutcome?: string;
+  wrongExecution?: string;
+  correctExecution?: string;
+  coachingCue?: string;
+  workingConditions?: string;
+  opponentReaction?: string;
   guide: ScenarioPracticalGuide;
   frames: TacticalKeyframe[];
 }
 
 export interface RoleSpotlightInfo {
+  roleId?: TacticalRoleId;
   roleGroup: RoleGroup;
   slotLabel: string;
   slotShort: string;
   offenseDuties: string[];
   defenseDuties: string[];
   goldenRule: string;
+  profile?: TacticalRoleProfile;
   zone: { x: number; y: number; rx: number; ry: number };
   sequence: TacticalSequence;
 }
@@ -116,12 +135,12 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '2-2-1 المتوازنة',
       tagline: 'الأكثر أماناً في السداسي: مثلثات تمرير وتغطية خلفية ثابتة',
       slots: [
-        { id: 'gk', label: 'حارس المرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
-        { id: 'd1', label: 'مدافع أيمن', short: 'RB', roleGroup: 'def', x: 72, y: 73 },
-        { id: 'd2', label: 'مدافع أيسر', short: 'LB', roleGroup: 'def', x: 28, y: 73 },
-        { id: 'm1', label: 'وسط أيمن', short: 'RM', roleGroup: 'wing', x: 74, y: 48 },
-        { id: 'm2', label: 'وسط أيسر', short: 'LM', roleGroup: 'mid', x: 26, y: 48 },
-        { id: 'st', label: 'مهاجم ثابت', short: 'ST', roleGroup: 'fwd', x: 50, y: 24 },
+        { id: 'gk', roleId: 'GK', label: 'حارس المرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
+        { id: 'd1', roleId: 'RB', label: 'مدافع أيمن', short: 'RB', roleGroup: 'def', x: 72, y: 73 },
+        { id: 'd2', roleId: 'LB', label: 'مدافع أيسر', short: 'LB', roleGroup: 'def', x: 28, y: 73 },
+        { id: 'm1', roleId: 'RM', label: 'وسط أيمن', short: 'RM', roleGroup: 'wing', x: 74, y: 48 },
+        { id: 'm2', roleId: 'LM', label: 'وسط أيسر', short: 'LM', roleGroup: 'mid', x: 26, y: 48 },
+        { id: 'st', roleId: 'ST', label: 'مهاجم ثابت', short: 'ST', roleGroup: 'fwd', x: 50, y: 24 },
       ],
       oppDefault: [
         { x: 50, y: 11 },
@@ -141,12 +160,12 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '1-2-2 الهجومية',
       tagline: 'ضغط عالٍ بثنائي هجوم مع ليبرو ذكي يؤمّن الخلف',
       slots: [
-        { id: 'gk', label: 'حارس المرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
-        { id: 'cb', label: 'مدافع ليبرو', short: 'CB', roleGroup: 'def', x: 50, y: 74 },
-        { id: 'm1', label: 'وسط أيمن', short: 'CM', roleGroup: 'mid', x: 74, y: 53 },
-        { id: 'm2', label: 'وسط أيسر', short: 'CM', roleGroup: 'mid', x: 26, y: 53 },
-        { id: 'f1', label: 'مهاجم أيمن', short: 'RW', roleGroup: 'wing', x: 68, y: 25 },
-        { id: 'f2', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 32, y: 25 },
+        { id: 'gk', roleId: 'GK', label: 'حارس المرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
+        { id: 'cb', roleId: 'CB', label: 'مدافع ليبرو', short: 'CB', roleGroup: 'def', x: 50, y: 74 },
+        { id: 'm1', roleId: 'RCM8', label: 'وسط أيمن', short: 'CM', roleGroup: 'mid', x: 74, y: 53 },
+        { id: 'm2', roleId: 'LCM8', label: 'وسط أيسر', short: 'CM', roleGroup: 'mid', x: 26, y: 53 },
+        { id: 'f1', roleId: 'RS', label: 'مهاجم أيمن', short: 'RW', roleGroup: 'wing', x: 68, y: 25 },
+        { id: 'f2', roleId: 'LS', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 32, y: 25 },
       ],
       oppDefault: [
         { x: 50, y: 11 },
@@ -166,12 +185,12 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '2-1-2 صانع الألعاب #10',
       tagline: 'صانع ألعاب حر بالقلب يربط الدفاع بثنائي المقدمة',
       slots: [
-        { id: 'gk', label: 'حارس المرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
-        { id: 'd1', label: 'مدافع أيمن', short: 'CB', roleGroup: 'def', x: 70, y: 74 },
-        { id: 'd2', label: 'مدافع أيسر', short: 'CB', roleGroup: 'def', x: 30, y: 74 },
-        { id: 'cam', label: 'صانع ألعاب #10', short: 'CAM', roleGroup: 'mid', x: 50, y: 50 },
-        { id: 'f1', label: 'جناح/مهاجم أيمن', short: 'RW', roleGroup: 'wing', x: 72, y: 25 },
-        { id: 'f2', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 28, y: 25 },
+        { id: 'gk', roleId: 'GK', label: 'حارس المرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
+        { id: 'd1', roleId: 'RCB', label: 'مدافع أيمن', short: 'CB', roleGroup: 'def', x: 70, y: 74 },
+        { id: 'd2', roleId: 'LCB', label: 'مدافع أيسر', short: 'CB', roleGroup: 'def', x: 30, y: 74 },
+        { id: 'cam', roleId: 'CAM10', label: 'صانع ألعاب #10', short: 'CAM', roleGroup: 'mid', x: 50, y: 50 },
+        { id: 'f1', roleId: 'RW', label: 'جناح/مهاجم أيمن', short: 'RW', roleGroup: 'wing', x: 72, y: 25 },
+        { id: 'f2', roleId: 'ST', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 28, y: 25 },
       ],
       oppDefault: [
         { x: 50, y: 11 },
@@ -191,12 +210,12 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '3-1-1 الدفاعية المرتدة',
       tagline: 'جدار دفاعي ثلاثي يحمي العمق مع مرتدات خاطفة للمهاجم',
       slots: [
-        { id: 'gk', label: 'حارس المرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
-        { id: 'd1', label: 'ظهير أيمن', short: 'RB', roleGroup: 'def', x: 78, y: 71 },
-        { id: 'd2', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 50, y: 76 },
-        { id: 'd3', label: 'ظهير أيسر', short: 'LB', roleGroup: 'def', x: 22, y: 71 },
-        { id: 'cm', label: 'محور الربط', short: 'CM', roleGroup: 'mid', x: 50, y: 50 },
-        { id: 'st', label: 'مهاجم المرتدة', short: 'ST', roleGroup: 'fwd', x: 50, y: 24 },
+        { id: 'gk', roleId: 'GK', label: 'حارس المرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
+        { id: 'd1', roleId: 'RB', label: 'ظهير أيمن', short: 'RB', roleGroup: 'def', x: 78, y: 71 },
+        { id: 'd2', roleId: 'CB', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 50, y: 76 },
+        { id: 'd3', roleId: 'LB', label: 'ظهير أيسر', short: 'LB', roleGroup: 'def', x: 22, y: 71 },
+        { id: 'cm', roleId: 'DM6', label: 'محور الربط', short: 'CM', roleGroup: 'mid', x: 50, y: 50 },
+        { id: 'st', roleId: 'ST', label: 'مهاجم المرتدة', short: 'ST', roleGroup: 'fwd', x: 50, y: 24 },
       ],
       oppDefault: [
         { x: 50, y: 11 },
@@ -216,12 +235,12 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '1-3-1 الاستحواذ',
       tagline: 'سيطرة كاملة على وسط الملعب بـ 3 لاعبين وتدوير مستمر للكرة',
       slots: [
-        { id: 'gk', label: 'حارس المرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
-        { id: 'cb', label: 'قلب الدفاع', short: 'CB', roleGroup: 'def', x: 50, y: 75 },
-        { id: 'rm', label: 'طرف أيمن', short: 'RW', roleGroup: 'wing', x: 80, y: 50 },
-        { id: 'cm', label: 'مايسترو الوسط', short: 'CAM', roleGroup: 'mid', x: 50, y: 52 },
-        { id: 'lm', label: 'طرف أيسر', short: 'LW', roleGroup: 'wing', x: 20, y: 50 },
-        { id: 'st', label: 'رأس الحربة', short: 'ST', roleGroup: 'fwd', x: 50, y: 23 },
+        { id: 'gk', roleId: 'GK', label: 'حارس المرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
+        { id: 'cb', roleId: 'CB', label: 'قلب الدفاع', short: 'CB', roleGroup: 'def', x: 50, y: 75 },
+        { id: 'rm', roleId: 'RW', label: 'طرف أيمن', short: 'RW', roleGroup: 'wing', x: 80, y: 50 },
+        { id: 'cm', roleId: 'CAM10', label: 'مايسترو الوسط', short: 'CAM', roleGroup: 'mid', x: 50, y: 52 },
+        { id: 'lm', roleId: 'LW', label: 'طرف أيسر', short: 'LW', roleGroup: 'wing', x: 20, y: 50 },
+        { id: 'st', roleId: 'ST', label: 'رأس الحربة', short: 'ST', roleGroup: 'fwd', x: 50, y: 23 },
       ],
       oppDefault: [
         { x: 50, y: 11 },
@@ -244,11 +263,11 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '1-2-1 الماسة',
       tagline: 'التشكيلة الذهبية للخماسي: زوايا تمرير مفتوحة في كل اتجاه',
       slots: [
-        { id: 'gk', label: 'حارس مرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
-        { id: 'cb', label: 'مدافع', short: 'CB', roleGroup: 'def', x: 50, y: 72 },
-        { id: 'rm', label: 'جناح أيمن', short: 'RW', roleGroup: 'wing', x: 76, y: 49 },
-        { id: 'lm', label: 'جناح أيسر', short: 'LW', roleGroup: 'wing', x: 24, y: 49 },
-        { id: 'st', label: 'مهاجم', short: 'ST', roleGroup: 'fwd', x: 50, y: 24 },
+        { id: 'gk', roleId: 'GK', label: 'حارس مرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
+        { id: 'cb', roleId: 'CB', label: 'مدافع', short: 'CB', roleGroup: 'def', x: 50, y: 72 },
+        { id: 'rm', roleId: 'RW', label: 'جناح أيمن', short: 'RW', roleGroup: 'wing', x: 76, y: 49 },
+        { id: 'lm', roleId: 'LW', label: 'جناح أيسر', short: 'LW', roleGroup: 'wing', x: 24, y: 49 },
+        { id: 'st', roleId: 'ST', label: 'مهاجم', short: 'ST', roleGroup: 'fwd', x: 50, y: 24 },
       ],
       oppDefault: [
         { x: 50, y: 11 }, { x: 50, y: 30 }, { x: 28, y: 48 }, { x: 72, y: 48 }, { x: 50, y: 64 },
@@ -261,11 +280,11 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '2-2 المربع',
       tagline: 'توازن دفاعي هجومي وتبادل مراكز سريع',
       slots: [
-        { id: 'gk', label: 'حارس مرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
-        { id: 'd1', label: 'مدافع أيمن', short: 'RB', roleGroup: 'def', x: 70, y: 70 },
-        { id: 'd2', label: 'مدافع أيسر', short: 'LB', roleGroup: 'def', x: 30, y: 70 },
-        { id: 'f1', label: 'مهاجم أيمن', short: 'RW', roleGroup: 'fwd', x: 70, y: 30 },
-        { id: 'f2', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 30, y: 30 },
+        { id: 'gk', roleId: 'GK', label: 'حارس مرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
+        { id: 'd1', roleId: 'RB', label: 'مدافع أيمن', short: 'RB', roleGroup: 'def', x: 70, y: 70 },
+        { id: 'd2', roleId: 'LB', label: 'مدافع أيسر', short: 'LB', roleGroup: 'def', x: 30, y: 70 },
+        { id: 'f1', roleId: 'RS', label: 'مهاجم أيمن', short: 'RW', roleGroup: 'fwd', x: 70, y: 30 },
+        { id: 'f2', roleId: 'LS', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 30, y: 30 },
       ],
       oppDefault: [
         { x: 50, y: 11 }, { x: 32, y: 30 }, { x: 68, y: 30 }, { x: 32, y: 60 }, { x: 68, y: 60 },
@@ -278,11 +297,11 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '1-1-2 الضغط العالي',
       tagline: 'للبحث عن هدف سريع بثنائي هجومي وصانع ألعاب',
       slots: [
-        { id: 'gk', label: 'حارس مرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
-        { id: 'cb', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 50, y: 75 },
-        { id: 'cm', label: 'صانع ألعاب', short: 'CAM', roleGroup: 'mid', x: 50, y: 52 },
-        { id: 'f1', label: 'مهاجم أيمن', short: 'RW', roleGroup: 'wing', x: 72, y: 25 },
-        { id: 'f2', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 28, y: 25 },
+        { id: 'gk', roleId: 'GK', label: 'حارس مرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 90 },
+        { id: 'cb', roleId: 'CB', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 50, y: 75 },
+        { id: 'cm', roleId: 'CAM10', label: 'صانع ألعاب', short: 'CAM', roleGroup: 'mid', x: 50, y: 52 },
+        { id: 'f1', roleId: 'RW', label: 'مهاجم أيمن', short: 'RW', roleGroup: 'wing', x: 72, y: 25 },
+        { id: 'f2', roleId: 'ST', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 28, y: 25 },
       ],
       oppDefault: [
         { x: 50, y: 11 }, { x: 35, y: 28 }, { x: 65, y: 28 }, { x: 50, y: 48 }, { x: 50, y: 65 },
@@ -298,13 +317,13 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '2-3-1 الكلاسيكية',
       tagline: 'أفضل توازن للسباعي بأجنحة نشطة وقلب وسط مسيطر',
       slots: [
-        { id: 'gk', label: 'حارس مرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 91 },
-        { id: 'd1', label: 'مدافع أيمن', short: 'CB', roleGroup: 'def', x: 68, y: 75 },
-        { id: 'd2', label: 'مدافع أيسر', short: 'CB', roleGroup: 'def', x: 32, y: 75 },
-        { id: 'rm', label: 'جناح أيمن', short: 'RW', roleGroup: 'wing', x: 82, y: 50 },
-        { id: 'cm', label: 'صانع ألعاب', short: 'CAM', roleGroup: 'mid', x: 50, y: 52 },
-        { id: 'lm', label: 'جناح أيسر', short: 'LW', roleGroup: 'wing', x: 18, y: 50 },
-        { id: 'st', label: 'مهاجم صريح', short: 'ST', roleGroup: 'fwd', x: 50, y: 22 },
+        { id: 'gk', roleId: 'GK', label: 'حارس مرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 91 },
+        { id: 'd1', roleId: 'RCB', label: 'مدافع أيمن', short: 'CB', roleGroup: 'def', x: 68, y: 75 },
+        { id: 'd2', roleId: 'LCB', label: 'مدافع أيسر', short: 'CB', roleGroup: 'def', x: 32, y: 75 },
+        { id: 'rm', roleId: 'RW', label: 'جناح أيمن', short: 'RW', roleGroup: 'wing', x: 82, y: 50 },
+        { id: 'cm', roleId: 'CAM10', label: 'صانع ألعاب', short: 'CAM', roleGroup: 'mid', x: 50, y: 52 },
+        { id: 'lm', roleId: 'LW', label: 'جناح أيسر', short: 'LW', roleGroup: 'wing', x: 18, y: 50 },
+        { id: 'st', roleId: 'ST9', label: 'مهاجم صريح', short: 'ST', roleGroup: 'fwd', x: 50, y: 22 },
       ],
       oppDefault: [
         { x: 50, y: 10 }, { x: 32, y: 25 }, { x: 68, y: 25 }, { x: 20, y: 48 }, { x: 50, y: 46 }, { x: 80, y: 48 }, { x: 50, y: 65 },
@@ -317,13 +336,13 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '3-2-1 الصلبة',
       tagline: 'ثلاثي دفاعي قوي مع ثنائي وسط يصنع المرتدات',
       slots: [
-        { id: 'gk', label: 'حارس مرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 91 },
-        { id: 'rb', label: 'ظهير أيمن', short: 'RB', roleGroup: 'def', x: 80, y: 72 },
-        { id: 'cb', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 50, y: 77 },
-        { id: 'lb', label: 'ظهير أيسر', short: 'LB', roleGroup: 'def', x: 20, y: 72 },
-        { id: 'm1', label: 'وسط أيمن', short: 'CM', roleGroup: 'mid', x: 66, y: 49 },
-        { id: 'm2', label: 'وسط أيسر', short: 'CM', roleGroup: 'mid', x: 34, y: 49 },
-        { id: 'st', label: 'مهاجم', short: 'ST', roleGroup: 'fwd', x: 50, y: 22 },
+        { id: 'gk', roleId: 'GK', label: 'حارس مرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 91 },
+        { id: 'rb', roleId: 'RB', label: 'ظهير أيمن', short: 'RB', roleGroup: 'def', x: 80, y: 72 },
+        { id: 'cb', roleId: 'CB', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 50, y: 77 },
+        { id: 'lb', roleId: 'LB', label: 'ظهير أيسر', short: 'LB', roleGroup: 'def', x: 20, y: 72 },
+        { id: 'm1', roleId: 'RCM8', label: 'وسط أيمن', short: 'CM', roleGroup: 'mid', x: 66, y: 49 },
+        { id: 'm2', roleId: 'LCM8', label: 'وسط أيسر', short: 'CM', roleGroup: 'mid', x: 34, y: 49 },
+        { id: 'st', roleId: 'ST9', label: 'مهاجم', short: 'ST', roleGroup: 'fwd', x: 50, y: 22 },
       ],
       oppDefault: [
         { x: 50, y: 10 }, { x: 32, y: 25 }, { x: 68, y: 25 }, { x: 22, y: 48 }, { x: 78, y: 48 }, { x: 40, y: 62 }, { x: 60, y: 62 },
@@ -336,13 +355,13 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '2-2-2 الهجومية',
       tagline: 'قوة ضاربة بمهاجمين وثنائي وسط مزدوج',
       slots: [
-        { id: 'gk', label: 'حارس مرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 91 },
-        { id: 'd1', label: 'مدافع أيمن', short: 'CB', roleGroup: 'def', x: 68, y: 75 },
-        { id: 'd2', label: 'مدافع أيسر', short: 'CB', roleGroup: 'def', x: 32, y: 75 },
-        { id: 'm1', label: 'وسط أيمن', short: 'CM', roleGroup: 'mid', x: 72, y: 51 },
-        { id: 'm2', label: 'وسط أيسر', short: 'CM', roleGroup: 'mid', x: 28, y: 51 },
-        { id: 'f1', label: 'مهاجم أيمن', short: 'ST', roleGroup: 'fwd', x: 66, y: 23 },
-        { id: 'f2', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 34, y: 23 },
+        { id: 'gk', roleId: 'GK', label: 'حارس مرمى', short: 'GK', roleGroup: 'gk', x: 50, y: 91 },
+        { id: 'd1', roleId: 'RCB', label: 'مدافع أيمن', short: 'CB', roleGroup: 'def', x: 68, y: 75 },
+        { id: 'd2', roleId: 'LCB', label: 'مدافع أيسر', short: 'CB', roleGroup: 'def', x: 32, y: 75 },
+        { id: 'm1', roleId: 'RCM8', label: 'وسط أيمن', short: 'CM', roleGroup: 'mid', x: 72, y: 51 },
+        { id: 'm2', roleId: 'LCM8', label: 'وسط أيسر', short: 'CM', roleGroup: 'mid', x: 28, y: 51 },
+        { id: 'f1', roleId: 'RS', label: 'مهاجم أيمن', short: 'ST', roleGroup: 'fwd', x: 66, y: 23 },
+        { id: 'f2', roleId: 'LS', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 34, y: 23 },
       ],
       oppDefault: [
         { x: 50, y: 10 }, { x: 30, y: 26 }, { x: 70, y: 26 }, { x: 30, y: 48 }, { x: 70, y: 48 }, { x: 36, y: 64 }, { x: 64, y: 64 },
@@ -358,17 +377,17 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '4-3-3 الهجومية',
       tagline: 'الانتشار العالمي: أجنحة عريضة وخط تسلل ذكي',
       slots: [
-        { id: 'gk', label: 'حارس', short: 'GK', roleGroup: 'gk', x: 50, y: 93 },
-        { id: 'rb', label: 'ظهير أيمن', short: 'RB', roleGroup: 'def', x: 84, y: 76 },
-        { id: 'cb1', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 62, y: 79 },
-        { id: 'cb2', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 38, y: 79 },
-        { id: 'lb', label: 'ظهير أيسر', short: 'LB', roleGroup: 'def', x: 16, y: 76 },
-        { id: 'cm1', label: 'وسط أيمن', short: 'CM', roleGroup: 'mid', x: 70, y: 54 },
-        { id: 'cdm', label: 'ارتكاز', short: 'CDM', roleGroup: 'mid', x: 50, y: 61 },
-        { id: 'cm2', label: 'وسط أيسر', short: 'CM', roleGroup: 'mid', x: 30, y: 54 },
-        { id: 'rw', label: 'جناح أيمن', short: 'RW', roleGroup: 'wing', x: 82, y: 28 },
-        { id: 'st', label: 'رأس حربة', short: 'ST', roleGroup: 'fwd', x: 50, y: 21 },
-        { id: 'lw', label: 'جناح أيسر', short: 'LW', roleGroup: 'wing', x: 18, y: 28 },
+        { id: 'gk', roleId: 'GK', label: 'حارس', short: 'GK', roleGroup: 'gk', x: 50, y: 93 },
+        { id: 'rb', roleId: 'RB', label: 'ظهير أيمن', short: 'RB', roleGroup: 'def', x: 84, y: 76 },
+        { id: 'cb1', roleId: 'RCB', label: 'قلب دفاع أيمن', short: 'CB', roleGroup: 'def', x: 62, y: 79 },
+        { id: 'cb2', roleId: 'LCB', label: 'قلب دفاع أيسر', short: 'CB', roleGroup: 'def', x: 38, y: 79 },
+        { id: 'lb', roleId: 'LB', label: 'ظهير أيسر', short: 'LB', roleGroup: 'def', x: 16, y: 76 },
+        { id: 'cm1', roleId: 'RCM8', label: 'وسط أيمن', short: 'CM', roleGroup: 'mid', x: 70, y: 54 },
+        { id: 'cdm', roleId: 'DM6', label: 'ارتكاز', short: 'CDM', roleGroup: 'mid', x: 50, y: 61 },
+        { id: 'cm2', roleId: 'LCM8', label: 'وسط أيسر', short: 'CM', roleGroup: 'mid', x: 30, y: 54 },
+        { id: 'rw', roleId: 'RW', label: 'جناح أيمن', short: 'RW', roleGroup: 'wing', x: 82, y: 28 },
+        { id: 'st', roleId: 'ST9', label: 'رأس حربة', short: 'ST', roleGroup: 'fwd', x: 50, y: 21 },
+        { id: 'lw', roleId: 'LW', label: 'جناح أيسر', short: 'LW', roleGroup: 'wing', x: 18, y: 28 },
       ],
       oppDefault: [
         { x: 50, y: 8 }, { x: 18, y: 24 }, { x: 39, y: 23 }, { x: 61, y: 23 }, { x: 82, y: 24 },
@@ -382,17 +401,17 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '4-2-3-1 المتوازنة',
       tagline: 'محوران دفاعيان يؤمّنان صانع الألعاب #10 والمهاجم',
       slots: [
-        { id: 'gk', label: 'حارس', short: 'GK', roleGroup: 'gk', x: 50, y: 93 },
-        { id: 'rb', label: 'ظهير أيمن', short: 'RB', roleGroup: 'def', x: 84, y: 77 },
-        { id: 'cb1', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 62, y: 80 },
-        { id: 'cb2', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 38, y: 80 },
-        { id: 'lb', label: 'ظهير أيسر', short: 'LB', roleGroup: 'def', x: 16, y: 77 },
-        { id: 'cdm1', label: 'محور أيمن', short: 'CDM', roleGroup: 'mid', x: 62, y: 61 },
-        { id: 'cdm2', label: 'محور أيسر', short: 'CDM', roleGroup: 'mid', x: 38, y: 61 },
-        { id: 'ram', label: 'جناح أيمن', short: 'RW', roleGroup: 'wing', x: 80, y: 41 },
-        { id: 'cam', label: 'صانع ألعاب #10', short: 'CAM', roleGroup: 'mid', x: 50, y: 41 },
-        { id: 'lam', label: 'جناح أيسر', short: 'LW', roleGroup: 'wing', x: 20, y: 41 },
-        { id: 'st', label: 'مهاجم', short: 'ST', roleGroup: 'fwd', x: 50, y: 20 },
+        { id: 'gk', roleId: 'GK', label: 'حارس', short: 'GK', roleGroup: 'gk', x: 50, y: 93 },
+        { id: 'rb', roleId: 'RB', label: 'ظهير أيمن', short: 'RB', roleGroup: 'def', x: 84, y: 77 },
+        { id: 'cb1', roleId: 'RCB', label: 'قلب دفاع أيمن', short: 'CB', roleGroup: 'def', x: 62, y: 80 },
+        { id: 'cb2', roleId: 'LCB', label: 'قلب دفاع أيسر', short: 'CB', roleGroup: 'def', x: 38, y: 80 },
+        { id: 'lb', roleId: 'LB', label: 'ظهير أيسر', short: 'LB', roleGroup: 'def', x: 16, y: 77 },
+        { id: 'cdm1', roleId: 'DM6', label: 'محور أيمن', short: 'CDM', roleGroup: 'mid', x: 62, y: 61 },
+        { id: 'cdm2', roleId: 'CM8', label: 'محور أيسر', short: 'CDM', roleGroup: 'mid', x: 38, y: 61 },
+        { id: 'ram', roleId: 'RW', label: 'جناح أيمن', short: 'RW', roleGroup: 'wing', x: 80, y: 41 },
+        { id: 'cam', roleId: 'CAM10', label: 'صانع ألعاب #10', short: 'CAM', roleGroup: 'mid', x: 50, y: 41 },
+        { id: 'lam', roleId: 'LW', label: 'جناح أيسر', short: 'LW', roleGroup: 'wing', x: 20, y: 41 },
+        { id: 'st', roleId: 'ST9', label: 'مهاجم', short: 'ST', roleGroup: 'fwd', x: 50, y: 20 },
       ],
       oppDefault: [
         { x: 50, y: 8 }, { x: 18, y: 25 }, { x: 39, y: 24 }, { x: 61, y: 24 }, { x: 82, y: 25 },
@@ -406,17 +425,17 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '3-5-2 السيطرة والأطراف',
       tagline: 'ثلاثي دفاعي مع جناحين طائرين وثنائي هجوم قاتل',
       slots: [
-        { id: 'gk', label: 'حارس', short: 'GK', roleGroup: 'gk', x: 50, y: 93 },
-        { id: 'cb1', label: 'مدافع أيمن', short: 'CB', roleGroup: 'def', x: 72, y: 78 },
-        { id: 'cb2', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 50, y: 81 },
-        { id: 'cb3', label: 'مدافع أيسر', short: 'CB', roleGroup: 'def', x: 28, y: 78 },
-        { id: 'rwb', label: 'ظهير جناح أيمن', short: 'RWB', roleGroup: 'wing', x: 86, y: 53 },
-        { id: 'cm1', label: 'وسط أيمن', short: 'CM', roleGroup: 'mid', x: 66, y: 55 },
-        { id: 'cdm', label: 'ارتكاز', short: 'CDM', roleGroup: 'mid', x: 50, y: 62 },
-        { id: 'cm2', label: 'وسط أيسر', short: 'CM', roleGroup: 'mid', x: 34, y: 55 },
-        { id: 'lwb', label: 'ظهير جناح أيسر', short: 'LWB', roleGroup: 'wing', x: 14, y: 53 },
-        { id: 'st1', label: 'مهاجم أيمن', short: 'ST', roleGroup: 'fwd', x: 63, y: 23 },
-        { id: 'st2', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 37, y: 23 },
+        { id: 'gk', roleId: 'GK', label: 'حارس', short: 'GK', roleGroup: 'gk', x: 50, y: 93 },
+        { id: 'cb1', roleId: 'RCB', label: 'مدافع أيمن', short: 'CB', roleGroup: 'def', x: 72, y: 78 },
+        { id: 'cb2', roleId: 'CB', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 50, y: 81 },
+        { id: 'cb3', roleId: 'LCB', label: 'مدافع أيسر', short: 'CB', roleGroup: 'def', x: 28, y: 78 },
+        { id: 'rwb', roleId: 'RWB', label: 'ظهير جناح أيمن', short: 'RWB', roleGroup: 'wing', x: 86, y: 53 },
+        { id: 'cm1', roleId: 'RCM8', label: 'وسط أيمن', short: 'CM', roleGroup: 'mid', x: 66, y: 55 },
+        { id: 'cdm', roleId: 'DM6', label: 'ارتكاز', short: 'CDM', roleGroup: 'mid', x: 50, y: 62 },
+        { id: 'cm2', roleId: 'LCM8', label: 'وسط أيسر', short: 'CM', roleGroup: 'mid', x: 34, y: 55 },
+        { id: 'lwb', roleId: 'LWB', label: 'ظهير جناح أيسر', short: 'LWB', roleGroup: 'wing', x: 14, y: 53 },
+        { id: 'st1', roleId: 'RS', label: 'مهاجم أيمن', short: 'ST', roleGroup: 'fwd', x: 63, y: 23 },
+        { id: 'st2', roleId: 'LS', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 37, y: 23 },
       ],
       oppDefault: [
         { x: 50, y: 8 }, { x: 18, y: 24 }, { x: 39, y: 23 }, { x: 61, y: 23 }, { x: 82, y: 24 },
@@ -430,17 +449,17 @@ export const FORMATIONS_CATALOG: Record<PitchSizeId, FormationDef[]> = {
       name: '4-4-2 الكلاسيكية',
       tagline: 'خطّان متماسكان يغلقان المساحات مع ثنائي هجوم متفاهم',
       slots: [
-        { id: 'gk', label: 'حارس', short: 'GK', roleGroup: 'gk', x: 50, y: 93 },
-        { id: 'rb', label: 'ظهير أيمن', short: 'RB', roleGroup: 'def', x: 84, y: 77 },
-        { id: 'cb1', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 62, y: 80 },
-        { id: 'cb2', label: 'قلب دفاع', short: 'CB', roleGroup: 'def', x: 38, y: 80 },
-        { id: 'lb', label: 'ظهير أيسر', short: 'LB', roleGroup: 'def', x: 16, y: 77 },
-        { id: 'rm', label: 'جناح أيمن', short: 'RM', roleGroup: 'wing', x: 84, y: 52 },
-        { id: 'cm1', label: 'وسط أيمن', short: 'CM', roleGroup: 'mid', x: 60, y: 55 },
-        { id: 'cm2', label: 'وسط أيسر', short: 'CM', roleGroup: 'mid', x: 40, y: 55 },
-        { id: 'lm', label: 'جناح أيسر', short: 'LM', roleGroup: 'wing', x: 16, y: 52 },
-        { id: 'st1', label: 'مهاجم أيمن', short: 'ST', roleGroup: 'fwd', x: 62, y: 24 },
-        { id: 'st2', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 38, y: 24 },
+        { id: 'gk', roleId: 'GK', label: 'حارس', short: 'GK', roleGroup: 'gk', x: 50, y: 93 },
+        { id: 'rb', roleId: 'RB', label: 'ظهير أيمن', short: 'RB', roleGroup: 'def', x: 84, y: 77 },
+        { id: 'cb1', roleId: 'RCB', label: 'قلب دفاع أيمن', short: 'CB', roleGroup: 'def', x: 62, y: 80 },
+        { id: 'cb2', roleId: 'LCB', label: 'قلب دفاع أيسر', short: 'CB', roleGroup: 'def', x: 38, y: 80 },
+        { id: 'lb', roleId: 'LB', label: 'ظهير أيسر', short: 'LB', roleGroup: 'def', x: 16, y: 77 },
+        { id: 'rm', roleId: 'RM', label: 'جناح أيمن', short: 'RM', roleGroup: 'wing', x: 84, y: 52 },
+        { id: 'cm1', roleId: 'RCM8', label: 'وسط أيمن', short: 'CM', roleGroup: 'mid', x: 60, y: 55 },
+        { id: 'cm2', roleId: 'LCM8', label: 'وسط أيسر', short: 'CM', roleGroup: 'mid', x: 40, y: 55 },
+        { id: 'lm', roleId: 'LM', label: 'جناح أيسر', short: 'LM', roleGroup: 'wing', x: 16, y: 52 },
+        { id: 'st1', roleId: 'RS', label: 'مهاجم أيمن', short: 'ST', roleGroup: 'fwd', x: 62, y: 24 },
+        { id: 'st2', roleId: 'LS', label: 'مهاجم أيسر', short: 'ST', roleGroup: 'fwd', x: 38, y: 24 },
       ],
       oppDefault: [
         { x: 50, y: 8 }, { x: 18, y: 24 }, { x: 39, y: 23 }, { x: 61, y: 23 }, { x: 82, y: 24 },
@@ -476,17 +495,9 @@ export function getFormationPhaseSequence(
   const form = getFormationDef(size, formationId);
   const base = form.slots.map((s) => ({ x: s.x, y: s.y }));
   const opp = form.oppDefault.map((o) => ({ x: o.x, y: o.y }));
-  const n = base.length;
-  const gkIdx = 0;
-  const defIdx = Math.min(1, n - 1);
-  const def2Idx = form.slots.findIndex((s, i) => i > 1 && s.roleGroup === 'def') !== -1
-    ? form.slots.findIndex((s, i) => i > 1 && s.roleGroup === 'def')
-    : Math.min(2, n - 1);
-  const midIdx = form.slots.findIndex((s) => s.roleGroup === 'mid' || s.roleGroup === 'wing');
-  const creatorIdx = midIdx !== -1 ? midIdx : Math.min(3, n - 1);
-  const wingIdx = form.slots.findIndex((s, i) => i !== creatorIdx && (s.roleGroup === 'wing' || s.roleGroup === 'mid'));
-  const supportIdx = wingIdx !== -1 ? wingIdx : Math.min(n - 2, creatorIdx);
-  const fwdIdx = n - 1;
+  // Resolve tactical actors strictly by explicit roleId/roleGroup — NEVER by array index (fixes 11v11 4-3-3 ST vs LW bug)
+  const roles = resolveFormationRoleIndices(form);
+  const { gkIdx, defIdx, def2Idx, creatorIdx, supportIdx, fwdIdx } = roles;
   const offside = PITCH_SIZE_META[size].offside;
 
   if (phase === 'attack') {
@@ -531,7 +542,7 @@ export function getFormationPhaseSequence(
       frames: [
         {
           title: 'المرحلة 1: بداية البناء وفتح زوايا التمرير',
-          narration: `يبدأ الحارس البناء الهادئ بينما يتوسّع ${form.slots[defIdx].label} لفتح زاوية تمرير آمنة بعيداً عن ضغط الخصم.`,
+          narration: `يبدأ الحارس البناء الهادئ بينما يتوسّع ${form.slots[defIdx].label} لفتح ⟦زاوية تمرير آمنة⟧ بعيداً عن ضغط الخصم.`,
           durationMs: 2600,
           ourPos: f1Our,
           oppPos: oppShift(2),
@@ -545,7 +556,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 2: هبوط صانع اللعب وتشكيل المثلث',
-          narration: `يهبط ${form.slots[creatorIdx].label} لاستلام الكرة بين الخطوط، ويتوسّع الطرف لسحب المدافعين وتشكيل مثلث تمرير ذهبي.`,
+          narration: `يهبط ${form.slots[creatorIdx].label} لاستلام الكرة ⟦بين الخطوط⟧، ويتوسّع الطرف لسحب المدافعين وتشكيل مثلث تمرير ذهبي.`,
           durationMs: 2800,
           ourPos: f2Our,
           oppPos: oppShift(5),
@@ -561,8 +572,8 @@ export function getFormationPhaseSequence(
         {
           title: 'المرحلة 3: اختراق المهاجم للعمق وسحب الدفاع',
           narration: offside
-            ? `ينطلق ${form.slots[fwdIdx].label} على خط واحد مع آخر مدافع لتفادي التسلل بينما يتقدم المساند على الطرف.`
-            : `يستغل ${form.slots[fwdIdx].label} غياب التسلل ويقطع مباشرة خلف ظهر الدفاع لفتح ممر التمريرة القاتلة.`,
+            ? `ينطلق ${form.slots[fwdIdx].label} ⟦على خط واحد مع آخر مدافع⟧ لتفادي التسلل بينما يتقدم المساند على الطرف.`
+            : `يستغل ${form.slots[fwdIdx].label} غياب التسلل ويقطع مباشرة ⟦خلف ظهر الدفاع⟧ لفتح ممر التمريرة القاتلة.`,
           durationMs: 2800,
           ourPos: f3Our,
           oppPos: oppShift(-4),
@@ -576,7 +587,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 4: التمريرة الحاسمة والإنهاء داخل الصندوق',
-          narration: `تمريرة عرضية أرضية سريعة للمهاجم في مواجهة المرمى لإنهاء الهجمة من لمسة واحدة قبل عودة التغطية.`,
+          narration: `تمريرة عرضية أرضية سريعة للمهاجم في مواجهة المرمى لإنهاء الهجمة ⟦من لمسة واحدة⟧ قبل عودة التغطية.`,
           durationMs: 2700,
           ourPos: f4Our,
           oppPos: oppShift(-7),
@@ -590,7 +601,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 5: تأمين الخلف والتغطية الوقائية',
-          narration: `أثناء الإنهاء يبقى ثنائي الخلف متمركزاً بالعمق لإيقاف أي مرتدة فورية في حال ارتداد الكرة.`,
+          narration: `أثناء الإنهاء يبقى ثنائي الخلف متمركزاً بالعمق ⟦لإيقاف أي مرتدة فورية⟧ في حال ارتداد الكرة.`,
           durationMs: 2500,
           ourPos: f5Our,
           oppPos: oppShift(-5),
@@ -607,9 +618,9 @@ export function getFormationPhaseSequence(
   }
 
   if (phase === 'defend') {
-    const f1Our = base.map((p, i) => (i === 0 ? p : { x: p.x, y: clampCoord(p.y + 8, 22, 85) }));
+    const f1Our = base.map((p, i) => (i === gkIdx ? p : { x: p.x, y: clampCoord(p.y + 8, 22, 85) }));
     const f2Our = base.map((p, i) =>
-      i === 0 ? p : { x: clampCoord(50 + (p.x - 50) * 0.62), y: clampCoord(p.y + 13, 36, 84) }
+      i === gkIdx ? p : { x: clampCoord(50 + (p.x - 50) * 0.62), y: clampCoord(p.y + 13, 36, 84) }
     );
     const f3Our = f2Our.map((p, i) =>
       i === creatorIdx ? { x: clampCoord(64), y: clampCoord(p.y - 6) }
@@ -633,7 +644,7 @@ export function getFormationPhaseSequence(
       frames: [
         {
           title: 'المرحلة 1: الارتداد الجماعي الفوري للخلف',
-          narration: 'فور فقدان الاستحواذ، يعود جميع اللاعبين خلف خط الكرة خلال 3 ثوانٍ لإغلاق المساحات الخلفية.',
+          narration: 'فور فقدان الاستحواذ، يعود جميع اللاعبين ⟦خلف خط الكرة خلال 3 ثوانٍ⟧ لإغلاق المساحات الخلفية.',
           durationMs: 2500,
           ourPos: f1Our,
           oppPos: oppAtk,
@@ -646,7 +657,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 2: انكماش الخطوط وتضييق العمق',
-          narration: 'يتقارب الدفاع والوسط نحو القلب لمنع أي تمريرة عمودية خطيرة، وندفع الخصم نحو الخط الجانبي.',
+          narration: 'يتقارب الدفاع والوسط نحو القلب ⟦لمنع أي تمريرة عمودية خطيرة⟧، وندفع الخصم نحو الخط الجانبي.',
           durationMs: 2700,
           ourPos: f2Our,
           oppPos: oppAtk.map((o, i) => (i === oppAtk.length - 1 ? { x: 74, y: 54 } : o)),
@@ -660,7 +671,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 3: لاعب يضغط والآخر يغطي ظهره',
-          narration: 'يخرج أقرب لاعب للضغط على حامل الكرة وإجباره على التوقف، بينما يغطي زميله الخلفي زاوية الاختراق.',
+          narration: 'يخرج أقرب لاعب ⟦للضغط على حامل الكرة⟧ وإجباره على التوقف، بينما يغطي زميله الخلفي زاوية الاختراق.',
           durationMs: 2700,
           ourPos: f3Our,
           oppPos: oppAtk.map((o, i) => (i === oppAtk.length - 1 ? { x: 74, y: 58 } : o)),
@@ -674,7 +685,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 4: التغطية العكسية وحماية القائم البعيد',
-          narration: 'يدخل لاعب الطرف العكسي للعمق لمراقبة المهاجم المتسلل عند القائم البعيد ومنع الكرة العرضية.',
+          narration: 'يدخل لاعب الطرف العكسي للعمق لمراقبة المهاجم المتسلل ⟦عند القائم البعيد⟧ ومنع الكرة العرضية.',
           durationMs: 2600,
           ourPos: f4Our,
           oppPos: oppAtk.map((o, i) => (i === oppAtk.length - 1 ? { x: 70, y: 60 } : o)),
@@ -690,7 +701,7 @@ export function getFormationPhaseSequence(
   }
 
   if (phase === 'counter') {
-    const startOur = base.map((p, i) => (i === 0 ? p : { x: clampCoord(50 + (p.x - 50) * 0.72), y: clampCoord(p.y + 12, 34, 84) }));
+    const startOur = base.map((p, i) => (i === gkIdx ? p : { x: clampCoord(50 + (p.x - 50) * 0.72), y: clampCoord(p.y + 12, 34, 84) }));
     const f2Our = startOur.map((p, i) =>
       i === fwdIdx ? { x: 54, y: 22 }
         : i === supportIdx ? { x: 80, y: 38 }
@@ -713,7 +724,7 @@ export function getFormationPhaseSequence(
       frames: [
         {
           title: 'المرحلة 1: افتكاك الكرة واللمسة الأولى للأمام',
-          narration: 'يقطع المدافع الكرة ويبحث فوراً في أول ثانية عن التمريرة العمودية السريعة دون إبطاء.',
+          narration: 'يقطع المدافع الكرة ويبحث فوراً في أول ثانية عن ⟦التمريرة العمودية السريعة⟧ دون إبطاء.',
           durationMs: 2400,
           ourPos: startOur,
           oppPos: oppHigh,
@@ -726,7 +737,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 2: انطلاق المهاجم والجناح بأقصى سرعة',
-          narration: 'ينطلق المهاجم بالعمق ويسانده الجناح على الطرف لخلق تفوق عددي 2 ضد 1 قبل رجوع الخصم.',
+          narration: 'ينطلق المهاجم بالعمق ويسانده الجناح على الطرف لخلق ⟦تفوق عددي 2 ضد 1⟧ قبل رجوع الخصم.',
           durationMs: 2600,
           ourPos: f2Our,
           oppPos: oppHigh.map((o, i) => (i === 0 ? o : { x: o.x, y: clampCoord(o.y - 6, 14, 72) })),
@@ -739,7 +750,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 3: التمريرة القاتلة وإنهاء المرتدة',
-          narration: 'في اللمسة الثالثة، يمرر المساند كرة سريعة للمهاجم الحر أمام الحارس ليحسم الهجمة المرتدة بنجاح!',
+          narration: 'في اللمسة الثالثة، يمرر المساند كرة سريعة للمهاجم الحر أمام الحارس ⟦ليحسم الهجمة المرتدة بنجاح⟧!',
           durationMs: 2600,
           ourPos: f3Our,
           oppPos: oppHigh.map((o, i) => (i === 0 ? o : { x: o.x, y: clampCoord(o.y - 14, 14, 64) })),
@@ -757,7 +768,7 @@ export function getFormationPhaseSequence(
 
   if (phase === 'highpress') {
     const pressLineOur = base.map((p, i) =>
-      i === 0 ? { x: 50, y: 78 } : { x: p.x, y: clampCoord(p.y - 18, 16, 62) }
+      i === gkIdx ? { x: 50, y: 78 } : { x: p.x, y: clampCoord(p.y - 18, 16, 62) }
     );
     const trapOur = pressLineOur.map((p, i) =>
       i === fwdIdx
@@ -783,7 +794,7 @@ export function getFormationPhaseSequence(
       frames: [
         {
           title: 'المرحلة 1: إشارة البدء وتضييق العمق من المهاجم',
-          narration: 'عندما تمرّر الكرة لمدافع الخصم، يركض المهاجم بقوس يغلق التمرير للعمق ويجبر الخصم على اللعب نحو الخط الجانبي.',
+          narration: 'عندما تمرّر الكرة لمدافع الخصم، يركض المهاجم بقوس يغلق العمق ⟦ويجبر الخصم على اللعب نحو الخط الجانبي⟧.',
           durationMs: 2600,
           ourPos: pressLineOur,
           oppPos: oppDeep,
@@ -796,7 +807,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 2: إغلاق فخ الضغط (Pressing Trap) على الطرف',
-          narration: 'بمجرد وصول الكرة للطرف، ينقض الجناح ويقترب صانع اللعب لغلق الممر القريب، بينما يتقدم الدفاع لمراقبة أي كرة طويلة.',
+          narration: 'بمجرد وصول الكرة للطرف، ⟦ينقض الجناح ويقترب صانع اللعب⟧ لغلق الممر القريب، بينما يتقدم الدفاع لمراقبة أي كرة طويلة.',
           durationMs: 2700,
           ourPos: trapOur,
           oppPos: oppDeep.map((o, i) => (i === 2 ? { x: 82, y: 28 } : o)),
@@ -811,7 +822,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 3: خطف الكرة والإنهاء المباشر في الثلث الأخير',
-          narration: 'تُقطع الكرة على الطرف وتُمرّر فوراً للمهاجم أمام المرمى قبل أن يرتب الخصم صفوفه!',
+          narration: 'تُقطع الكرة على الطرف ⟦وتُمرّر فوراً للمهاجم أمام المرمى⟧ قبل أن يرتب الخصم صفوفه!',
           durationMs: 2600,
           ourPos: winOur,
           oppPos: oppDeep,
@@ -829,7 +840,7 @@ export function getFormationPhaseSequence(
 
   if (phase === 'possession') {
     const spreadOur = base.map((p, i) => {
-      if (i === 0) return { x: 50, y: 88 };
+      if (i === gkIdx) return { x: 50, y: 88 };
       const wideX = p.x > 50 ? clampCoord(p.x + 8, 14, 88) : p.x < 50 ? clampCoord(p.x - 8, 12, 86) : 50;
       return { x: wideX, y: clampCoord(p.y - 3, 20, 82) };
     });
@@ -858,7 +869,7 @@ export function getFormationPhaseSequence(
       frames: [
         {
           title: 'المرحلة 1: توسيع الملعب وصناعة مثلثات التمرير',
-          narration: 'يتباعد اللاعبون لفتح الملعب أفقياً، بحيث يملك حامل الكرة دائماً خيارين آمنين على الأقل (تمرير قصير أو خلفي).',
+          narration: 'يتباعد اللاعبون لفتح الملعب أفقياً، بحيث يملك حامل الكرة دائماً ⟦خيارين آمنين على الأقل⟧ لتدوير اللعب.',
           durationMs: 2600,
           ourPos: spreadOur,
           oppPos: opp,
@@ -872,7 +883,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 2: سحب الخصم لجهة ثم تدوير الكرة للقلب',
-          narration: 'نجذب ضغط الخصم نحو اليمين بلمستين قصيرتين ثم نمرر لصانع اللعب في القلب لفتح الجهة العكسية تماماً.',
+          narration: 'نجذب ضغط الخصم نحو اليمين بلمستين قصيرتين ثم نمرر لصانع اللعب في القلب ⟦لفتح الجهة العكسية تماماً⟧.',
           durationMs: 2700,
           ourPos: rotateOur,
           oppPos: opp.map((o, i) => (i === 0 ? o : { x: clampCoord(o.x + 10, 18, 86), y: o.y })),
@@ -886,7 +897,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 3: تحويل الجهة (Switch of Play) واختراق الطرف الحر',
-          narration: 'بمجرد ميل دفاع الخصم، نغيّر اللعب سريعاً للطرف الأيسر الحر لنخترق بهدوء وتحكّم كامل بالرتم.',
+          narration: 'بمجرد ميل دفاع الخصم، ⟦نغيّر اللعب سريعاً للطرف الأيسر الحر⟧ لنخترق بهدوء وتحكّم كامل بالرتم.',
           durationMs: 2700,
           ourPos: switchOur,
           oppPos: opp.map((o, i) => (i === 0 ? o : { x: clampCoord(o.x + 8, 18, 86), y: o.y })),
@@ -933,7 +944,7 @@ export function getFormationPhaseSequence(
       frames: [
         {
           title: 'المرحلة 1: الوقفة النظامية وتأمين العمق قبل التنفيذ',
-          narration: 'ممنوع صعود كل الفريق! يبقى ثنائي التأمين عند المنتصف لإيقاف أي مرتدة، بينما يتمركز المهاجم عند القائم القريب والمسدّد عند القوس.',
+          narration: '⟦ممنوع صعود كل الفريق!⟧ يبقى ثنائي التأمين عند المنتصف لإيقاف أي مرتدة، بينما يتمركز المهاجم عند القائم القريب والمسدّد عند القوس.',
           durationMs: 2600,
           ourPos: setupOur,
           oppPos: oppBox,
@@ -947,7 +958,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 2: جري تمويهي للقائم القريب وتفريغ قلب الصندوق',
-          narration: 'يندفع المهاجم بسرعة نحو القائم القريب ليسحب الرقابة، وفي نفس الثانية يتسلل المسدّد نحو نقطة الجزاء الخالية.',
+          narration: 'يندفع المهاجم بسرعة نحو القائم القريب ليسحب الرقابة، وفي نفس الثانية يتسلل المسدّد ⟦نحو نقطة الجزاء الخالية⟧.',
           durationMs: 2700,
           ourPos: decoyOur,
           oppPos: oppBox.map((o, i) => (i === 0 ? o : { x: clampCoord(o.x + 5, 36, 76), y: clampCoord(o.y - 2, 14, 42) })),
@@ -960,7 +971,7 @@ export function getFormationPhaseSequence(
         },
         {
           title: 'المرحلة 3: كرة أرضية سريعة للقادم من الخلف وإنهاء مباشر',
-          narration: 'تمريرة أرضية قوية نحو نقطة الجزاء ليسدّد القادم من الخلف بلمسة واحدة قبل تدخّل المدافعين!',
+          narration: 'تمريرة أرضية قوية نحو نقطة الجزاء ليسدّد القادم من الخلف ⟦بلمسة واحدة قبل تدخّل المدافعين⟧!',
           durationMs: 2700,
           ourPos: decoyOur,
           oppPos: oppBox,
@@ -977,7 +988,7 @@ export function getFormationPhaseSequence(
   }
 
   // gegenpress (الضغط العكسي)
-  const highOur = base.map((p, i) => (i === 0 ? p : { x: p.x, y: clampCoord(p.y - 12, 18, 74) }));
+  const highOur = base.map((p, i) => (i === gkIdx ? p : { x: p.x, y: clampCoord(p.y - 12, 18, 74) }));
   const pressOur = highOur.map((p, i) =>
     i === fwdIdx ? { x: 42, y: 27 }
       : i === supportIdx ? { x: 60, y: 31 }
@@ -996,7 +1007,7 @@ export function getFormationPhaseSequence(
     frames: [
       {
         title: 'المرحلة 1: لحظة خسارة الكرة في نصف الخصم',
-        narration: 'فقدنا الكرة للتو! لا نقف متفرجين — يبدأ عدّاد الـ 5 ثوانٍ للضغط العكسي الفوري قبل تنظيم الخصم.',
+        narration: 'فقدنا الكرة للتو! لا نقف متفرجين — يبدأ ⟦عدّاد الـ 5 ثوانٍ للضغط العكسي الفوري⟧ قبل تنظيم الخصم.',
         durationMs: 2300,
         ourPos: highOur,
         oppPos: opp,
@@ -1007,7 +1018,7 @@ export function getFormationPhaseSequence(
       },
       {
         title: 'المرحلة 2: كماشة ثنائية وغلق زاوية العمق',
-        narration: 'ينقض أقرب لاعبين على حامل الكرة من جهتين، بينما يغلق لاعب الوسط ممر التمرير الأمامي.',
+        narration: 'ينقض أقرب لاعبين على حامل الكرة من جهتين، بينما يغلق لاعب الوسط ⟦ممر التمرير الأمامي⟧.',
         durationMs: 2600,
         ourPos: pressOur,
         oppPos: opp,
@@ -1023,7 +1034,7 @@ export function getFormationPhaseSequence(
       },
       {
         title: 'المرحلة 3: قطع التمريرة المستعجلة والهجوم الفوري',
-        narration: 'يضطر الخصم لتمريرة خاطئة تحت الضغط، فيقطعها لاعب الوسط ويصبح الفريق أمام المرمى مباشرة!',
+        narration: 'يضطر الخصم لتمريرة خاطئة تحت الضغط، ⟦فيقطعها لاعب الوسط ويصبح الفريق أمام المرمى مباشرة⟧!',
         durationMs: 2600,
         ourPos: recoverOur,
         oppPos: opp,
@@ -1065,77 +1076,55 @@ export function getRoleSpotlightSequence(
     .sort((a, b) => a.dist - b.dist)
     .slice(0, 3);
 
-  const dutiesMap: Record<RoleGroup, { off: string[]; def: string[]; rule: string; rx: number; ry: number }> = {
-    gk: {
-      off: ['بدء الهجمة بتمريرة أرضية هادئة أو رمية طويلة خلف الدفاع', 'التقدّم خارج الصندوق كخيار تمرير إضافي لفك الضغط'],
-      def: ['تضييق الزاوية مبكراً في الانفرادات', 'توجيه خط الدفاع بصوت واضح ومراقبة القائم القريب'],
-      rule: 'في 6v6 بدون تسلل: رميتك السريعة باليد تصنع هدفاً في 3 ثوانٍ!',
-      rx: 28,
-      ry: 14,
-    },
-    def: {
-      off: ['فتح عرض الملعب لخلق زاوية تمرير للحارس', 'التقدّم لمساندة الوسط عند ضمان تغطية زميلك الخلفي'],
-      def: ['ملازمة مهاجم الخصم الثابت بدون اندفاع عشوائي', 'قطع زوايا التمرير العمودية والتغطية العكسية'],
-      rule: 'توازنك هو صمّام الأمان: إذا تقدّم مدافع يبقى الآخر لحماية الظهر.',
-      rx: 24,
-      ry: 18,
-    },
-    mid: {
-      off: ['الهبوط بين خطوط الخصم لربط الدفاع بالهجوم', 'صناعة مثلثات التمرير وتغيير جهة اللعب بلمسة واحدة'],
-      def: ['إغلاق عمق الملعب والضغط العكسي فور فقدان الكرة', 'العودة السريعة لمساندة الدفاع عند الهجمة المرتدة'],
-      rule: 'ارفع رأسك قبل استلام الكرة — قرارك السريع هو ما يكسر تكتل الخصم.',
-      rx: 30,
-      ry: 24,
-    },
-    wing: {
-      off: ['توسيع الملعب لسحب المدافعين ثم القطع للداخل', 'المراوغة في مواقف 1 ضد 1 وتمرير الكرات العرضية الأرضية'],
-      def: ['الضغط على ظهير الخصم ومنع بناء اللعب من الطرف', 'الدخول للعمق لتغطية القائم البعيد عند هجوم الخصم من الجهة الأخرى'],
-      rule: 'لا تقف على الخط طوال الوقت — تبادل العمق والطرف يربك أي دفاع.',
-      rx: 20,
-      ry: 28,
-    },
-    fwd: {
-      off: ['استغلال غياب التسلل بالتمركز خلف آخر مدافع وسحب الرقابة', 'إنهاء الفرص بلمسة واحدة واللعب كمحطة لتمرير الكرة للقادمين من الخلف'],
-      def: ['بدء الضغط الأول وتوجيه بناء الخصم نحو الأطراف', 'إغلاق زاوية التمرير إلى قلب وسط الخصم'],
-      rule: 'تحرّكك الذكي قبل التمريرة هو نصف الهدف — اطلب الكرة في المساحة الفارغة!',
-      rx: 28,
-      ry: 18,
-    },
-  };
-
-  const info = dutiesMap[slot.roleGroup];
+  const profile = getRoleProfileForSlot(size, form, idx);
+  const roleId = getSlotRoleId(slot);
+  const isGk = slot.roleGroup === 'gk' || roleId === 'GK';
   const withBallPos = base.map((p, i) =>
-    i === idx ? { x: clampCoord(p.x + (p.x > 50 ? -8 : 8)), y: clampCoord(p.y - 10, 14, 88) } : p
+    i === idx
+      ? isGk
+        ? { x: clampCoord(p.x + 5, 36, 64), y: clampCoord(p.y - 5, 78, 92) }
+        : { x: clampCoord(p.x + (p.x > 50 ? -8 : 8)), y: clampCoord(p.y - 10, 14, 88) }
+      : p
   );
   const offBallPos = base.map((p, i) =>
-    i === idx ? { x: clampCoord(p.x + (p.x > 50 ? 9 : -9)), y: clampCoord(p.y - 16, 14, 86) } : p
+    i === idx
+      ? isGk
+        ? { x: clampCoord(p.x - 6, 36, 64), y: clampCoord(p.y - 4, 80, 92) }
+        : { x: clampCoord(p.x + (p.x > 50 ? 9 : -9)), y: clampCoord(p.y - 16, 14, 86) }
+      : p
   );
   const defPos = base.map((p, i) =>
-    i === idx ? { x: clampCoord(50 + (p.x - 50) * 0.65), y: clampCoord(p.y + 12, 24, 92) } : p
+    i === idx
+      ? isGk
+        ? { x: 50, y: clampCoord(p.y + 2, 84, 94) }
+        : { x: clampCoord(50 + (p.x - 50) * 0.65), y: clampCoord(p.y + 12, 24, 92) }
+      : p
   );
 
   return {
+    roleId,
     roleGroup: slot.roleGroup,
     slotLabel: slot.label,
     slotShort: slot.short,
-    offenseDuties: info.off,
-    defenseDuties: info.def,
-    goldenRule: info.rule,
-    zone: { x: slot.x, y: clampCoord(slot.y - 4, 15, 88), rx: info.rx, ry: info.ry },
+    offenseDuties: profile.inPossession,
+    defenseDuties: profile.outOfPossession,
+    goldenRule: profile.goldenRule,
+    profile,
+    zone: { x: slot.x, y: clampCoord(slot.y - 4, 15, 88), rx: profile.zoneRx, ry: profile.zoneRy },
     sequence: {
       id: `spotlight_${size}_${form.id}_${idx}`,
       title: `تسليط الضوء: ${slot.label} (${slot.short})`,
-      subtitle: info.rule,
+      subtitle: profile.goldenRule,
       size,
       offsideEnabled: PITCH_SIZE_META[size].offside,
       frames: [
         {
-          title: `1. التحرك بالكرة — ${slot.label}`,
-          narration: `عند استلام الكرة في مركز ${slot.label}، ادخل نحو المساحة المفتوحة لسحب المدافع وفتح خيارات التمرير.`,
+          title: `1. بالكرة — ${slot.label} (${profile.shortCode})`,
+          narration: `${profile.inPossession[0]} ⟦في خطة ${form.name} (${size})⟧.`,
           durationMs: 2600,
           ourPos: withBallPos,
           oppPos: opp,
-          ball: { x: withBallPos[idx].x, y: withBallPos[idx].y - 2 },
+          ball: { x: withBallPos[idx].x, y: clampCoord(withBallPos[idx].y - 2, 10, 94) },
           activeIndices: [idx],
           arrows: [
             { from: [slot.x, slot.y], to: [withBallPos[idx].x, withBallPos[idx].y], kind: 'ball' },
@@ -1143,8 +1132,8 @@ export function getRoleSpotlightSequence(
           zones: [{ x: withBallPos[idx].x, y: withBallPos[idx].y, r: 13, label: 'منطقة التأثير', color: 'gold' }],
         },
         {
-          title: `2. الركض بدون كرة — ${slot.label}`,
-          narration: `بدون كرة، يتحرك ${slot.label} في الممر الفارغ ليكسر الرقابة ويمنح زميله زاوية تمرير سهلة.`,
+          title: `2. التحرك بدون كرة — ${slot.label}`,
+          narration: `بدون كرة: ⟦${profile.offBallMovement}⟧`,
           durationMs: 2600,
           ourPos: offBallPos,
           oppPos: opp,
@@ -1156,8 +1145,8 @@ export function getRoleSpotlightSequence(
           zones: [{ x: offBallPos[idx].x, y: offBallPos[idx].y, r: 12, label: 'مساحة الانطلاق', color: 'cyan' }],
         },
         {
-          title: `3. التمركز الدفاعي — ${slot.label}`,
-          narration: `عند فقدان الكرة، يتراجع ${slot.label} نحو القلب لتضييق المساحات وحماية العمق مع بقية الفريق.`,
+          title: `3. الدفاع والتحول — ${slot.label}`,
+          narration: `عند فقدان الكرة: ⟦${profile.defensiveTransition}⟧`,
           durationMs: 2600,
           ourPos: defPos,
           oppPos: opp.map((o, i) => (i === 0 ? o : { x: o.x, y: clampCoord(o.y + 12, 14, 78) })),
@@ -1170,11 +1159,11 @@ export function getRoleSpotlightSequence(
         },
         {
           title: `4. أقرب 3 خيارات تمرير لـ ${slot.label}`,
-          narration: `أقرب 3 خيارات تمرير آمنة هي: ${nearest3.map((n) => n.s.label).join('، ')}. استخدمها للعب السريع من لمسة واحدة!`,
+          narration: `أقرب 3 خيارات تمرير آمنة هي: ${nearest3.map((n) => n.s.label).join('، ')}. ⟦${profile.coachingCorrection}⟧`,
           durationMs: 2800,
           ourPos: base,
           oppPos: opp,
-          ball: { x: slot.x, y: slot.y - 2 },
+          ball: { x: slot.x, y: clampCoord(slot.y - 2, 10, 94) },
           activeIndices: [idx, ...nearest3.map((n) => n.i)],
           arrows: nearest3.map((n) => ({
             from: [slot.x, slot.y] as [number, number],
@@ -1210,7 +1199,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
     frames: [
       {
         title: '1. توسّع المدافعين لفتح زاوية للحارس',
-        narration: 'يفتح المدافعان عرض الملعب قريباً من الخط الجانبي لإجبار مهاجمي الخصم على التباعد وترك العمق مفتوحاً.',
+        narration: 'يفتح المدافعان ⟦عرض الملعب قريباً من الخط الجانبي⟧ لإجبار مهاجمي الخصم على التباعد وترك العمق مفتوحاً.',
         durationMs: 2600,
         ourPos: [{ x: 50, y: 90 }, { x: 82, y: 76 }, { x: 18, y: 76 }, { x: 74, y: 50 }, { x: 26, y: 50 }, { x: 50, y: 26 }],
         oppPos: [{ x: 50, y: 11 }, { x: 35, y: 30 }, { x: 65, y: 30 }, { x: 30, y: 54 }, { x: 70, y: 54 }, { x: 50, y: 70 }],
@@ -1225,7 +1214,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '2. تمريرة للظهير وهبوط صانع اللعب',
-        narration: 'يمرر الحارس للمدافع الأيمن، ويهبط لاعب الوسط الأيسر للعمق لاستلام الكرة في ظهر ضغط الخصم.',
+        narration: 'يمرر الحارس للمدافع الأيمن، ويهبط لاعب الوسط الأيسر للعمق ⟦لاستلام الكرة في ظهر ضغط الخصم⟧.',
         durationMs: 2600,
         ourPos: [{ x: 56, y: 86 }, { x: 82, y: 74 }, { x: 22, y: 76 }, { x: 80, y: 44 }, { x: 48, y: 58 }, { x: 50, y: 24 }],
         oppPos: [{ x: 50, y: 11 }, { x: 35, y: 30 }, { x: 65, y: 30 }, { x: 40, y: 54 }, { x: 76, y: 64 }, { x: 64, y: 72 }],
@@ -1239,7 +1228,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '3. كسر الخط الأول والانطلاق للطرف الحر',
-        narration: 'يستدير صانع اللعب بالكرة في القلب ويمرر للجناح الأيمن المنطلق في المساحة الفارغة.',
+        narration: 'يستدير صانع اللعب بالكرة في القلب ويمرر للجناح الأيمن المنطلق ⟦في المساحة الفارغة⟧.',
         durationMs: 2600,
         ourPos: [{ x: 52, y: 84 }, { x: 74, y: 68 }, { x: 30, y: 70 }, { x: 82, y: 34 }, { x: 50, y: 52 }, { x: 46, y: 20 }],
         oppPos: [{ x: 50, y: 11 }, { x: 36, y: 26 }, { x: 64, y: 26 }, { x: 44, y: 48 }, { x: 70, y: 56 }, { x: 56, y: 64 }],
@@ -1272,7 +1261,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
     frames: [
       {
         title: '1. جذب الدفاع المتكتل نحو الجهة اليمنى',
-        narration: 'ننقل الكرة للجهة اليمنى لنجبر دفاع الخصم المتكتل على الميل بالكامل نحو الكرة وترك الجهة اليسرى خالية.',
+        narration: 'ننقل الكرة للجهة اليمنى لنجبر دفاع الخصم المتكتل على الميل بالكامل وترك ⟦الجهة اليسرى خالية⟧.',
         durationMs: 2600,
         ourPos: [{ x: 50, y: 88 }, { x: 68, y: 60 }, { x: 32, y: 62 }, { x: 84, y: 38 }, { x: 22, y: 36 }, { x: 54, y: 24 }],
         oppPos: [{ x: 50, y: 11 }, { x: 44, y: 24 }, { x: 64, y: 25 }, { x: 56, y: 36 }, { x: 74, y: 36 }, { x: 60, y: 46 }],
@@ -1283,7 +1272,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '2. تحويل اللعب السريع بلمستين للجهة العكسية',
-        narration: 'يعود الجناح بالكرة للمدافع الذي يحولها مباشرة بلمسة واحدة للجناح الأيسر الحر تماماً.',
+        narration: 'يعود الجناح بالكرة للمدافع الذي ⟦يحوّلها مباشرة بلمسة واحدة⟧ للجناح الأيسر الحر تماماً.',
         durationMs: 2700,
         ourPos: [{ x: 50, y: 88 }, { x: 62, y: 58 }, { x: 38, y: 56 }, { x: 78, y: 34 }, { x: 18, y: 30 }, { x: 52, y: 20 }],
         oppPos: [{ x: 50, y: 11 }, { x: 42, y: 24 }, { x: 60, y: 25 }, { x: 48, y: 36 }, { x: 68, y: 36 }, { x: 54, y: 46 }],
@@ -1296,7 +1285,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '3. «خذ وهات» مع المهاجم واختراق الصندوق',
-        narration: 'يمرر الجناح الأيسر للمهاجم المحطة ثم يخترق للعمق ليستلم الكرة المرتدة ويسدد في الزاوية البعيدة.',
+        narration: 'يمرر الجناح الأيسر للمهاجم المحطة ثم يخترق للعمق ليستلم الكرة المرتدة ⟦ويسدّد في الزاوية البعيدة⟧.',
         durationMs: 2700,
         ourPos: [{ x: 50, y: 86 }, { x: 60, y: 58 }, { x: 38, y: 54 }, { x: 72, y: 26 }, { x: 34, y: 19 }, { x: 50, y: 24 }],
         oppPos: [{ x: 50, y: 11 }, { x: 36, y: 24 }, { x: 56, y: 24 }, { x: 42, y: 35 }, { x: 62, y: 35 }, { x: 48, y: 45 }],
@@ -1331,7 +1320,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
     frames: [
       {
         title: '1. نزول المهاجم لإغلاق محور الخصم',
-        narration: 'يعود المهاجم حتى دائرة المنتصف ليمنع الخصم من التمرير المريح للعمق ويبدأ التضييق الجماعي.',
+        narration: 'يعود المهاجم حتى دائرة المنتصف ⟦ليمنع الخصم من التمرير المريح للعمق⟧ ويبدأ التضييق الجماعي.',
         durationMs: 2500,
         ourPos: [{ x: 50, y: 90 }, { x: 64, y: 76 }, { x: 36, y: 76 }, { x: 68, y: 62 }, { x: 32, y: 62 }, { x: 50, y: 50 }],
         oppPos: [{ x: 50, y: 11 }, { x: 34, y: 36 }, { x: 66, y: 36 }, { x: 24, y: 52 }, { x: 76, y: 52 }, { x: 50, y: 62 }],
@@ -1346,7 +1335,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '2. ترحيل جماعي نحو الكرة بدون فجوات',
-        narration: 'عند انتقال الكرة للطرف الأيمن، يتحرك الفريق بالكامل 10 خطوات نحوها ككتلة واحدة مع إبقاء المسافة قريبة.',
+        narration: 'عند انتقال الكرة للطرف الأيمن، يتحرك الفريق بالكامل ⟦ككتلة واحدة بدون فجوات⟧ مع إبقاء المسافة قريبة.',
         durationMs: 2600,
         ourPos: [{ x: 54, y: 90 }, { x: 72, y: 75 }, { x: 46, y: 77 }, { x: 76, y: 60 }, { x: 46, y: 63 }, { x: 60, y: 52 }],
         oppPos: [{ x: 50, y: 11 }, { x: 36, y: 38 }, { x: 70, y: 40 }, { x: 28, y: 54 }, { x: 82, y: 56 }, { x: 56, y: 66 }],
@@ -1359,7 +1348,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '3. إجبار الخصم على التراجع أو التسديد البعيد',
-        narration: 'بسبب انعدام المساحات في القلب، يفقد الخصم الحلول وتُقطع الكرة لبدء هجمتنا المنظمة.',
+        narration: 'بسبب انعدام المساحات في القلب، يفقد الخصم الحلول ⟦وتُقطع الكرة لبدء هجمتنا المنظمة⟧.',
         durationMs: 2500,
         ourPos: [{ x: 52, y: 90 }, { x: 70, y: 74 }, { x: 44, y: 76 }, { x: 74, y: 58 }, { x: 44, y: 62 }, { x: 58, y: 50 }],
         oppPos: [{ x: 50, y: 11 }, { x: 36, y: 36 }, { x: 68, y: 38 }, { x: 30, y: 52 }, { x: 80, y: 55 }, { x: 54, y: 64 }],
@@ -1389,7 +1378,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
     frames: [
       {
         title: '1. توزيع المراكز قبل تنفيذ الركنية',
-        narration: 'المنفّذ عند الزاوية، المهاجم عند القائم القريب، المسدد المموّه على قوس المنطقة، ومدافعان لتأمين الخلف.',
+        narration: 'المنفّذ عند الزاوية، المهاجم عند القائم القريب، المسدد المموّه على قوس المنطقة، ⟦ومدافعان لتأمين الخلف⟧.',
         durationMs: 2600,
         ourPos: [{ x: 50, y: 88 }, { x: 50, y: 58 }, { x: 34, y: 48 }, { x: 92, y: 10 }, { x: 52, y: 34 }, { x: 64, y: 20 }],
         oppPos: [{ x: 52, y: 11 }, { x: 62, y: 18 }, { x: 46, y: 18 }, { x: 58, y: 28 }, { x: 38, y: 30 }, { x: 50, y: 46 }],
@@ -1400,7 +1389,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '2. سحب المدافعين للقائم القريب وتفريغ القوس',
-        narration: 'يندفع المهاجم بسرعة نحو القائم القريب ليسحب معه مدافعين، بينما يتسلل لاعب الوسط نحو نقطة الجزاء الحرة!',
+        narration: 'يندفع المهاجم بسرعة نحو القائم القريب ليسحب معه مدافعين، بينما يتسلل لاعب الوسط ⟦نحو نقطة الجزاء الحرة⟧!',
         durationMs: 2700,
         ourPos: [{ x: 50, y: 88 }, { x: 50, y: 58 }, { x: 34, y: 48 }, { x: 92, y: 10 }, { x: 54, y: 23 }, { x: 72, y: 14 }],
         oppPos: [{ x: 54, y: 11 }, { x: 68, y: 15 }, { x: 56, y: 17 }, { x: 64, y: 25 }, { x: 40, y: 28 }, { x: 50, y: 46 }],
@@ -1413,7 +1402,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '3. تمريرة أرضية قوية للقادم من الخلف وتسديدة مباشرة',
-        narration: 'يرسل المنفّذ كرة أرضية سريعة للقادم من الخلف على نقطة الجزاء ليسدّد مباشرة قبل تدخل الدفاع!',
+        narration: 'يرسل المنفّذ ⟦كرة أرضية سريعة للقادم من الخلف⟧ على نقطة الجزاء ليسدّد مباشرة قبل تدخل الدفاع!',
         durationMs: 2700,
         ourPos: [{ x: 50, y: 88 }, { x: 50, y: 58 }, { x: 34, y: 48 }, { x: 88, y: 13 }, { x: 54, y: 22 }, { x: 72, y: 14 }],
         oppPos: [{ x: 54, y: 11 }, { x: 68, y: 15 }, { x: 56, y: 17 }, { x: 64, y: 25 }, { x: 42, y: 26 }, { x: 50, y: 46 }],
@@ -1446,7 +1435,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
     frames: [
       {
         title: '1. توزيع أدوار الرقابة الصارمة داخل الصندوق',
-        narration: 'الحارس يراقب المرمى والكرة العالية، مدافع يقف على القائم القريب، مدافعان برقابة لصيقة، والوسط يغلق قوس التسديد.',
+        narration: 'الحارس يراقب المرمى والكرة العالية، مدافع يقف ⟦على القائم القريب⟧، مدافعان برقابة لصيقة، والوسط يغلق قوس التسديد.',
         durationMs: 2700,
         ourPos: [{ x: 48, y: 90 }, { x: 60, y: 86 }, { x: 44, y: 81 }, { x: 56, y: 74 }, { x: 36, y: 72 }, { x: 50, y: 54 }],
         oppPos: [{ x: 50, y: 14 }, { x: 92, y: 91 }, { x: 62, y: 83 }, { x: 44, y: 78 }, { x: 56, y: 70 }, { x: 48, y: 58 }],
@@ -1457,7 +1446,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '2. إبعاد الكرة للجانب وليس للعمق!',
-        narration: 'يقطع مدافع القائم القريب الكرة ويبعدها نحو الخط الجانبي أو للمهاجم المتمركز عند المنتصف.',
+        narration: 'يقطع مدافع القائم القريب الكرة ⟦ويبعدها نحو الخط الجانبي⟧ أو للمهاجم المتمركز عند المنتصف.',
         durationMs: 2600,
         ourPos: [{ x: 48, y: 89 }, { x: 62, y: 84 }, { x: 46, y: 80 }, { x: 58, y: 73 }, { x: 34, y: 68 }, { x: 48, y: 44 }],
         oppPos: [{ x: 50, y: 14 }, { x: 88, y: 88 }, { x: 64, y: 82 }, { x: 46, y: 78 }, { x: 56, y: 70 }, { x: 50, y: 58 }],
@@ -1470,7 +1459,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '3. الخروج الجماعي الفوري لتحويل الركنية لمرتدة',
-        narration: 'بمجرد وصول الكرة للمهاجم عند المنتصف ينطلق معه الجناح لاستغلال تقدم كل لاعبي الخصم!',
+        narration: 'بمجرد وصول الكرة للمهاجم عند المنتصف ⟦ينطلق معه الجناح لاستغلال تقدم كل لاعبي الخصم⟧!',
         durationMs: 2500,
         ourPos: [{ x: 50, y: 86 }, { x: 60, y: 70 }, { x: 42, y: 70 }, { x: 70, y: 46 }, { x: 26, y: 44 }, { x: 48, y: 26 }],
         oppPos: [{ x: 50, y: 14 }, { x: 78, y: 72 }, { x: 60, y: 68 }, { x: 46, y: 64 }, { x: 54, y: 58 }, { x: 50, y: 48 }],
@@ -1503,7 +1492,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
     frames: [
       {
         title: '1. قراءة جدار الخصم وتموضع المموّه',
-        narration: 'جدار الخصم يغلق الزاوية القريبة؛ يقف لاعب ثانٍ بجانب الكرة بينما يقف المهاجم على طرف الجدار لحجب الرؤية.',
+        narration: 'جدار الخصم يغلق الزاوية القريبة؛ يقف لاعب ثانٍ بجانب الكرة بينما يقف المهاجم ⟦على طرف الجدار لحجب الرؤية⟧.',
         durationMs: 2600,
         ourPos: [{ x: 50, y: 88 }, { x: 50, y: 64 }, { x: 30, y: 56 }, { x: 58, y: 34 }, { x: 48, y: 34 }, { x: 62, y: 22 }],
         oppPos: [{ x: 46, y: 11 }, { x: 51, y: 24 }, { x: 56, y: 24 }, { x: 36, y: 24 }, { x: 66, y: 24 }, { x: 44, y: 44 }],
@@ -1514,7 +1503,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '2. التمريرة الجانبية السريعة لكسر زاوية الجدار',
-        narration: 'بدلاً من التسديد في الجدار، يمرر المنفّذ لمسة سريعة جانبية لزميله المتقدم نحو المساحة المفتوحة.',
+        narration: 'بدلاً من التسديد في الجدار، يمرر المنفّذ ⟦لمسة سريعة جانبية⟧ لزميله المتقدم نحو المساحة المفتوحة.',
         durationMs: 2600,
         ourPos: [{ x: 50, y: 88 }, { x: 50, y: 64 }, { x: 30, y: 56 }, { x: 58, y: 34 }, { x: 36, y: 28 }, { x: 64, y: 18 }],
         oppPos: [{ x: 46, y: 11 }, { x: 51, y: 24 }, { x: 56, y: 24 }, { x: 38, y: 24 }, { x: 66, y: 24 }, { x: 44, y: 44 }],
@@ -1528,7 +1517,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '3. تسديدة مباشرة بالزاوية البعيدة ومتابعة المهاجم',
-        narration: 'يسدد الزميل بقوة نحو الزاوية المفتوحة بينما يتابع المهاجم عند القائم البعيد لأي كرة مرتدة من الحارس.',
+        narration: 'يسدد الزميل بقوة ⟦نحو الزاوية المفتوحة⟧ بينما يتابع المهاجم عند القائم البعيد لأي كرة مرتدة من الحارس.',
         durationMs: 2600,
         ourPos: [{ x: 50, y: 88 }, { x: 50, y: 64 }, { x: 32, y: 56 }, { x: 56, y: 32 }, { x: 36, y: 27 }, { x: 60, y: 15 }],
         oppPos: [{ x: 42, y: 11 }, { x: 49, y: 24 }, { x: 55, y: 24 }, { x: 38, y: 24 }, { x: 64, y: 22 }, { x: 44, y: 44 }],
@@ -1558,7 +1547,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
     frames: [
       {
         title: '1. القاعدة الدفاعية: التوجيه نحو الخط وليس القلب',
-        narration: 'دفاعياً: لا تندفع لخطف الكرة! قف بوضعية جانبية وأغلق عمق الملعب لتجبر المهاجم على الذهاب للطرف الأضعف.',
+        narration: 'دفاعياً: ⟦لا تندفع لخطف الكرة!⟧ قف بوضعية جانبية وأغلق عمق الملعب لتجبر المهاجم على الذهاب للطرف الأضعف.',
         durationMs: 2700,
         ourPos: [{ x: 50, y: 90 }, { x: 66, y: 66 }, { x: 38, y: 74 }, { x: 72, y: 50 }, { x: 34, y: 54 }, { x: 50, y: 36 }],
         oppPos: [{ x: 50, y: 11 }, { x: 34, y: 28 }, { x: 66, y: 28 }, { x: 28, y: 48 }, { x: 74, y: 58 }, { x: 46, y: 62 }],
@@ -1572,7 +1561,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '2. هجومياً: تمويه الجسد وتغيير الإيقاع المفاجئ',
-        narration: 'هجومياً في 1 ضد 1: أبطئ خطوتك أمام المدافع ثم موّه بالكتف نحو الطرف وانطلق بسرعة نحو الداخل.',
+        narration: 'هجومياً في 1 ضد 1: أبطئ خطوتك أمام المدافع ثم ⟦موّه بالكتف نحو الطرف وانطلق بسرعة نحو الداخل⟧.',
         durationMs: 2700,
         ourPos: [{ x: 50, y: 88 }, { x: 66, y: 70 }, { x: 34, y: 70 }, { x: 74, y: 38 }, { x: 28, y: 42 }, { x: 44, y: 22 }],
         oppPos: [{ x: 50, y: 11 }, { x: 40, y: 26 }, { x: 70, y: 33 }, { x: 30, y: 46 }, { x: 72, y: 54 }, { x: 50, y: 60 }],
@@ -1585,7 +1574,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '3. الحسم السريع بعد المرور قبل وصول التغطية',
-        narration: 'فور تجاوز المدافع، سدّد فوراً نحو الزاوية أو مرر للمهاجم الحر قبل أن يغلق الدفاع الثغرة.',
+        narration: 'فور تجاوز المدافع، ⟦سدّد فوراً نحو الزاوية⟧ أو مرر للمهاجم الحر قبل أن يغلق الدفاع الثغرة.',
         durationMs: 2600,
         ourPos: [{ x: 50, y: 88 }, { x: 64, y: 68 }, { x: 36, y: 68 }, { x: 60, y: 24 }, { x: 30, y: 34 }, { x: 44, y: 18 }],
         oppPos: [{ x: 50, y: 11 }, { x: 42, y: 22 }, { x: 74, y: 34 }, { x: 32, y: 42 }, { x: 70, y: 50 }, { x: 50, y: 58 }],
@@ -1617,7 +1606,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
     frames: [
       {
         title: '1. المهاجم بالكرة يتقدم مباشرة نحو المدافع الأخير',
-        narration: 'لا تمرّر مبكراً! تقدّم بالكرة مباشرة نحو المدافع الوحيد لتجبره على اتخاذ قرار: إما يخرج لك أو يترك زميلك.',
+        narration: '⟦لا تمرّر مبكراً!⟧ تقدّم بالكرة مباشرة نحو المدافع الوحيد لتجبره على اتخاذ قرار: إما يخرج لك أو يترك زميلك.',
         durationMs: 2600,
         ourPos: [{ x: 50, y: 90 }, { x: 64, y: 70 }, { x: 36, y: 70 }, { x: 62, y: 40 }, { x: 32, y: 44 }, { x: 34, y: 30 }],
         oppPos: [{ x: 50, y: 11 }, { x: 50, y: 27 }, { x: 76, y: 54 }, { x: 24, y: 56 }, { x: 60, y: 64 }, { x: 40, y: 66 }],
@@ -1631,7 +1620,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '2. لحظة التثبيت والتمريرة العرضية القاتلة',
-        narration: 'بمجرد أن يخطو المدافع باتجاه حامل الكرة، تخرج التمريرة السريعة للزميل المنطلق في الجهة الفارغة!',
+        narration: 'بمجرد أن يخطو المدافع باتجاه حامل الكرة، ⟦تخرج التمريرة السريعة للزميل المنطلق في الجهة الفارغة⟧!',
         durationMs: 2700,
         ourPos: [{ x: 50, y: 90 }, { x: 62, y: 68 }, { x: 38, y: 68 }, { x: 56, y: 29 }, { x: 34, y: 42 }, { x: 32, y: 19 }],
         oppPos: [{ x: 52, y: 11 }, { x: 54, y: 26 }, { x: 72, y: 48 }, { x: 28, y: 50 }, { x: 58, y: 60 }, { x: 42, y: 62 }],
@@ -1642,7 +1631,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '3. إنهاء سهل أمام الحارس',
-        narration: 'يستلم الزميل الكرة في وضع مثالي ويسدد بلمسة واحدة في الشباك الخالية — أبسط وأضمن هدف في 6v6!',
+        narration: 'يستلم الزميل الكرة في وضع مثالي ويسدد ⟦بلمسة واحدة في الشباك الخالية⟧ — أبسط وأضمن هدف في 6v6!',
         durationMs: 2500,
         ourPos: [{ x: 50, y: 90 }, { x: 62, y: 68 }, { x: 38, y: 68 }, { x: 56, y: 28 }, { x: 36, y: 40 }, { x: 35, y: 16 }],
         oppPos: [{ x: 44, y: 11 }, { x: 54, y: 26 }, { x: 70, y: 46 }, { x: 30, y: 48 }, { x: 58, y: 58 }, { x: 42, y: 60 }],
@@ -1672,7 +1661,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
     frames: [
       {
         title: '1. الاحتفاظ بالكرة في ملعب الخصم بدون مخاطرة',
-        narration: 'نحن متقدمون! ممنوع التمريرات الطويلة العشوائية — نحتفظ بالكرة بمثلثات قصيرة قريبة من زاوية الخصم.',
+        narration: 'نحن متقدمون! ⟦ممنوع التمريرات الطويلة العشوائية⟧ — نحتفظ بالكرة بمثلثات قصيرة قريبة من زاوية الخصم.',
         durationMs: 2600,
         ourPos: [{ x: 50, y: 91 }, { x: 62, y: 74 }, { x: 38, y: 74 }, { x: 82, y: 32 }, { x: 64, y: 42 }, { x: 76, y: 20 }],
         oppPos: [{ x: 50, y: 11 }, { x: 64, y: 24 }, { x: 74, y: 34 }, { x: 52, y: 40 }, { x: 40, y: 54 }, { x: 56, y: 62 }],
@@ -1684,7 +1673,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '2. التمرير للخلف وإعادة التدوير الهادئ',
-        narration: 'عندما يضغط الخصم، نعيد الكرة بهدوء للمدافع أو الحارس ونغيّر الجهة لقتل حماسهم واستهلاك الثواني.',
+        narration: 'عندما يضغط الخصم، نعيد الكرة بهدوء للمدافع أو الحارس ⟦ونغيّر الجهة لقتل حماسهم واستهلاك الثواني⟧.',
         durationMs: 2600,
         ourPos: [{ x: 50, y: 91 }, { x: 68, y: 72 }, { x: 26, y: 70 }, { x: 76, y: 44 }, { x: 54, y: 52 }, { x: 66, y: 32 }],
         oppPos: [{ x: 50, y: 11 }, { x: 58, y: 30 }, { x: 68, y: 42 }, { x: 48, y: 48 }, { x: 42, y: 60 }, { x: 60, y: 66 }],
@@ -1697,7 +1686,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '3. تأمين العمق حتى صافرة النهاية',
-        narration: 'عند أي كرة للخصم، يعود 4 لاعبين فوراً أمام مرمانا لإغلاق كل زوايا التسديد وحسم الفوز!',
+        narration: 'عند أي كرة للخصم، يعود 4 لاعبين فوراً أمام مرمانا ⟦لإغلاق كل زوايا التسديد وحسم الفوز⟧!',
         durationMs: 2500,
         ourPos: [{ x: 50, y: 91 }, { x: 62, y: 78 }, { x: 38, y: 78 }, { x: 66, y: 66 }, { x: 34, y: 66 }, { x: 50, y: 56 }],
         oppPos: [{ x: 50, y: 14 }, { x: 32, y: 44 }, { x: 68, y: 44 }, { x: 24, y: 58 }, { x: 76, y: 58 }, { x: 50, y: 68 }],
@@ -1727,7 +1716,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
     frames: [
       {
         title: '1. ضغط رجل لرجل على كل لاعبي الخصم',
-        narration: 'نحتاج هدف التعادل الآن! يتقدم كل لاعب لمراقبة خصمه مباشرة لمنعهم من تدوير الكرة وإجبارهم على الخطأ.',
+        narration: '⟦نحتاج هدف التعادل الآن!⟧ يتقدم كل لاعب لمراقبة خصمه مباشرة لمنعهم من تدوير الكرة وإجبارهم على الخطأ.',
         durationMs: 2600,
         ourPos: [{ x: 50, y: 66 }, { x: 72, y: 44 }, { x: 28, y: 44 }, { x: 74, y: 26 }, { x: 26, y: 26 }, { x: 50, y: 20 }],
         oppPos: [{ x: 50, y: 11 }, { x: 32, y: 24 }, { x: 68, y: 24 }, { x: 30, y: 40 }, { x: 70, y: 40 }, { x: 50, y: 54 }],
@@ -1741,7 +1730,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '2. الحارس يتقدم كصانع ألعاب سادس (Power Play)',
-        narration: 'بعد استعادة الكرة، يتقدم الحارس حتى دائرة المنتصف لتصبح الهجمة 6 ضد 5 وتنفتح زاوية تسديد حرة!',
+        narration: 'بعد استعادة الكرة، يتقدم الحارس حتى دائرة المنتصف لتصبح الهجمة ⟦6 ضد 5 وتنفتح زاوية تسديد حرة⟧!',
         durationMs: 2700,
         ourPos: [{ x: 50, y: 54 }, { x: 78, y: 38 }, { x: 22, y: 38 }, { x: 68, y: 22 }, { x: 32, y: 22 }, { x: 50, y: 17 }],
         oppPos: [{ x: 50, y: 11 }, { x: 38, y: 22 }, { x: 62, y: 22 }, { x: 36, y: 34 }, { x: 64, y: 34 }, { x: 50, y: 42 }],
@@ -1755,7 +1744,7 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
       },
       {
         title: '3. الكرة العرضية والزحام أمام المرمى للتعادل!',
-        narration: 'تمريرة سريعة للطرف ثم عرضية أرضية حاسمة مع تواجد 3 لاعبين داخل الصندوق لاقتناص هدف التعادل!',
+        narration: 'تمريرة سريعة للطرف ثم عرضية أرضية حاسمة مع تواجد 3 لاعبين داخل الصندوق ⟦لاقتناص هدف التعادل⟧!',
         durationMs: 2600,
         ourPos: [{ x: 50, y: 52 }, { x: 80, y: 32 }, { x: 28, y: 32 }, { x: 62, y: 18 }, { x: 38, y: 18 }, { x: 50, y: 14 }],
         oppPos: [{ x: 50, y: 11 }, { x: 40, y: 19 }, { x: 60, y: 19 }, { x: 40, y: 30 }, { x: 62, y: 30 }, { x: 50, y: 38 }],
@@ -1770,6 +1759,79 @@ export const TACTICAL_SCENARIOS_10: ScenarioDef[] = [
     ],
   },
 ];
+
+/**
+ * Featured tactical scenario: «دور الرقم 10» (3 roles in 1 player).
+ * Kept separate from TACTICAL_SCENARIOS_10 so the 10-scenario index contract stays intact.
+ * Mapped in src/tacticsVoiceManifest.ts to optional /tactics-voice.mp3 (falls back cleanly to Web Speech API).
+ */
+export const ROLE_10_SCENARIO: ScenarioDef = {
+  id: 'role_10_playmaker',
+  index: 0,
+  icon: '🎯',
+  title: 'دور الرقم 10 — ثلاث أدوار في لاعب واحد',
+  category: 'هجومي',
+  summary: 'صانع الألعاب، صيّاد المساحات بين الخطوط، والعشرة الضاغط في ملاعب 6v6',
+  guide: {
+    situation: 'الرقم 10 ليس مركزاً ثابتاً في 6v6 — بل هو عقل الفريق الذي يبدّل بين 3 أدوار تكتيكية حسب مكان الكرة.',
+    roles: 'صانع الألعاب يربط الدفاع بالهجوم، صيّاد المساحات يتسلل بين الخطوط، والعشرة الضاغط يغلق محور الخصم فوراً.',
+    whereMove: 'يهبط لاستلام الكرة في القلب، ثم ينزلق في المساحة النصفية خلف وسط الخصم، وعند الفقدان يضغط على المحور.',
+    whenMove: 'مع كل نقلة كرة: قبل استلام المدافع للكرة، ولحظة التفاف الخصم للخلف.',
+    ballPath: 'قلب الدفاع → الرقم 10 بين الخطوط → تمريرة بينية حاسمة خلف الدفاع للمهاجم أو الجناح.',
+    goal: 'السيطرة على إيقاع المباراة وصناعة الفرص الخطيرة من قلب الملعب.',
+    commonMistake: 'الوقوف ساكناً في ظل مدافعي الخصم أو إهمال الضغط العكسي عند فقدان الكرة.',
+  },
+  frames: [
+    {
+      title: '1. صانع الألعاب — الربط وكسر الخط الأول',
+      narration: 'الرقم 10 مو لاعب واحد، هو 3 أدوار! الدور الأول: ⟦صانع الألعاب⟧ الذي يهبط بين الخطوط ليربط الدفاع بالهجوم بتمريرة واحدة.',
+      durationMs: 2800,
+      ourPos: [{ x: 50, y: 90 }, { x: 74, y: 74 }, { x: 26, y: 74 }, { x: 82, y: 44 }, { x: 50, y: 54 }, { x: 46, y: 24 }],
+      oppPos: [{ x: 50, y: 11 }, { x: 36, y: 30 }, { x: 64, y: 30 }, { x: 32, y: 48 }, { x: 68, y: 48 }, { x: 50, y: 66 }],
+      ball: { x: 50, y: 52 },
+      activeIndices: [1, 4, 3],
+      arrows: [
+        { from: [74, 74], to: [50, 54], kind: 'ball' },
+        { from: [50, 54], to: [82, 44], kind: 'ball' },
+      ],
+      triangles: [[1, 4, 3]],
+      zones: [{ x: 50, y: 54, r: 12, label: 'صانع الألعاب', color: 'gold' }],
+    },
+    {
+      title: '2. صيّاد المساحات — الاستلام في المساحة النصفية',
+      narration: 'الدور الثاني: ⟦صيّاد المساحات⟧ — يتحرك بصمت في الفراغ خلف وسط الخصم ليستلم الكرة ووجهه نحو المرمى.',
+      durationMs: 2800,
+      ourPos: [{ x: 50, y: 88 }, { x: 70, y: 68 }, { x: 30, y: 68 }, { x: 80, y: 34 }, { x: 36, y: 35 }, { x: 54, y: 18 }],
+      oppPos: [{ x: 50, y: 11 }, { x: 38, y: 24 }, { x: 64, y: 24 }, { x: 42, y: 44 }, { x: 72, y: 42 }, { x: 54, y: 58 }],
+      ball: { x: 37, y: 34 },
+      activeIndices: [4, 5],
+      arrows: [
+        { from: [50, 54], to: [36, 35], kind: 'run' },
+        { from: [36, 35], to: [54, 18], kind: 'ball' },
+      ],
+      zones: [{ x: 36, y: 35, r: 11, label: 'صيّاد المساحات', color: 'cyan' }],
+    },
+    {
+      title: '3. العشرة الضاغط — إغلاق المحور وخطف الكرة',
+      narration: 'الدور الثالث: ⟦العشرة الضاغط⟧ — فور فقدان الكرة يغلق زاوية التمرير لمحور الخصم ويبدأ الضغط العكسي في نصف ملعبهم!',
+      durationMs: 2800,
+      ourPos: [{ x: 50, y: 84 }, { x: 68, y: 62 }, { x: 32, y: 62 }, { x: 74, y: 36 }, { x: 50, y: 34 }, { x: 36, y: 26 }],
+      oppPos: [{ x: 50, y: 11 }, { x: 36, y: 22 }, { x: 64, y: 22 }, { x: 50, y: 38 }, { x: 76, y: 34 }, { x: 24, y: 40 }],
+      ball: { x: 50, y: 36 },
+      activeIndices: [4, 5, 3],
+      arrows: [
+        { from: [36, 35], to: [50, 34], kind: 'run' },
+        { from: [50, 34], to: [50, 14], kind: 'ball' },
+      ],
+      zones: [{ x: 50, y: 35, r: 11, label: 'العشرة الضاغط ✓', color: 'emerald' }],
+    },
+  ],
+};
+
+export function getScenarioById(id: string): ScenarioDef | undefined {
+  if (id === ROLE_10_SCENARIO.id) return ROLE_10_SCENARIO;
+  return TACTICAL_SCENARIOS_10.find((s) => s.id === id);
+}
 
 // ==================== CAPTAIN TACTICAL ALGORITHMS ====================
 
@@ -1843,11 +1905,18 @@ export function computeChemistryLink(
 
 export function computeTeamChemistry(
   form: FormationDef,
-  slotPlayers: Array<MinimalPlayer | undefined>
+  slotPlayers: Array<MinimalPlayer | undefined>,
+  resolveOvr?: (player: MinimalPlayer) => number | null
 ): { totalPct: number; avgOvr: number; linkResults: Array<{ a: number; b: number; level: ChemistryLevel }> } {
   const assigned = slotPlayers.filter((p): p is MinimalPlayer => Boolean(p));
   const avgOvr = assigned.length
-    ? Math.round(assigned.reduce((s, p) => s + computePlayerOvr(p), 0) / assigned.length)
+    ? Math.round(
+        assigned.reduce((s, p) => {
+          const custom = resolveOvr ? resolveOvr(p) : null;
+          const val = typeof custom === 'number' && Number.isFinite(custom) ? custom : computePlayerOvr(p);
+          return s + val;
+        }, 0) / assigned.length
+      )
     : 0;
 
   const linkResults = form.links.map(([a, b]) => {
