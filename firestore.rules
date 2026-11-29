@@ -403,41 +403,39 @@ service cloud.firestore {
     }
 
     function isValidSkillVal(v) {
-      let x = v;
-      return x >= 1 && x <= 10;
+      return v is number && v >= 1 && v <= 10;
     }
 
     function isValidSkillsMap(sk) {
       let m = sk;
       return m is map &&
         m.size() == 10 &&
-        m.speed >= 1 && m.speed <= 10 &&
-        m.shooting >= 1 && m.shooting <= 10 &&
-        m.passing >= 1 && m.passing <= 10 &&
-        m.dribbling >= 1 && m.dribbling <= 10 &&
-        m.defending >= 1 && m.defending <= 10 &&
-        m.stamina >= 1 && m.stamina <= 10 &&
-        m.vision >= 1 && m.vision <= 10 &&
-        m.teamwork >= 1 && m.teamwork <= 10 &&
-        m.control >= 1 && m.control <= 10 &&
-        m.positioning >= 1 && m.positioning <= 10;
+        isValidSkillVal(m.speed) &&
+        isValidSkillVal(m.shooting) &&
+        isValidSkillVal(m.passing) &&
+        isValidSkillVal(m.dribbling) &&
+        isValidSkillVal(m.defending) &&
+        isValidSkillVal(m.stamina) &&
+        isValidSkillVal(m.vision) &&
+        isValidSkillVal(m.teamwork) &&
+        isValidSkillVal(m.control) &&
+        isValidSkillVal(m.positioning);
     }
 
     function isValidStat6Val(v) {
-      let x = v;
-      return x is int && x >= 40 && x <= 85;
+      return v is int && v >= 40 && v <= 85;
     }
 
     function isValidStats6Map(s) {
       let m = s;
       return m is map &&
         m.size() == 6 &&
-        m.PAC is int && m.PAC >= 40 && m.PAC <= 85 &&
-        m.SHO is int && m.SHO >= 40 && m.SHO <= 85 &&
-        m.PAS is int && m.PAS >= 40 && m.PAS <= 85 &&
-        m.DRI is int && m.DRI >= 40 && m.DRI <= 85 &&
-        m.DEF is int && m.DEF >= 40 && m.DEF <= 85 &&
-        m.PHY is int && m.PHY >= 40 && m.PHY <= 85 &&
+        isValidStat6Val(m.PAC) &&
+        isValidStat6Val(m.SHO) &&
+        isValidStat6Val(m.PAS) &&
+        isValidStat6Val(m.DRI) &&
+        isValidStat6Val(m.DEF) &&
+        isValidStat6Val(m.PHY) &&
         (m.PAC + m.SHO + m.PAS + m.DRI + m.DEF + m.PHY) == 360;
     }
 
@@ -562,13 +560,7 @@ service cloud.firestore {
               : 0)));
     }
 
-    function evoMatchScoreTenths(role, pitchMode, matchResult, goals, assists, interceptions, turnovers, minutes, goalsConceded) {
-      let atk = evoAtkTenths(role, pitchMode, goals, assists);
-      let defPts = evoDefTenths(role, interceptions, turnovers, minutes);
-      let csPts = evoCsTenths(role, pitchMode, interceptions, goalsConceded);
-      let toRaw = turnovers * (role in ['CM', 'DEF_CB'] ? 11 : 10);
-      let toPen = toRaw > 120 ? 120 : toRaw;
-      let indiv = atk + defPts + csPts - toPen;
+    function evoFinalizeScoreTenths(indiv, matchResult, minutes) {
       let resPts = matchResult == 'فوز' ? (indiv < -30 ? 0 : 40)
         : (matchResult == 'تعادل' ? 10 : (indiv >= 120 ? -10 : -30));
       let rawDelta = indiv + resPts;
@@ -577,6 +569,17 @@ service cloud.firestore {
       let effDelta = minutes < 20 ? int((rawDelta * cameoPct) / 100) : rawDelta;
       let score = 600 + effDelta;
       return score < 400 ? 400 : (score > 990 ? 990 : score);
+    }
+
+    function evoMatchScoreTenths(role, reportDoc, sessionDoc) {
+      let interceptions = reportDoc.get('interceptions', 0);
+      let turnovers = reportDoc.get('turnovers', 0);
+      let atk = evoAtkTenths(role, sessionDoc.pitchMode, reportDoc.goals, reportDoc.assists);
+      let defPts = evoDefTenths(role, interceptions, turnovers, reportDoc.minutes);
+      let csPts = evoCsTenths(role, sessionDoc.pitchMode, interceptions, sessionDoc.oppScore);
+      let toRaw = turnovers * (role in ['CM', 'DEF_CB'] ? 11 : 10);
+      let toPen = toRaw > 120 ? 120 : toRaw;
+      return evoFinalizeScoreTenths(atk + defPts + csPts - toPen, sessionDoc.result, reportDoc.minutes);
     }
 
     function evoMatchXp(scoreTenths) {
@@ -2336,14 +2339,8 @@ service cloud.firestore {
         ) &&
         incoming().scoreTenths == evoMatchScoreTenths(
           incoming().roleAtMatch,
-          incoming().pitchMode,
-          incoming().matchResult,
-          get(/databases/$(database)/documents/reports/$(entryId)).data.goals,
-          get(/databases/$(database)/documents/reports/$(entryId)).data.assists,
-          get(/databases/$(database)/documents/reports/$(entryId)).data.get('interceptions', 0),
-          get(/databases/$(database)/documents/reports/$(entryId)).data.get('turnovers', 0),
-          get(/databases/$(database)/documents/reports/$(entryId)).data.minutes,
-          get(/databases/$(database)/documents/matchSessions/$(incoming().matchSessionId)).data.oppScore
+          get(/databases/$(database)/documents/reports/$(entryId)).data,
+          get(/databases/$(database)/documents/matchSessions/$(incoming().matchSessionId)).data
         ) &&
         incoming().xpAwarded == evoMatchXp(incoming().scoreTenths) &&
         existsAfter(/databases/$(database)/documents/evolutionProfiles/$(request.auth.uid)) &&
@@ -2368,7 +2365,7 @@ service cloud.firestore {
       allow get: if isVerifiedUser() && isValidTeamId(teamId) && (
         (resource != null && resource.data.founderUid == request.auth.uid) ||
         exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)) ||
-        exists(/databases/$(database)/documents/teams/$(teamId)/joinRequests/$(request.auth.uid))
+        hasMultiJoinRequest(teamId)
       );
       allow list: if false;
 
@@ -3244,14 +3241,8 @@ service cloud.firestore {
               ) &&
               incoming().scoreTenths == evoMatchScoreTenths(
                 incoming().roleAtMatch,
-                incoming().pitchMode,
-                incoming().matchResult,
-                get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.goals,
-                get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.assists,
-                get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.get('interceptions', 0),
-                get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.get('turnovers', 0),
-                get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data.minutes,
-                get(/databases/$(database)/documents/teams/$(teamId)/matchSessions/$(incoming().matchSessionId)).data.oppScore
+                get(/databases/$(database)/documents/teams/$(teamId)/reports/$(entryId)).data,
+                get(/databases/$(database)/documents/teams/$(teamId)/matchSessions/$(incoming().matchSessionId)).data
               ) &&
               incoming().xpAwarded == evoMatchXp(incoming().scoreTenths) &&
               existsAfter(/databases/$(database)/documents/teams/$(teamId)/evolutionProfiles/$(request.auth.uid)) &&
