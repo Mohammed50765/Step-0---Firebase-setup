@@ -2619,7 +2619,7 @@ test('Release-Hardening #41: /users/{uid} allows self-delete only and non-Platfo
     setDoc(doc(memADb, 'users', 'mem_a'), {
       uid: 'mem_a',
       displayName: 'عضو ألفا',
-      teamIds: [],
+      teamIds: ['team_alpha']
       updatedAt: serverTimestamp(),
     })
   );
