@@ -75,11 +75,14 @@ service cloud.firestore {
     }
 
     function isMultiMember(tid) {
-      return isMultiFounder(tid) || (
-        isVerifiedUser() &&
-        isValidTeamId(tid) &&
-        exists(/databases/$(database)/documents/teams/$(tid)/members/$(request.auth.uid))
-      );
+      return isVerifiedUser() &&
+        isValidTeamId(tid) && (
+          exists(/databases/$(database)/documents/teams/$(tid)/members/$(request.auth.uid)) ||
+          (
+            exists(/databases/$(database)/documents/teams/$(tid)) &&
+            get(/databases/$(database)/documents/teams/$(tid)).data.founderUid == request.auth.uid
+          )
+        );
     }
 
     function isMultiOrganizer(tid) {
@@ -117,11 +120,17 @@ service cloud.firestore {
         get(/databases/$(database)/documents/teams/$(tid)).data.deletedAt == null;
     }
 
+    function isLegacyMainMigrationTeamDoc(team) {
+      return team.founderUid == request.auth.uid &&
+        team.deletedAt == null &&
+        team.get('migratedFrom', '') == 'main';
+    }
+
     function isLegacyMainMigrationTeam(tid) {
       return isCaptain() &&
-        isMultiFounder(tid) &&
-        isMultiTeamActive(tid) &&
-        get(/databases/$(database)/documents/teams/$(tid)).data.get('migratedFrom', '') == 'main';
+        isValidTeamId(tid) &&
+        exists(/databases/$(database)/documents/teams/$(tid)) &&
+        isLegacyMainMigrationTeamDoc(get(/databases/$(database)/documents/teams/$(tid)).data);
     }
 
     function isUserUnderTeamCapsBefore() {
@@ -1076,46 +1085,169 @@ service cloud.firestore {
       return isValidMatchForTeam(data, 'main') && data.createdAt == request.time;
     }
 
-    function isValidReportForTeam(data, tid) {
-      return data.keys().hasAll([
-          'teamId', 'playerId', 'ownerUid', 'playerName', 'opponent', 'goals', 'assists',
-          'minutes', 'rating', 'confirmedByUids', 'verified', 'createdAtMs', 'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
+    function isValidReportForTeam(d, tid) {
+      return d.keys().hasOnly([
           'teamId', 'playerId', 'ownerUid', 'playerName', 'opponent', 'goals', 'assists', 'minutes',
           'interceptions', 'turnovers', 'rating', 'rpe', 'bestMoment', 'worstMoment', 'motmVote',
           'pitchMode', 'matchResult', 'goalsConceded', 'matchSessionId', 'roleAtMatch',
           'confirmedByUids', 'verified', 'createdAtMs', 'createdAt', 'updatedAt'
         ]) &&
-        data.teamId == tid &&
-        isValidId(data.playerId) &&
-        data.ownerUid is string && data.ownerUid.size() <= 128 &&
-        data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 80 &&
-        data.opponent is string && data.opponent.size() >= 1 && data.opponent.size() <= 80 &&
-        data.goals is int && data.goals >= 0 && data.goals <= 12 &&
-        data.assists is int && data.assists >= 0 && data.assists <= 12 &&
-        data.minutes is int && data.minutes >= 1 && data.minutes <= 180 &&
-        (!('interceptions' in data) || (data.interceptions is int && data.interceptions >= 0 && data.interceptions <= 60)) &&
-        (!('turnovers' in data) || (data.turnovers is int && data.turnovers >= 0 && data.turnovers <= 60)) &&
-        data.rating is number && data.rating >= 1 && data.rating <= 10 &&
-        (!('rpe' in data) || (data.rpe is number && data.rpe >= 1 && data.rpe <= 10)) &&
-        (!('bestMoment' in data) || (data.bestMoment is string && data.bestMoment.size() <= 200)) &&
-        (!('worstMoment' in data) || (data.worstMoment is string && data.worstMoment.size() <= 200)) &&
-        (!('motmVote' in data) || (data.motmVote is string && data.motmVote.size() <= 128)) &&
-        (!('pitchMode' in data) || data.pitchMode in ['5v5', '6v6', '7v7', '11v11']) &&
-        (!('matchResult' in data) || data.matchResult in ['فوز', 'تعادل', 'خسارة']) &&
-        (!('goalsConceded' in data) || (data.goalsConceded is int && data.goalsConceded >= 0 && data.goalsConceded <= 30)) &&
-        (!('matchSessionId' in data) || (data.matchSessionId is string && data.matchSessionId.size() <= 128 && (data.matchSessionId == '' || isValidId(data.matchSessionId)))) &&
-        (!('roleAtMatch' in data) || isValidRoleAtMatch(data.roleAtMatch)) &&
-        data.confirmedByUids is list && data.confirmedByUids.size() <= 30 &&
-        data.verified is bool &&
-        data.createdAtMs is int && data.createdAtMs >= 1000000000000 &&
-        data.createdAt is timestamp &&
-        data.updatedAt == request.time;
+        d.teamId == tid &&
+        isValidId(d.playerId) &&
+        d.ownerUid is string && d.ownerUid.size() <= 128 &&
+        d.playerName is string && d.playerName.size() >= 1 && d.playerName.size() <= 80 &&
+        d.opponent is string && d.opponent.size() >= 1 && d.opponent.size() <= 80 &&
+        d.goals is int && d.goals >= 0 && d.goals <= 12 &&
+        d.assists is int && d.assists >= 0 && d.assists <= 12 &&
+        d.minutes is int && d.minutes >= 1 && d.minutes <= 180 &&
+        (!('interceptions' in d) || (d.interceptions is int && d.interceptions >= 0 && d.interceptions <= 60)) &&
+        (!('turnovers' in d) || (d.turnovers is int && d.turnovers >= 0 && d.turnovers <= 60)) &&
+        d.rating is number && d.rating >= 1 && d.rating <= 10 &&
+        (!('rpe' in d) || (d.rpe is number && d.rpe >= 1 && d.rpe <= 10)) &&
+        (!('bestMoment' in d) || (d.bestMoment is string && d.bestMoment.size() <= 200)) &&
+        (!('worstMoment' in d) || (d.worstMoment is string && d.worstMoment.size() <= 200)) &&
+        (!('motmVote' in d) || (d.motmVote is string && d.motmVote.size() <= 128)) &&
+        (!('pitchMode' in d) || d.pitchMode in ['5v5', '6v6', '7v7', '11v11']) &&
+        (!('matchResult' in d) || d.matchResult in ['فوز', 'تعادل', 'خسارة']) &&
+        (!('goalsConceded' in d) || (d.goalsConceded is int && d.goalsConceded >= 0 && d.goalsConceded <= 30)) &&
+        (!('matchSessionId' in d) || d.matchSessionId == '' || isValidId(d.matchSessionId)) &&
+        (!('roleAtMatch' in d) || isValidRoleAtMatch(d.roleAtMatch)) &&
+        d.confirmedByUids is list && d.confirmedByUids.size() <= 30 &&
+        d.verified is bool &&
+        d.createdAtMs is int && d.createdAtMs >= 1000000000000 &&
+        d.createdAt is timestamp &&
+        d.updatedAt == request.time;
     }
 
     function isValidReport(data) {
       return isValidReportForTeam(data, 'main');
+    }
+
+    function isLegacyReportCopyFieldsMatch(d, src) {
+      return d.playerId == src.playerId &&
+        d.ownerUid == src.ownerUid &&
+        d.goals == src.goals &&
+        d.assists == src.assists &&
+        d.minutes == src.minutes &&
+        d.verified == src.verified &&
+        d.confirmedByUids == src.confirmedByUids &&
+        d.createdAtMs == src.createdAtMs &&
+        d.get('matchSessionId', '') == src.get('matchSessionId', '');
+    }
+
+    function canCreateMultiReportStandard(tid, reportId, d, isFounder) {
+      let uid = request.auth.uid;
+      let msId = d.get('matchSessionId', '');
+      return d.confirmedByUids.size() == 0 &&
+        d.verified == false &&
+        d.createdAt == request.time && (
+          msId == '' || (
+            exists(/databases/$(database)/documents/teams/$(tid)/matchSessions/$(msId)) &&
+            isValidSessionLinkedReport(
+              d,
+              reportId,
+              get(/databases/$(database)/documents/teams/$(tid)/matchSessions/$(msId)).data
+            )
+          )
+        ) && (
+          isFounder || (
+            d.playerId == uid &&
+            d.ownerUid == uid &&
+            existsAfter(/databases/$(database)/documents/teams/$(tid)/reportThrottle/$(uid)) &&
+            getAfter(/databases/$(database)/documents/teams/$(tid)/reportThrottle/$(uid)).data.updatedAt == request.time
+          )
+        );
+    }
+
+    function canCreateMultiReport(tid, reportId) {
+      let d = request.resource.data;
+      let uid = request.auth.uid;
+      let team = get(/databases/$(database)/documents/teams/$(tid)).data;
+      let isFounder = team.founderUid == uid;
+      let isMember = isFounder || exists(/databases/$(database)/documents/teams/$(tid)/members/$(uid));
+      return team.deletedAt == null &&
+        isMember &&
+        isValidReportForTeam(d, tid) && (
+          canCreateMultiReportStandard(tid, reportId, d, isFounder) || (
+            isFounder &&
+            exists(/databases/$(database)/documents/admins/$(uid)) &&
+            team.get('migratedFrom', '') == 'main' &&
+            exists(/databases/$(database)/documents/reports/$(reportId)) &&
+            isLegacyReportCopyFieldsMatch(d, get(/databases/$(database)/documents/reports/$(reportId)).data)
+          )
+        );
+    }
+
+    function canUpdateMultiReport(tid) {
+      let prev = resource.data;
+      let next = request.resource.data;
+      let uid = request.auth.uid;
+      let team = get(/databases/$(database)/documents/teams/$(tid)).data;
+      let isMember = team.founderUid == uid || exists(/databases/$(database)/documents/teams/$(tid)/members/$(uid));
+      let prevConf = prev.get('confirmedByUids', []);
+      return team.deletedAt == null &&
+        isMember &&
+        prev.get('teamId', '') == tid &&
+        next.diff(prev).affectedKeys().hasOnly(['confirmedByUids', 'verified', 'updatedAt']) &&
+        next.verified == true &&
+        next.updatedAt == request.time &&
+        next.confirmedByUids is list &&
+        next.confirmedByUids.size() <= 30 &&
+        prevConf is list &&
+        uid != prev.get('ownerUid', '') &&
+        uid != prev.get('playerId', '') &&
+        !(uid in prevConf) &&
+        (uid in next.confirmedByUids) &&
+        next.confirmedByUids.hasAll(prevConf) &&
+        next.confirmedByUids.size() == prevConf.size() + 1;
+    }
+
+    function canCreateLegacyReport(reportId) {
+      let d = request.resource.data;
+      let uid = request.auth.uid;
+      let msId = d.get('matchSessionId', '');
+      return isTeamMember() &&
+        isValidReport(d) &&
+        d.confirmedByUids.size() == 0 &&
+        d.verified == false &&
+        d.createdAt == request.time && (
+          msId == '' || (
+            exists(/databases/$(database)/documents/matchSessions/$(msId)) &&
+            isValidSessionLinkedReport(
+              d,
+              reportId,
+              get(/databases/$(database)/documents/matchSessions/$(msId)).data
+            )
+          )
+        ) && (
+          exists(/databases/$(database)/documents/admins/$(uid)) || (
+            d.playerId == uid &&
+            d.ownerUid == uid &&
+            existsAfter(/databases/$(database)/documents/reportThrottle/$(uid)) &&
+            getAfter(/databases/$(database)/documents/reportThrottle/$(uid)).data.updatedAt == request.time
+          )
+        );
+    }
+
+    function canUpdateLegacyReport() {
+      let prev = resource.data;
+      let next = request.resource.data;
+      let uid = request.auth.uid;
+      let prevConf = prev.get('confirmedByUids', []);
+      return isTeamMember() &&
+        prev.get('teamId', '') == 'main' &&
+        next.diff(prev).affectedKeys().hasOnly(['confirmedByUids', 'verified', 'updatedAt']) &&
+        next.verified == true &&
+        next.updatedAt == request.time &&
+        next.confirmedByUids is list &&
+        next.confirmedByUids.size() <= 30 &&
+        prevConf is list &&
+        uid != prev.get('ownerUid', '') &&
+        uid != prev.get('playerId', '') &&
+        !(uid in prevConf) &&
+        (uid in next.confirmedByUids) &&
+        next.confirmedByUids.hasAll(prevConf) &&
+        next.confirmedByUids.size() == prevConf.size() + 1;
     }
 
     function isValidReportThrottleForTeam(data, tid, uid) {
@@ -1759,47 +1891,11 @@ service cloud.firestore {
       allow list: if isVerifiedUser() && resource.data.teamId == 'main' && isTeamMember();
       allow create: if isVerifiedUser() &&
         isValidId(reportId) &&
-        isValidReport(incoming()) &&
-        isTeamMember() &&
-        incoming().confirmedByUids.size() == 0 &&
-        incoming().verified == false &&
-        incoming().createdAt == request.time && (
-          !('matchSessionId' in incoming()) ||
-          incoming().matchSessionId == '' ||
-          (
-            exists(/databases/$(database)/documents/matchSessions/$(incoming().matchSessionId)) &&
-            isValidSessionLinkedReport(
-              incoming(),
-              reportId,
-              get(/databases/$(database)/documents/matchSessions/$(incoming().matchSessionId)).data
-            )
-          )
-        ) && (
-          isCaptain() ||
-          (
-            incoming().playerId == request.auth.uid &&
-            incoming().ownerUid == request.auth.uid &&
-            existsAfter(/databases/$(database)/documents/reportThrottle/$(request.auth.uid)) &&
-            getAfter(/databases/$(database)/documents/reportThrottle/$(request.auth.uid)).data.updatedAt == request.time
-          )
-        );
+        canCreateLegacyReport(reportId);
       allow update: if isVerifiedUser() &&
         isValidId(reportId) &&
-        isValidReport(incoming()) &&
-        isTeamMember() &&
-        incoming().teamId == existing().teamId &&
-        incoming().playerId == existing().playerId &&
-        incoming().ownerUid == existing().ownerUid &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().createdAtMs == existing().createdAtMs &&
-        request.auth.uid != existing().ownerUid &&
-        request.auth.uid != existing().playerId &&
-        !(request.auth.uid in existing().confirmedByUids) &&
-        request.auth.uid in incoming().confirmedByUids &&
-        incoming().confirmedByUids.hasAll(existing().confirmedByUids) &&
-        incoming().confirmedByUids.size() == existing().confirmedByUids.size() + 1 &&
-        incoming().verified == true &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['confirmedByUids', 'verified', 'updatedAt']);
+        resource != null &&
+        canUpdateLegacyReport();
       allow delete: if isVerifiedUser() &&
         isValidId(reportId) &&
         isCaptain() && (
@@ -2546,70 +2642,17 @@ service cloud.firestore {
         allow list: if isVerifiedUser() && resource.data.teamId == teamId && isMultiMember(teamId);
 
         allow create: if isVerifiedUser() &&
+          isValidTeamId(teamId) &&
           isValidId(reportId) &&
-          isMultiTeamActive(teamId) &&
-          isValidReportForTeam(incoming(), teamId) &&
-          isMultiMember(teamId) && (
-            // Standard new report (always starts unverified; peer confirmation required)
-            (
-              incoming().confirmedByUids.size() == 0 &&
-              incoming().verified == false &&
-              incoming().createdAt == request.time && (
-                !('matchSessionId' in incoming()) ||
-                incoming().matchSessionId == '' ||
-                (
-                  exists(/databases/$(database)/documents/teams/$(teamId)/matchSessions/$(incoming().matchSessionId)) &&
-                  isValidSessionLinkedReport(
-                    incoming(),
-                    reportId,
-                    get(/databases/$(database)/documents/teams/$(teamId)/matchSessions/$(incoming().matchSessionId)).data
-                  )
-                )
-              ) && (
-                isMultiFounder(teamId) ||
-                (
-                  incoming().playerId == request.auth.uid &&
-                  incoming().ownerUid == request.auth.uid &&
-                  existsAfter(/databases/$(database)/documents/teams/$(teamId)/reportThrottle/$(request.auth.uid)) &&
-                  getAfter(/databases/$(database)/documents/teams/$(teamId)/reportThrottle/$(request.auth.uid)).data.updatedAt == request.time
-                )
-              )
-            ) ||
-            // Source-verified Legacy (main) -> Multi-Team Migration Copy (exact parity with /reports/{reportId})
-            (
-              isLegacyMainMigrationTeam(teamId) &&
-              exists(/databases/$(database)/documents/reports/$(reportId)) &&
-              incoming().playerId == get(/databases/$(database)/documents/reports/$(reportId)).data.playerId &&
-              incoming().ownerUid == get(/databases/$(database)/documents/reports/$(reportId)).data.ownerUid &&
-              incoming().goals == get(/databases/$(database)/documents/reports/$(reportId)).data.goals &&
-              incoming().assists == get(/databases/$(database)/documents/reports/$(reportId)).data.assists &&
-              incoming().minutes == get(/databases/$(database)/documents/reports/$(reportId)).data.minutes &&
-              incoming().verified == get(/databases/$(database)/documents/reports/$(reportId)).data.verified &&
-              incoming().confirmedByUids == get(/databases/$(database)/documents/reports/$(reportId)).data.confirmedByUids &&
-              incoming().createdAt == get(/databases/$(database)/documents/reports/$(reportId)).data.createdAt &&
-              incoming().createdAtMs == get(/databases/$(database)/documents/reports/$(reportId)).data.createdAtMs &&
-              incoming().get('matchSessionId', '') == get(/databases/$(database)/documents/reports/$(reportId)).data.get('matchSessionId', '')
-            )
-          );
+          exists(/databases/$(database)/documents/teams/$(teamId)) &&
+          canCreateMultiReport(teamId, reportId);
 
         allow update: if isVerifiedUser() &&
+          isValidTeamId(teamId) &&
           isValidId(reportId) &&
-          isMultiTeamActive(teamId) &&
-          isValidReportForTeam(incoming(), teamId) &&
-          isMultiMember(teamId) &&
-          incoming().teamId == existing().teamId &&
-          incoming().playerId == existing().playerId &&
-          incoming().ownerUid == existing().ownerUid &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().createdAtMs == existing().createdAtMs &&
-          request.auth.uid != existing().ownerUid &&
-          request.auth.uid != existing().playerId &&
-          !(request.auth.uid in existing().confirmedByUids) &&
-          request.auth.uid in incoming().confirmedByUids &&
-          incoming().confirmedByUids.hasAll(existing().confirmedByUids) &&
-          incoming().confirmedByUids.size() == existing().confirmedByUids.size() + 1 &&
-          incoming().verified == true &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['confirmedByUids', 'verified', 'updatedAt']);
+          resource != null &&
+          exists(/databases/$(database)/documents/teams/$(teamId)) &&
+          canUpdateMultiReport(teamId);
 
         allow delete: if isVerifiedUser() &&
           isValidId(reportId) &&
