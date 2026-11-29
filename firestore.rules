@@ -163,28 +163,13 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/teams/$(prevOwned[idx])).data.get('founderUid', '') != uid;
     }
 
-    function canDropJoinedTeamSlot(prevJoined, nextJoined, idx, uid) {
-      return prevJoined.size() <= idx ||
-        (prevJoined[idx] in nextJoined) ||
-        !existsAfter(/databases/$(database)/documents/teams/$(prevJoined[idx])) ||
-        getAfter(/databases/$(database)/documents/teams/$(prevJoined[idx])).data.get('deletedAt', null) != null ||
-        !existsAfter(/databases/$(database)/documents/teams/$(prevJoined[idx])/members/$(uid));
-    }
-
     function canUpdateUserTeamLists(prev, next, uid) {
       let prevOwned = prev.get('ownedTeamIds', []);
       let nextOwned = next.get('ownedTeamIds', []);
-      let prevJoined = prev.get('teamIds', []);
-      let nextJoined = next.get('teamIds', []);
-      return prevOwned is list && prevJoined is list &&
+      return prevOwned is list &&
         canDropOwnedTeamSlot(prevOwned, nextOwned, 0, uid) &&
         canDropOwnedTeamSlot(prevOwned, nextOwned, 1, uid) &&
-        canDropOwnedTeamSlot(prevOwned, nextOwned, 2, uid) &&
-        canDropJoinedTeamSlot(prevJoined, nextJoined, 0, uid) &&
-        canDropJoinedTeamSlot(prevJoined, nextJoined, 1, uid) &&
-        canDropJoinedTeamSlot(prevJoined, nextJoined, 2, uid) &&
-        canDropJoinedTeamSlot(prevJoined, nextJoined, 3, uid) &&
-        canDropJoinedTeamSlot(prevJoined, nextJoined, 4, uid);
+        canDropOwnedTeamSlot(prevOwned, nextOwned, 2, uid);
     }
 
     function canDeleteOwnedTeamSlot(owned, idx, uid) {
@@ -194,52 +179,27 @@ service cloud.firestore {
         get(/databases/$(database)/documents/teams/$(owned[idx])).data.get('founderUid', '') != uid;
     }
 
-    function canDeleteJoinedTeamSlot(joined, idx, uid) {
-      return joined.size() <= idx ||
-        !exists(/databases/$(database)/documents/teams/$(joined[idx])) ||
-        get(/databases/$(database)/documents/teams/$(joined[idx])).data.get('deletedAt', null) != null ||
-        !exists(/databases/$(database)/documents/teams/$(joined[idx])/members/$(uid));
-    }
-
     function canDeleteUserAccount(prev, uid) {
       let owned = prev.get('ownedTeamIds', []);
-      let joined = prev.get('teamIds', []);
-      return owned is list && joined is list &&
+      return owned is list &&
         canDeleteOwnedTeamSlot(owned, 0, uid) &&
         canDeleteOwnedTeamSlot(owned, 1, uid) &&
-        canDeleteOwnedTeamSlot(owned, 2, uid) &&
-        canDeleteJoinedTeamSlot(joined, 0, uid) &&
-        canDeleteJoinedTeamSlot(joined, 1, uid) &&
-        canDeleteJoinedTeamSlot(joined, 2, uid) &&
-        canDeleteJoinedTeamSlot(joined, 3, uid) &&
-        canDeleteJoinedTeamSlot(joined, 4, uid);
+        canDeleteOwnedTeamSlot(owned, 2, uid);
     }
 
-    function checkMultiInstantJoinInv(tid, inv) {
-      return inv.get('teamId', '') == tid &&
-        inv.get('active', false) == true &&
-        inv.get('status', '') == 'active' &&
-        request.time.toMillis() < inv.get('expiresAtMs', 0) &&
-        inv.get('requireApproval', true) == false &&
-        inv.get('isMemberShareCode', false) != true;
+    function hasApprovedInstantJoinReqDoc(jr) {
+      return jr.get('status', '') == 'approved' &&
+        jr.get('createdAt', null) == request.time;
     }
 
-    function checkMultiInstantJoinReq(tid, jrAfter) {
-      return jrAfter.get('createdAt', null) == request.time &&
-        jrAfter.get('status', '') == 'approved' &&
-        ('inviteCode' in jrAfter) &&
-        jrAfter.inviteCode is string &&
-        exists(/databases/$(database)/documents/inviteCodes/$(jrAfter.inviteCode)) &&
-        checkMultiInstantJoinInv(tid, get(/databases/$(database)/documents/inviteCodes/$(jrAfter.inviteCode)).data);
-    }
-
-    function checkMultiInstantJoin(tid, uid) {
+    function hasApprovedInstantJoinReq(tid, uid) {
       return existsAfter(/databases/$(database)/documents/teams/$(tid)/joinRequests/$(uid)) &&
-        checkMultiInstantJoinReq(tid, getAfter(/databases/$(database)/documents/teams/$(tid)/joinRequests/$(uid)).data);
+        hasApprovedInstantJoinReqDoc(getAfter(/databases/$(database)/documents/teams/$(tid)/joinRequests/$(uid)).data);
     }
 
     function canCreateMultiMemberWithTeam(tid, memberId, d, team) {
       let uid = request.auth.uid;
+      let tc = team.get('memberCount', 0);
       return team.get('deletedAt', null) == null && (
         team.get('founderUid', '') == uid || (
           memberId == uid &&
@@ -247,10 +207,9 @@ service cloud.firestore {
           d.role == 'member' &&
           d.isOrganizer == false &&
           team.get('joinMode', '') == 'instant' &&
-          team.get('memberCount', 0) < team.get('maxMembersPerTeam', 0) &&
-          existsAfter(/databases/$(database)/documents/teams/$(tid)) &&
-          getAfter(/databases/$(database)/documents/teams/$(tid)).data.get('memberCount', -1) == team.get('memberCount', 0) + 1 &&
-          checkMultiInstantJoin(tid, uid)
+          tc < team.get('maxMembersPerTeam', 0) &&
+          getAfter(/databases/$(database)/documents/teams/$(tid)).data.get('memberCount', -1) == tc + 1 &&
+          hasApprovedInstantJoinReq(tid, uid)
         )
       );
     }
@@ -261,40 +220,68 @@ service cloud.firestore {
         ? canCreateMultiMemberWithTeam(tid, memberId, d, get(/databases/$(database)/documents/teams/$(tid)).data)
         : (
             memberId == uid &&
-            d.ownerUid == uid &&
+            d.get('ownerUid', '') == uid &&
             existsAfter(/databases/$(database)/documents/teams/$(tid)) &&
             getAfter(/databases/$(database)/documents/teams/$(tid)).data.get('founderUid', '') == uid
           );
     }
 
-    function isValidMemberCoreBioFields(d) {
-      return d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
-        d.jersey >= 0 && d.jersey <= 99 &&
-        (!('age' in d) || (d.age >= 10 && d.age <= 70)) &&
-        (!('height' in d) || (d.height >= 100 && d.height <= 230)) &&
-        (!('weight' in d) || (d.weight >= 30 && d.weight <= 160)) &&
-        (!('foot' in d) || d.foot in ['يمين', 'يسار', 'كلتاهما']) &&
-        d.primaryPos in ['حارس مرمى', 'مدافع', 'لاعب وسط', 'جناح', 'مهاجم'] &&
-        (!('secondaryPos' in d) || d.secondaryPos in ['لا يوجد', 'حارس مرمى', 'مدافع', 'لاعب وسط', 'جناح', 'مهاجم']) &&
-        (!('position6v6' in d) || d.position6v6 in ['', 'GK', 'DEF', 'DM', 'CM', 'CAM', 'LW', 'RW', 'ST']) &&
-        (!('tacticalRoleId' in d) || (d.tacticalRoleId is string && d.tacticalRoleId.matches('^[a-z0-9_]{0,40}$')));
+    function canCreateMultiMemberRule(tid, memberId) {
+      let d = request.resource.data;
+      return isValidMultiTeamMember(d, memberId, tid) &&
+        canCreateMultiMember(tid, memberId, d);
+    }
+
+    function isValidNameStr(n) {
+      return n is string && n.size() >= 1 && n.size() <= 80;
+    }
+
+    function isValidJerseyNum(n) {
+      return n is number && n >= 0 && n <= 99;
+    }
+
+    function isNonNegNum(n) {
+      return n is number && n >= 0;
+    }
+
+    function isValidMemberOptionalBio(d) {
+      let a = d.get('age', 20);
+      let h = d.get('height', 175);
+      let w = d.get('weight', 70);
+      return a is number && a >= 10 && a <= 70 &&
+        h is number && h >= 100 && h <= 230 &&
+        w is number && w >= 30 && w <= 160 &&
+        isValidFoot(d.get('foot', 'يمين')) &&
+        isValidSecondaryPos(d.get('secondaryPos', 'لا يوجد')) &&
+        isValidPosition6v6(d.get('position6v6', '')) &&
+        isValidTacticalRoleId(d.get('tacticalRoleId', ''));
     }
 
     function isValidMemberPhotoFields(d) {
-      return (!('photo' in d) || (d.photo is string && d.photo.size() <= 250000 && d.photo.matches('^(|data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$'))) &&
-        (!('hasPhoto' in d) || d.hasPhoto is bool) &&
-        (!('photoZoom' in d) || (d.photoZoom >= 90 && d.photoZoom <= 160)) &&
-        (!('photoY' in d) || (d.photoY >= 0 && d.photoY <= 60));
+      let p = d.get('photo', '');
+      let pz = d.get('photoZoom', 100);
+      let py = d.get('photoY', 0);
+      return p is string && p.size() <= 250000 &&
+        (p == '' || p.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')) &&
+        d.get('hasPhoto', false) is bool &&
+        pz is number && pz >= 90 && pz <= 160 &&
+        py is number && py >= 0 && py <= 60;
     }
 
-    function isValidMemberExtraFields(d) {
-      return (!('roleOverride' in d) || d.roleOverride in ['', 'ST', 'CAM', 'WINGER', 'CAM_WINGER', 'CM', 'DEF_CB', 'GK']) &&
-        (!('top3Strengths' in d) || (d.top3Strengths is string && d.top3Strengths.size() <= 200)) &&
-        (!('weak3Points' in d) || (d.weak3Points is string && d.weak3Points.size() <= 200)) &&
-        (!('seasonGoal' in d) || (d.seasonGoal is string && d.seasonGoal.size() <= 200)) &&
-        d.availableStatus in ['متاح', 'غير متاح'] &&
-        (!('roleModelStarId' in d) || (d.roleModelStarId is string && d.roleModelStarId.matches('^[a-z0-9_]{0,40}$'))) &&
-        (!('updatedAtMs' in d) || d.updatedAtMs >= 0);
+    function isValidMemberOptionalExtra(d) {
+      let t3 = d.get('top3Strengths', '');
+      let w3 = d.get('weak3Points', '');
+      let sg = d.get('seasonGoal', '');
+      let rm = d.get('roleModelStarId', '');
+      return isValidRoleOverride(d.get('roleOverride', '')) &&
+        t3 is string && t3.size() <= 200 &&
+        w3 is string && w3.size() <= 200 &&
+        sg is string && sg.size() <= 200 &&
+        rm is string && rm.matches('^[a-z0-9_]{0,40}$');
+    }
+
+    function canChangeMultiMemberStats6After(evo) {
+      return evo.get('spentAp', -1) == 0 && isZeroGrowthStats(evo.get('growthStats', {}));
     }
 
     function canChangeMultiMemberStats6(tid, memberId) {
@@ -302,8 +289,7 @@ service cloud.firestore {
         get(/databases/$(database)/documents/teams/$(tid)/evolutionProfiles/$(memberId)).data.get('spentAp', 0) == 0 ||
         (
           existsAfter(/databases/$(database)/documents/teams/$(tid)/evolutionProfiles/$(memberId)) &&
-          getAfter(/databases/$(database)/documents/teams/$(tid)/evolutionProfiles/$(memberId)).data.get('spentAp', -1) == 0 &&
-          isZeroGrowthStats(getAfter(/databases/$(database)/documents/teams/$(tid)/evolutionProfiles/$(memberId)).data.growthStats)
+          canChangeMultiMemberStats6After(getAfter(/databases/$(database)/documents/teams/$(tid)/evolutionProfiles/$(memberId)).data)
         );
     }
 
@@ -314,46 +300,43 @@ service cloud.firestore {
       let team = get(/databases/$(database)/documents/teams/$(tid)).data;
       let diff = next.diff(prev).affectedKeys();
       let isFounder = team.get('founderUid', '') == uid;
+      let roleLockDiff = diff.hasAny(['ownerUid', 'role', 'isOrganizer', 'joinedAtMs']);
+      let own = next.get('ownerUid', '!');
       return team.get('deletedAt', null) == null &&
         prev.get('id', '') == memberId &&
         prev.get('uid', '') == memberId &&
         prev.get('teamId', '') == tid &&
-        next.updatedAt == request.time && (
-          (
-            isFounder &&
-            diff.hasOnly([
-              'ownerUid', 'role', 'isOrganizer',
-              'name', 'jersey', 'age', 'height', 'weight', 'foot',
-              'primaryPos', 'secondaryPos', 'position6v6', 'tacticalRoleId',
-              'photo', 'hasPhoto', 'photoZoom', 'photoY',
-              'skills', 'stats6', 'roleOverride', 'top3Strengths', 'weak3Points',
-              'seasonGoal', 'availableStatus', 'roleModelStarId', 'joinedAtMs', 'updatedAtMs', 'updatedAt'
-            ])
-          ) || (
+        next.get('updatedAt', null) == request.time &&
+        diff.hasOnly([
+          'ownerUid', 'role', 'isOrganizer',
+          'name', 'jersey', 'age', 'height', 'weight', 'foot',
+          'primaryPos', 'secondaryPos', 'position6v6', 'tacticalRoleId',
+          'photo', 'hasPhoto', 'photoZoom', 'photoY',
+          'skills', 'stats6', 'roleOverride', 'top3Strengths', 'weak3Points',
+          'seasonGoal', 'availableStatus', 'roleModelStarId', 'joinedAtMs', 'updatedAtMs', 'updatedAt'
+        ]) && (
+          isFounder || (
             prev.get('ownerUid', '') == uid &&
-            diff.hasOnly([
-              'name', 'jersey', 'age', 'height', 'weight', 'foot',
-              'primaryPos', 'secondaryPos', 'position6v6', 'tacticalRoleId',
-              'photo', 'hasPhoto', 'photoZoom', 'photoY',
-              'skills', 'stats6', 'roleOverride', 'top3Strengths', 'weak3Points',
-              'seasonGoal', 'availableStatus', 'roleModelStarId', 'updatedAtMs', 'updatedAt'
-            ]) && (
-              !diff.hasAny(['skills', 'stats6']) ||
-              team.get('lockSkills', false) == false
-            )
+            !roleLockDiff &&
+            (!diff.hasAny(['skills', 'stats6']) || team.get('lockSkills', false) == false)
           )
         ) &&
-        (!diff.hasAny(['ownerUid', 'role', 'isOrganizer', 'joinedAtMs']) || (
-          (next.ownerUid == '' || next.ownerUid == memberId || isValidId(next.ownerUid)) &&
-          next.role in ['founder', 'organizer', 'member'] &&
-          next.isOrganizer is bool &&
-          (!('joinedAtMs' in next) || next.joinedAtMs >= 0)
+        (!roleLockDiff || (
+          (own == '' || own == memberId || isValidId(own)) &&
+          next.get('role', '') in ['founder', 'organizer', 'member'] &&
+          next.get('isOrganizer', null) is bool &&
+          isNonNegNum(next.get('joinedAtMs', 0))
         )) &&
-        (!diff.hasAny(['name', 'jersey', 'age', 'height', 'weight', 'foot', 'primaryPos', 'secondaryPos', 'position6v6', 'tacticalRoleId']) || isValidMemberCoreBioFields(next)) &&
+        (!diff.hasAny(['name']) || isValidNameStr(next.get('name', ''))) &&
+        (!diff.hasAny(['jersey']) || isValidJerseyNum(next.get('jersey', -1))) &&
+        (!diff.hasAny(['primaryPos']) || isValidPos(next.get('primaryPos', ''))) &&
+        (!diff.hasAny(['age', 'height', 'weight', 'foot', 'secondaryPos', 'position6v6', 'tacticalRoleId']) || isValidMemberOptionalBio(next)) &&
         (!diff.hasAny(['photo', 'hasPhoto', 'photoZoom', 'photoY']) || isValidMemberPhotoFields(next)) &&
-        (!diff.hasAny(['roleOverride', 'top3Strengths', 'weak3Points', 'seasonGoal', 'availableStatus', 'roleModelStarId', 'updatedAtMs']) || isValidMemberExtraFields(next)) &&
-        (!diff.hasAny(['skills']) || isValidSkillsMap(next.skills)) &&
-        (!diff.hasAny(['stats6']) || (isValidStats6Map(next.stats6) && canChangeMultiMemberStats6(tid, memberId)));
+        (!diff.hasAny(['updatedAtMs']) || isNonNegNum(next.get('updatedAtMs', 0))) &&
+        (!diff.hasAny(['availableStatus']) || next.get('availableStatus', '') in ['متاح', 'غير متاح']) &&
+        (!diff.hasAny(['roleOverride', 'top3Strengths', 'weak3Points', 'seasonGoal', 'roleModelStarId']) || isValidMemberOptionalExtra(next)) &&
+        (!diff.hasAny(['skills']) || isValidSkillsMap(next.get('skills', null))) &&
+        (!diff.hasAny(['stats6']) || (isValidStats6Map(next.get('stats6', null)) && canChangeMultiMemberStats6(tid, memberId)));
     }
 
     function checkMultiJoinInviteDocAfter(tid, reqStatus, inv, invAfter) {
@@ -509,27 +492,32 @@ service cloud.firestore {
     }
 
     function isValidSkillsMap(m) {
+      let r = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
       return m is map &&
         m.size() == 10 &&
-        m.speed >= 1 && m.speed <= 10 &&
-        m.shooting >= 1 && m.shooting <= 10 &&
-        m.passing >= 1 && m.passing <= 10 &&
-        m.dribbling >= 1 && m.dribbling <= 10 &&
-        m.defending >= 1 && m.defending <= 10 &&
-        m.stamina >= 1 && m.stamina <= 10 &&
-        m.vision >= 1 && m.vision <= 10 &&
-        m.teamwork >= 1 && m.teamwork <= 10 &&
-        m.control >= 1 && m.control <= 10 &&
-        m.positioning >= 1 && m.positioning <= 10;
+        m.keys().hasAll([
+          'speed', 'shooting', 'passing', 'dribbling', 'defending',
+          'stamina', 'vision', 'teamwork', 'control', 'positioning'
+        ]) &&
+        m.speed in r &&
+        m.shooting in r &&
+        m.passing in r &&
+        m.dribbling in r &&
+        m.defending in r &&
+        m.stamina in r &&
+        m.vision in r &&
+        m.teamwork in r &&
+        m.control in r &&
+        m.positioning in r;
     }
 
     function isValidStats6Values(m) {
-      let p = m.PAC;
-      let s = m.SHO;
-      let a = m.PAS;
-      let d = m.DRI;
-      let f = m.DEF;
-      let h = m.PHY;
+      let p = m.get('PAC', 0);
+      let s = m.get('SHO', 0);
+      let a = m.get('PAS', 0);
+      let d = m.get('DRI', 0);
+      let f = m.get('DEF', 0);
+      let h = m.get('PHY', 0);
       return p is int && p >= 40 && p <= 85 &&
         s is int && s >= 40 && s <= 85 &&
         a is int && a >= 40 && a <= 85 &&
@@ -540,22 +528,19 @@ service cloud.firestore {
     }
 
     function isValidStats6Map(m) {
-      return m is map &&
-        m.size() == 6 &&
-        m.keys().hasAll(['PAC', 'SHO', 'PAS', 'DRI', 'DEF', 'PHY']) &&
-        isValidStats6Values(m);
+      return m is map && m.size() == 6 && isValidStats6Values(m);
     }
 
     function isValidRoleOverride(r) {
-      return r is string && r in ['', 'ST', 'CAM', 'WINGER', 'CAM_WINGER', 'CM', 'DEF_CB', 'GK'];
+      return r in ['', 'ST', 'CAM', 'WINGER', 'CAM_WINGER', 'CM', 'DEF_CB', 'GK'];
     }
 
     function isValidPosition6v6(p) {
-      return p is string && p in ['', 'GK', 'DEF', 'DM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
+      return p in ['', 'GK', 'DEF', 'DM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
     }
 
     function isValidTacticalRoleId(t) {
-      return t is string && t.size() <= 40 && t.matches('^[a-z0-9_]*$');
+      return t is string && t.matches('^[a-z0-9_]{0,40}$');
     }
 
     function isValidRoleAtMatch(r) {
@@ -652,7 +637,7 @@ service cloud.firestore {
       return rawDef + cmEngine;
     }
 
-    function evoCsTenths(role, pitchMode, interceptions, goalsConceded) {
+    function evoCsActiveTenths(role, pitchMode, interceptions, goalsConceded) {
       let invRaw = role == 'GK' ? (45 + interceptions * 14) : (35 + interceptions * 16);
       let inv = invRaw > 100 ? 100 : invRaw;
       let isLow = (pitchMode in ['11v11', '7v7']) ? (goalsConceded <= 1) : (goalsConceded <= 2);
@@ -660,11 +645,14 @@ service cloud.firestore {
       let csBase = role == 'GK'
         ? (pitchMode == '11v11' ? 140 : (pitchMode == '5v5' ? 100 : 120))
         : (pitchMode == '11v11' ? 130 : (pitchMode == '5v5' ? 100 : 110));
-      return !(role in ['GK', 'DEF_CB']) ? 0
-        : (goalsConceded == 0 ? int((csBase * inv) / 100)
-          : (isLow ? int(((role == 'GK' ? 60 : 50) * inv) / 100)
-            : (isHeavy ? (role == 'GK' ? (goalsConceded >= 7 ? -100 : -80) : (goalsConceded >= 7 ? -90 : -70))
-              : 0)));
+      return goalsConceded == 0 ? int((csBase * inv) / 100)
+        : (isLow ? int(((role == 'GK' ? 60 : 50) * inv) / 100)
+          : (isHeavy ? (role == 'GK' ? (goalsConceded >= 7 ? -100 : -80) : (goalsConceded >= 7 ? -90 : -70))
+            : 0));
+    }
+
+    function evoCsTenths(role, pitchMode, interceptions, goalsConceded) {
+      return !(role in ['GK', 'DEF_CB']) ? 0 : evoCsActiveTenths(role, pitchMode, interceptions, goalsConceded);
     }
 
     function evoFinalizeScoreTenths(indiv, matchResult, minutes) {
@@ -707,6 +695,11 @@ service cloud.firestore {
 
     function isValidEvolutionProfile(d, playerId, tid) {
       return isValidId(playerId) &&
+        d.keys().hasAll([
+          'playerId', 'ownerUid', 'teamId', 'schemaVersion',
+          'xpEarned', 'xpRevoked', 'spentAp', 'growthStats',
+          'respecCount', 'verifiedMatchesCount', 'updatedAt'
+        ]) &&
         d.keys().hasOnly([
           'playerId', 'ownerUid', 'teamId', 'schemaVersion',
           'xpEarned', 'xpRevoked', 'spentAp', 'growthStats',
@@ -737,6 +730,11 @@ service cloud.firestore {
 
     function isValidEvolutionLedgerEntry(d, entryId, tid) {
       return isValidId(entryId) &&
+        d.keys().hasAll([
+          'id', 'playerId', 'ownerUid', 'teamId', 'matchSessionId', 'reportId',
+          'roleAtMatch', 'pitchMode', 'matchResult', 'scoreTenths',
+          'xpAwarded', 'status', 'createdAt', 'updatedAt'
+        ]) &&
         d.keys().hasOnly([
           'id', 'playerId', 'ownerUid', 'teamId', 'matchSessionId', 'reportId',
           'roleAtMatch', 'pitchMode', 'matchResult', 'scoreTenths', 'matchScore',
@@ -775,27 +773,44 @@ service cloud.firestore {
     }
 
     function isValidUserAccount(d, uid) {
-      return d.keys().hasOnly([
+      let dn = d.get('displayName', '');
+      let tids = d.get('teamIds', []);
+      let oids = d.get('ownedTeamIds', []);
+      let atid = d.get('activeTeamId', '');
+      let pjid = d.get('pendingJoinTeamId', '');
+      let mtid = d.get('migratedToTeamId', '');
+      let pat = d.get('privacyAcceptedAt', 0);
+      let pnv = d.get('privacyNoticeVersion', '');
+      return isValidId(uid) &&
+        uid == request.auth.uid &&
+        d.get('uid', '') == uid &&
+        d.get('updatedAt', null) == request.time &&
+        d.keys().hasOnly([
           'uid', 'displayName', 'teamIds', 'ownedTeamIds', 'activeTeamId',
           'pendingJoinTeamId', 'migratedToTeamId', 'privacyAcceptedAt',
           'privacyNoticeVersion', 'updatedAt'
         ]) &&
-        isValidId(uid) &&
-        d.uid == uid &&
-        d.uid == request.auth.uid &&
-        (!('displayName' in d) || (d.displayName is string && d.displayName.size() <= 80)) &&
-        (!('teamIds' in d) || (d.teamIds is list && d.teamIds.size() <= 5)) &&
-        (!('ownedTeamIds' in d) || (d.ownedTeamIds is list && d.ownedTeamIds.size() <= 3)) &&
-        (!('activeTeamId' in d) || (d.activeTeamId is string && d.activeTeamId.size() <= 64 && (d.activeTeamId == '' || isValidId(d.activeTeamId)))) &&
-        (!('pendingJoinTeamId' in d) || (d.pendingJoinTeamId is string && d.pendingJoinTeamId.size() <= 64 && (d.pendingJoinTeamId == '' || isValidId(d.pendingJoinTeamId)))) &&
-        (!('migratedToTeamId' in d) || (d.migratedToTeamId is string && d.migratedToTeamId.size() <= 64 && (d.migratedToTeamId == '' || isValidId(d.migratedToTeamId)))) &&
-        (!('privacyAcceptedAt' in d) || (d.privacyAcceptedAt is number && d.privacyAcceptedAt >= 0)) &&
-        (!('privacyNoticeVersion' in d) || (d.privacyNoticeVersion is string && d.privacyNoticeVersion.size() <= 40)) &&
-        d.updatedAt == request.time;
+        dn is string && dn.size() <= 80 &&
+        tids is list && tids.size() <= 5 &&
+        oids is list && oids.size() <= 3 &&
+        (atid == '' || (atid is string && atid.size() <= 64 && isValidId(atid))) &&
+        (pjid == '' || (pjid is string && pjid.size() <= 64 && isValidId(pjid))) &&
+        (mtid == '' || (mtid is string && mtid.size() <= 64 && isValidId(mtid))) &&
+        pat is number && pat >= 0 &&
+        pnv is string && pnv.size() <= 40;
     }
 
     function isValidMultiTeam(d, tid) {
-      return d.keys().hasOnly([
+      let lg = d.get('logo', '');
+      let dc = d.get('defaultCurrency', 'ريال');
+      let dp = d.get('defaultPitchCost', 0);
+      return d.keys().hasAll([
+          'id', 'teamName', 'appName', 'founderUid', 'organizerUids',
+          'primaryColor', 'secondaryColor', 'joinMode', 'lineupPublishMode',
+          'maxMembersPerTeam', 'memberCount', 'inviteCode', 'memberShareCode',
+          'lockSkills', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
           'id', 'teamName', 'appName', 'founderUid', 'organizerUids',
           'primaryColor', 'secondaryColor', 'logo', 'joinMode', 'lineupPublishMode',
           'defaultCurrency', 'defaultPitchCost', 'maxMembersPerTeam', 'memberCount',
@@ -809,11 +824,11 @@ service cloud.firestore {
         d.organizerUids is list && d.organizerUids.size() <= 30 &&
         isValidHexColor(d.primaryColor) &&
         isValidHexColor(d.secondaryColor) &&
-        (!('logo' in d) || (d.logo is string && d.logo.size() <= 68500 && d.logo.matches('^(|data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$'))) &&
+        (lg is string && lg.size() <= 68500 && (lg == '' || lg.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'))) &&
         d.joinMode in ['approval', 'instant'] &&
         d.lineupPublishMode in ['organizers', 'all'] &&
-        (!('defaultCurrency' in d) || (d.defaultCurrency is string && d.defaultCurrency.size() >= 1 && d.defaultCurrency.size() <= 20)) &&
-        (!('defaultPitchCost' in d) || (d.defaultPitchCost >= 0 && d.defaultPitchCost <= 100000)) &&
+        (dc is string && dc.size() >= 1 && dc.size() <= 20) &&
+        (dp is number && dp >= 0 && dp <= 100000) &&
         d.maxMembersPerTeam is int && d.maxMembersPerTeam >= 6 && d.maxMembersPerTeam <= 100 &&
         d.memberCount is int && d.memberCount >= 0 && d.memberCount <= d.maxMembersPerTeam &&
         isValidInviteCodeStr(d.inviteCode) &&
@@ -821,8 +836,8 @@ service cloud.firestore {
         d.lockSkills is bool &&
         (!('deletedAt' in d) || d.deletedAt == null || d.deletedAt is timestamp) &&
         (!('migratedFrom' in d) || d.migratedFrom == 'main') &&
-        (!('createdAtMs' in d) || d.createdAtMs >= 0) &&
-        (!('updatedAtMs' in d) || d.updatedAtMs >= 0) &&
+        isNonNegNum(d.get('createdAtMs', 0)) &&
+        isNonNegNum(d.get('updatedAtMs', 0)) &&
         (!('createdAt' in d) || d.createdAt is timestamp) &&
         d.updatedAt == request.time;
     }
@@ -830,7 +845,11 @@ service cloud.firestore {
     // Strict whitelist mathematically excludes all health/readiness/injury/medical/PIN keys;
     // lean CEL checks keep full 30-key member profiles well below Firestore's 1000-expression limit.
     function isValidMultiTeamMember(d, memberId, tid) {
-      return d.keys().hasOnly([
+      return d.keys().hasAll([
+          'id', 'uid', 'ownerUid', 'teamId', 'name', 'role', 'isOrganizer',
+          'jersey', 'primaryPos', 'skills', 'availableStatus', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
           'id', 'uid', 'ownerUid', 'teamId', 'name', 'role', 'isOrganizer',
           'jersey', 'age', 'height', 'weight', 'foot', 'primaryPos', 'secondaryPos',
           'position6v6', 'tacticalRoleId',
@@ -844,13 +863,18 @@ service cloud.firestore {
         (d.ownerUid == '' || d.ownerUid == memberId || isValidId(d.ownerUid)) &&
         d.role in ['founder', 'organizer', 'member'] &&
         d.isOrganizer is bool &&
-        isValidMemberCoreBioFields(d) &&
+        isValidNameStr(d.name) &&
+        isValidJerseyNum(d.jersey) &&
+        isValidPos(d.primaryPos) &&
+        isValidMemberOptionalBio(d) &&
         isValidMemberPhotoFields(d) &&
         isValidSkillsMap(d.skills) &&
         (!('stats6' in d) || isValidStats6Map(d.stats6)) &&
-        isValidMemberExtraFields(d) &&
-        (!('joinedAtMs' in d) || d.joinedAtMs >= 0) &&
-        (!('createdAt' in d) || d.createdAt is timestamp) &&
+        d.availableStatus in ['متاح', 'غير متاح'] &&
+        isValidMemberOptionalExtra(d) &&
+        isNonNegNum(d.get('joinedAtMs', 0)) &&
+        isNonNegNum(d.get('updatedAtMs', 0)) &&
+        (!('createdAt' in d) || d.createdAt == request.time) &&
         d.updatedAt == request.time;
     }
 
@@ -883,9 +907,10 @@ service cloud.firestore {
     }
 
     function isValidMultiJoinRequest(d, uid, tid) {
-      return d.keys().hasOnly(['uid', 'teamId', 'name', 'jersey', 'primaryPos', 'stats6', 'roleOverride', 'inviteCode', 'referredBy', 'status', 'createdAt', 'updatedAt']) &&
-        isValidId(uid) &&
+      return isValidId(uid) &&
         isValidTeamId(tid) &&
+        d.keys().hasAll(['uid', 'teamId', 'name', 'jersey', 'primaryPos', 'inviteCode', 'status', 'createdAt', 'updatedAt']) &&
+        d.keys().hasOnly(['uid', 'teamId', 'name', 'jersey', 'primaryPos', 'stats6', 'roleOverride', 'inviteCode', 'referredBy', 'status', 'createdAt', 'updatedAt']) &&
         d.uid == uid &&
         d.teamId == tid &&
         d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
@@ -964,13 +989,19 @@ service cloud.firestore {
     }
 
     function isValidInviteCodeDoc(d, code) {
-      return d.keys().hasOnly([
+      return isValidInviteCodeStr(code) &&
+        d.keys().hasAll([
+          'code', 'active', 'requireApproval', 'isMemberShareCode',
+          'teamId', 'teamName', 'appName', 'primaryColor',
+          'usageType', 'maxUses', 'usedCount', 'durationDays',
+          'createdAtMs', 'expiresAtMs', 'status', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
           'code', 'active', 'requireApproval', 'isMemberShareCode', 'joinMode',
           'teamId', 'teamName', 'appName', 'primaryColor',
           'usageType', 'maxUses', 'usedCount', 'durationDays',
           'createdAtMs', 'expiresAtMs', 'status', 'updatedAt'
         ]) &&
-        isValidInviteCodeStr(code) &&
         d.code == code &&
         d.active is bool &&
         d.requireApproval is bool &&
@@ -1051,8 +1082,30 @@ service cloud.firestore {
         data.createdAt == request.time;
     }
 
+    function isValidLegacyPlayerExtraFields(d) {
+      let t3 = d.get('top3Strengths', '');
+      let w3 = d.get('weak3Points', '');
+      let sg = d.get('seasonGoal', '');
+      let av = d.get('availability', '');
+      let rm = d.get('roleModelStarId', '');
+      return isValidRoleOverride(d.get('roleOverride', '')) &&
+        t3 is string && t3.size() <= 200 &&
+        w3 is string && w3.size() <= 200 &&
+        sg is string && sg.size() <= 200 &&
+        av is string && av.size() <= 120 &&
+        d.get('availableStatus', '') in ['available', 'unavailable'] &&
+        rm is string && rm.matches('^[a-z0-9_]{0,40}$') &&
+        isValidReferralCodeStr(d.get('referredBy', ''));
+    }
+
     function isValidPlayerProfile(d, playerId) {
-      return d.keys().hasOnly([
+      let pz = d.get('photoZoom', 100);
+      let py = d.get('photoY', 0);
+      return d.keys().hasAll([
+          'id', 'teamId', 'ownerUid', 'name', 'role', 'jersey',
+          'primaryPos', 'skills', 'availableStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
           'id', 'teamId', 'ownerUid', 'name', 'role', 'jersey', 'age', 'height', 'weight',
           'foot', 'primaryPos', 'secondaryPos', 'position6v6', 'tacticalRoleId',
           'photoZoom', 'photoY', 'hasPhoto',
@@ -1062,30 +1115,17 @@ service cloud.firestore {
         d.id == playerId &&
         d.teamId == 'main' &&
         d.ownerUid is string && d.ownerUid.size() <= 128 &&
-        d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
         d.role in ['admin', 'player'] &&
-        d.jersey >= 0 && d.jersey <= 99 &&
-        (!('age' in d) || (d.age >= 10 && d.age <= 70)) &&
-        (!('height' in d) || (d.height >= 100 && d.height <= 230)) &&
-        (!('weight' in d) || (d.weight >= 30 && d.weight <= 160)) &&
-        (!('foot' in d) || isValidFoot(d.foot)) &&
+        isValidNameStr(d.name) &&
+        isValidJerseyNum(d.jersey) &&
         isValidPos(d.primaryPos) &&
-        (!('secondaryPos' in d) || isValidSecondaryPos(d.secondaryPos)) &&
-        (!('position6v6' in d) || isValidPosition6v6(d.position6v6)) &&
-        (!('tacticalRoleId' in d) || isValidTacticalRoleId(d.tacticalRoleId)) &&
-        (!('photoZoom' in d) || (d.photoZoom >= 90 && d.photoZoom <= 160)) &&
-        (!('photoY' in d) || (d.photoY >= 0 && d.photoY <= 60)) &&
-        (!('hasPhoto' in d) || d.hasPhoto is bool) &&
+        isValidMemberOptionalBio(d) &&
+        pz is number && pz >= 90 && pz <= 160 &&
+        py is number && py >= 0 && py <= 60 &&
+        d.get('hasPhoto', false) is bool &&
         isValidSkillsMap(d.skills) &&
         (!('stats6' in d) || isValidStats6Map(d.stats6)) &&
-        (!('roleOverride' in d) || isValidRoleOverride(d.roleOverride)) &&
-        (!('top3Strengths' in d) || (d.top3Strengths is string && d.top3Strengths.size() <= 200)) &&
-        (!('weak3Points' in d) || (d.weak3Points is string && d.weak3Points.size() <= 200)) &&
-        (!('seasonGoal' in d) || (d.seasonGoal is string && d.seasonGoal.size() <= 200)) &&
-        (!('availability' in d) || (d.availability is string && d.availability.size() <= 120)) &&
-        d.availableStatus in ['available', 'unavailable'] &&
-        (!('roleModelStarId' in d) || (d.roleModelStarId is string && d.roleModelStarId.matches('^[a-z0-9_]{0,40}$'))) &&
-        (!('referredBy' in d) || isValidReferralCodeStr(d.referredBy)) &&
+        isValidLegacyPlayerExtraFields(d) &&
         d.createdAt is timestamp &&
         d.updatedAt == request.time;
     }
@@ -1150,20 +1190,8 @@ service cloud.firestore {
         get(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data.get('spentAp', 0) == 0 ||
         (
           existsAfter(/databases/$(database)/documents/evolutionProfiles/$(playerId)) &&
-          getAfter(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data.get('spentAp', -1) == 0 &&
-          isZeroGrowthStats(getAfter(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data.growthStats)
+          canChangeMultiMemberStats6After(getAfter(/databases/$(database)/documents/evolutionProfiles/$(playerId)).data)
         );
-    }
-
-    function isValidLegacyPlayerExtraFields(d) {
-      return (!('roleOverride' in d) || isValidRoleOverride(d.roleOverride)) &&
-        (!('top3Strengths' in d) || (d.top3Strengths is string && d.top3Strengths.size() <= 200)) &&
-        (!('weak3Points' in d) || (d.weak3Points is string && d.weak3Points.size() <= 200)) &&
-        (!('seasonGoal' in d) || (d.seasonGoal is string && d.seasonGoal.size() <= 200)) &&
-        (!('availability' in d) || (d.availability is string && d.availability.size() <= 120)) &&
-        d.availableStatus in ['available', 'unavailable'] &&
-        (!('roleModelStarId' in d) || (d.roleModelStarId is string && d.roleModelStarId.matches('^[a-z0-9_]{0,40}$'))) &&
-        (!('referredBy' in d) || isValidReferralCodeStr(d.referredBy));
     }
 
     function canUpdateLegacyPlayer(playerId) {
@@ -1172,27 +1200,21 @@ service cloud.firestore {
       let uid = request.auth.uid;
       let diff = next.diff(prev).affectedKeys();
       let isCap = exists(/databases/$(database)/documents/admins/$(uid));
+      let pz = next.get('photoZoom', 100);
+      let py = next.get('photoY', 0);
       return prev.get('id', '') == playerId &&
         prev.get('teamId', '') == 'main' &&
-        next.updatedAt == request.time && (
-          (
-            isCap &&
-            diff.hasOnly([
-              'ownerUid', 'role', 'name', 'jersey', 'age', 'height', 'weight',
-              'foot', 'primaryPos', 'secondaryPos', 'position6v6', 'tacticalRoleId',
-              'photoZoom', 'photoY', 'hasPhoto',
-              'skills', 'stats6', 'roleOverride', 'top3Strengths', 'weak3Points', 'seasonGoal',
-              'availability', 'availableStatus', 'roleModelStarId', 'referredBy', 'updatedAt'
-            ])
-          ) || (
+        next.get('updatedAt', null) == request.time &&
+        diff.hasOnly([
+          'ownerUid', 'role', 'name', 'jersey', 'age', 'height', 'weight',
+          'foot', 'primaryPos', 'secondaryPos', 'position6v6', 'tacticalRoleId',
+          'photoZoom', 'photoY', 'hasPhoto',
+          'skills', 'stats6', 'roleOverride', 'top3Strengths', 'weak3Points', 'seasonGoal',
+          'availability', 'availableStatus', 'roleModelStarId', 'referredBy', 'updatedAt'
+        ]) && (
+          isCap || (
             prev.get('ownerUid', '') == uid &&
-            diff.hasOnly([
-              'name', 'jersey', 'age', 'height', 'weight', 'foot',
-              'primaryPos', 'secondaryPos', 'position6v6', 'tacticalRoleId',
-              'photoZoom', 'photoY', 'hasPhoto',
-              'skills', 'stats6', 'roleOverride', 'top3Strengths', 'weak3Points', 'seasonGoal',
-              'availability', 'availableStatus', 'roleModelStarId', 'updatedAt'
-            ]) && (
+            !diff.hasAny(['ownerUid', 'role', 'referredBy']) && (
               !diff.hasAny(['skills', 'stats6']) ||
               !exists(/databases/$(database)/documents/settings/team) ||
               get(/databases/$(database)/documents/settings/team).data.get('lockSkills', false) == false
@@ -1200,18 +1222,21 @@ service cloud.firestore {
           )
         ) &&
         (!diff.hasAny(['ownerUid', 'role']) || (
-          next.ownerUid is string && next.ownerUid.size() <= 128 &&
-          next.role in ['admin', 'player']
+          next.get('ownerUid', null) is string && next.get('ownerUid', '').size() <= 128 &&
+          next.get('role', '') in ['admin', 'player']
         )) &&
-        (!diff.hasAny(['name', 'jersey', 'age', 'height', 'weight', 'foot', 'primaryPos', 'secondaryPos', 'position6v6', 'tacticalRoleId']) || isValidMemberCoreBioFields(next)) &&
+        (!diff.hasAny(['name']) || isValidNameStr(next.get('name', ''))) &&
+        (!diff.hasAny(['jersey']) || isValidJerseyNum(next.get('jersey', -1))) &&
+        (!diff.hasAny(['primaryPos']) || isValidPos(next.get('primaryPos', ''))) &&
+        (!diff.hasAny(['age', 'height', 'weight', 'foot', 'secondaryPos', 'position6v6', 'tacticalRoleId']) || isValidMemberOptionalBio(next)) &&
         (!diff.hasAny(['photoZoom', 'photoY', 'hasPhoto']) || (
-          (!('photoZoom' in next) || (next.photoZoom >= 90 && next.photoZoom <= 160)) &&
-          (!('photoY' in next) || (next.photoY >= 0 && next.photoY <= 60)) &&
-          (!('hasPhoto' in next) || next.hasPhoto is bool)
+          pz is number && pz >= 90 && pz <= 160 &&
+          py is number && py >= 0 && py <= 60 &&
+          next.get('hasPhoto', false) is bool
         )) &&
         (!diff.hasAny(['roleOverride', 'top3Strengths', 'weak3Points', 'seasonGoal', 'availability', 'availableStatus', 'roleModelStarId', 'referredBy']) || isValidLegacyPlayerExtraFields(next)) &&
-        (!diff.hasAny(['skills']) || isValidSkillsMap(next.skills)) &&
-        (!diff.hasAny(['stats6']) || (isValidStats6Map(next.stats6) && canChangeLegacyPlayerStats6(playerId)));
+        (!diff.hasAny(['skills']) || isValidSkillsMap(next.get('skills', null))) &&
+        (!diff.hasAny(['stats6']) || (isValidStats6Map(next.get('stats6', null)) && canChangeLegacyPlayerStats6(playerId)));
     }
 
     function isValidPlayerPhoto(data, playerId) {
@@ -1304,7 +1329,11 @@ service cloud.firestore {
     }
 
     function isValidReportForTeam(d, tid) {
-      return d.keys().hasOnly([
+      return d.keys().hasAll([
+          'teamId', 'playerId', 'ownerUid', 'playerName', 'opponent', 'goals', 'assists',
+          'minutes', 'rating', 'confirmedByUids', 'verified', 'createdAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
           'teamId', 'playerId', 'ownerUid', 'playerName', 'opponent', 'goals', 'assists', 'minutes',
           'interceptions', 'turnovers', 'rating', 'rpe', 'bestMoment', 'worstMoment', 'motmVote',
           'pitchMode', 'matchResult', 'goalsConceded', 'matchSessionId', 'roleAtMatch',
@@ -2095,11 +2124,14 @@ service cloud.firestore {
           (
             claimId != '' &&
             claimId != prev.get('lastClaimLedgerId', '') &&
+            next.xpEarned > prev.xpEarned &&
             !exists(/databases/$(database)/documents/evolutionLedger/$(claimId)) &&
             existsAfter(/databases/$(database)/documents/evolutionLedger/$(claimId)) &&
             canClaimEvoXpCore(prev, next, playerId, getAfter(/databases/$(database)/documents/evolutionLedger/$(claimId)).data)
           ) || (
             next.spentAp > prev.spentAp &&
+            next.xpEarned == prev.xpEarned &&
+            next.xpRevoked == prev.xpRevoked &&
             exists(/databases/$(database)/documents/players/$(playerId)) &&
             'stats6' in get(/databases/$(database)/documents/players/$(playerId)).data &&
             canSpendEvoApCore(prev, next, playerId, get(/databases/$(database)/documents/players/$(playerId)).data.stats6)
@@ -2107,18 +2139,22 @@ service cloud.firestore {
             prev.spentAp > 0 &&
             next.spentAp == 0 &&
             next.respecCount == prev.respecCount + 1 &&
+            next.xpRevoked == prev.xpRevoked &&
             canRespecEvoCore(prev, next, playerId)
           ) || (
             next.spentAp == 0 &&
             next.respecCount == prev.respecCount &&
-            isZeroGrowthStats(next.growthStats) &&
+            next.xpEarned == prev.xpEarned &&
+            next.xpRevoked == prev.xpRevoked &&
+            next.verifiedMatchesCount == prev.verifiedMatchesCount &&
             exists(/databases/$(database)/documents/players/$(playerId)) &&
             existsAfter(/databases/$(database)/documents/players/$(playerId)) &&
             getAfter(/databases/$(database)/documents/players/$(playerId)).data.get('stats6', {}) != get(/databases/$(database)/documents/players/$(playerId)).data.get('stats6', {}) &&
             canResetEvoOnBaseChangeCore(prev, next, playerId, isCaptain())
           ) || (
-            isCaptain() &&
             revId != '' &&
+            next.xpRevoked > prev.xpRevoked &&
+            isCaptain() &&
             exists(/databases/$(database)/documents/evolutionLedger/$(revId)) &&
             existsAfter(/databases/$(database)/documents/evolutionLedger/$(revId)) &&
             getAfter(/databases/$(database)/documents/evolutionLedger/$(revId)).data.get('status', '') == 'revoked' &&
@@ -2195,11 +2231,14 @@ service cloud.firestore {
           (
             claimId != '' &&
             claimId != prev.get('lastClaimLedgerId', '') &&
+            next.xpEarned > prev.xpEarned &&
             !exists(/databases/$(database)/documents/teams/$(tid)/evolutionLedger/$(claimId)) &&
             existsAfter(/databases/$(database)/documents/teams/$(tid)/evolutionLedger/$(claimId)) &&
             canClaimEvoXpCore(prev, next, playerId, getAfter(/databases/$(database)/documents/teams/$(tid)/evolutionLedger/$(claimId)).data)
           ) || (
             next.spentAp > prev.spentAp &&
+            next.xpEarned == prev.xpEarned &&
+            next.xpRevoked == prev.xpRevoked &&
             exists(/databases/$(database)/documents/teams/$(tid)/members/$(playerId)) &&
             'stats6' in get(/databases/$(database)/documents/teams/$(tid)/members/$(playerId)).data &&
             canSpendEvoApCore(prev, next, playerId, get(/databases/$(database)/documents/teams/$(tid)/members/$(playerId)).data.stats6)
@@ -2207,11 +2246,14 @@ service cloud.firestore {
             prev.spentAp > 0 &&
             next.spentAp == 0 &&
             next.respecCount == prev.respecCount + 1 &&
+            next.xpRevoked == prev.xpRevoked &&
             canRespecEvoCore(prev, next, playerId)
           ) || (
             next.spentAp == 0 &&
             next.respecCount == prev.respecCount &&
-            isZeroGrowthStats(next.growthStats) &&
+            next.xpEarned == prev.xpEarned &&
+            next.xpRevoked == prev.xpRevoked &&
+            next.verifiedMatchesCount == prev.verifiedMatchesCount &&
             exists(/databases/$(database)/documents/teams/$(tid)/members/$(playerId)) &&
             existsAfter(/databases/$(database)/documents/teams/$(tid)/members/$(playerId)) &&
             getAfter(/databases/$(database)/documents/teams/$(tid)/members/$(playerId)).data.get('stats6', {}) != get(/databases/$(database)/documents/teams/$(tid)/members/$(playerId)).data.get('stats6', {}) &&
@@ -2219,6 +2261,7 @@ service cloud.firestore {
           ) || (
             isFounder &&
             revId != '' &&
+            next.xpRevoked > prev.xpRevoked &&
             exists(/databases/$(database)/documents/teams/$(tid)/evolutionLedger/$(revId)) &&
             existsAfter(/databases/$(database)/documents/teams/$(tid)/evolutionLedger/$(revId)) &&
             getAfter(/databases/$(database)/documents/teams/$(tid)/evolutionLedger/$(revId)).data.get('status', '') == 'revoked' &&
@@ -2946,9 +2989,8 @@ service cloud.firestore {
 
         allow create: if isVerifiedUser() &&
           isValidTeamId(teamId) &&
-          isValidMultiTeamMember(request.resource.data, memberId, teamId) &&
-          (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time) &&
-          canCreateMultiMember(teamId, memberId, request.resource.data);
+          isValidId(memberId) &&
+          canCreateMultiMemberRule(teamId, memberId);
 
         allow update: if isVerifiedUser() &&
           isValidTeamId(teamId) &&
@@ -2999,10 +3041,10 @@ service cloud.firestore {
           resource != null &&
           isMultiTeamActive(teamId) &&
           isValidMultiJoinRequest(incoming(), uid, teamId) &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().uid == existing().uid &&
-          incoming().teamId == existing().teamId &&
-          existing().status == 'pending' &&
+          incoming().createdAt == existing().get('createdAt', null) &&
+          incoming().uid == existing().get('uid', '') &&
+          incoming().teamId == existing().get('teamId', '') &&
+          existing().get('status', '') == 'pending' &&
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
           isMultiFounder(teamId);
 
