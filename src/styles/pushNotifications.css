@@ -1,0 +1,318 @@
+/* ==========================================================================
+   MAYDAN 6V6 — In-App Notifications, Web Push Activation & Admin Broadcast UI
+   Obsidian (#070709 / #121418) + Champagne Gold (#D4AF37 / #F2D675)
+   ========================================================================== */
+
+.maydan-push-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(212, 175, 55, 0.08) 0%, rgba(18, 20, 24, 0.96) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.28);
+}
+
+.maydan-push-bar.is-active {
+  background: linear-gradient(180deg, rgba(34, 197, 94, 0.1) 0%, rgba(18, 20, 24, 0.96) 100%);
+  border-color: rgba(34, 197, 94, 0.36);
+}
+
+.maydan-push-bar__info {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.maydan-push-bar__title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #F3F4F6;
+  line-height: 1.3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.maydan-push-bar__desc {
+  margin-top: 2px;
+  font-size: 0.7rem;
+  color: #9AA1AD;
+  line-height: 1.35;
+}
+
+.maydan-push-bar__btn {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(242, 214, 117, 0.48);
+  background: linear-gradient(180deg, #E8C55A 0%, #C99E2C 100%);
+  color: #090A0C;
+  font-size: 0.75rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 140ms ease, filter 140ms ease, opacity 140ms ease;
+}
+
+.maydan-push-bar__btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.maydan-push-bar__btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.maydan-push-bar__btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.maydan-push-bar.is-active .maydan-push-bar__btn {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #86EFAC;
+}
+
+.maydan-notif-section-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.maydan-notif-section-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #F2D675;
+}
+
+.maydan-fs-notif-card {
+  width: 100%;
+  text-align: start;
+  display: block;
+  padding: 10px 12px;
+  margin-bottom: 7px;
+  border-radius: 12px;
+  background: rgba(25, 28, 34, 0.85);
+  border: 1px solid rgba(243, 244, 246, 0.09);
+  color: #F3F4F6;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.maydan-fs-notif-card.is-unread {
+  background: rgba(212, 175, 55, 0.08);
+  border-color: rgba(212, 175, 55, 0.42);
+}
+
+.maydan-fs-notif-card:hover {
+  border-color: rgba(242, 214, 117, 0.55);
+}
+
+.maydan-fs-notif-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.maydan-fs-notif-card__title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #F9FAFB;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.maydan-fs-notif-card__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #F43F5E;
+  flex-shrink: 0;
+}
+
+.maydan-fs-notif-card__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 0.68rem;
+}
+
+.maydan-fs-notif-card__time {
+  color: #9AA1AD;
+  font-variant-numeric: tabular-nums;
+}
+
+.maydan-fs-notif-card__badge {
+  font-weight: 800;
+  color: #F2D675;
+}
+
+.maydan-fs-notif-card__badge.is-read {
+  color: #6E7685;
+  font-weight: 600;
+}
+
+.maydan-fs-notif-card__body {
+  font-size: 0.77rem;
+  color: #C7CDD6;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Admin Push Trigger Button in Bell Modal Header */
+.maydan-admin-push-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(212, 175, 55, 0.34);
+  background: rgba(212, 175, 55, 0.1);
+  color: #F2D675;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.maydan-admin-push-trigger:hover {
+  background: rgba(212, 175, 55, 0.2);
+  border-color: rgba(242, 214, 117, 0.56);
+}
+
+/* Admin Push Modal */
+.maydan-admin-push-modal {
+  max-width: 440px;
+  background: #0B0C10;
+  border: 1px solid rgba(212, 175, 55, 0.36);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.82);
+}
+
+.maydan-admin-push-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.maydan-admin-push-header__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.maydan-admin-push-close {
+  flex-shrink: 0;
+}
+
+.maydan-admin-push-field {
+  margin-bottom: 11px;
+}
+
+.maydan-admin-push-field label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: #D1D5DB;
+}
+
+.maydan-admin-push-field input,
+.maydan-admin-push-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid rgba(243, 244, 246, 0.14);
+  background: #121418;
+  color: #F9FAFB;
+  padding: 10px 12px;
+  font-size: 0.85rem;
+  font-family: inherit;
+  transition: border-color 140ms ease;
+}
+
+.maydan-admin-push-field input:focus,
+.maydan-admin-push-field textarea:focus {
+  outline: none;
+  border-color: #D4AF37;
+}
+
+.maydan-admin-push-submit {
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #F2D675 0%, #D4AF37 55%, #B89128 100%);
+  color: #090A0D;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+  letter-spacing: 0.01em;
+  box-shadow: 0 6px 20px rgba(212, 175, 55, 0.24);
+  transition: transform 140ms ease, filter 140ms ease, opacity 140ms ease;
+}
+
+.maydan-admin-push-submit:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.maydan-admin-push-submit:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.maydan-admin-push-status {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  border: 1px solid rgba(243, 244, 246, 0.12);
+  background: rgba(25, 28, 34, 0.9);
+  color: #E5E7EB;
+}
+
+.maydan-admin-push-status.is-ok {
+  border-color: rgba(34, 197, 94, 0.42);
+  background: rgba(34, 197, 94, 0.12);
+  color: #BBF7D0;
+}
+
+.maydan-admin-push-status.is-warn {
+  border-color: rgba(234, 179, 8, 0.42);
+  background: rgba(234, 179, 8, 0.12);
+  color: #FEF08A;
+}
+
+.maydan-admin-push-status.is-err {
+  border-color: rgba(244, 63, 94, 0.42);
+  background: rgba(244, 63, 94, 0.12);
+  color: #FECDD3;
+}
+
+@media (max-width: 420px) {
+  .maydan-push-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .maydan-push-bar__btn {
+    width: 100%;
+    text-align: center;
+  }
+}

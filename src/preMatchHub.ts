@@ -8,6 +8,13 @@ import {
   translateTeamName,
   type AppLang,
 } from './i18n';
+import {
+  countUnreadFirestoreNotifications,
+  FIRESTORE_NOTIF_PREFIX,
+  formatNotificationRelativeTime,
+  pushNotificationsService,
+  type FirestoreNotificationRecord,
+} from './pushNotifications';
 
 export type FatigueLevel = 'green' | 'yellow' | 'red';
 
@@ -1478,13 +1485,22 @@ class MaydanPreMatchHubUI {
           if (!this.hooks) return;
           this.render();
           this.renderNotificationsBell();
+          this.syncAdminPushModalCopy();
           const modal = document.getElementById('notifModal');
           if (modal && !modal.classList.contains('hidden')) {
             this.renderNotificationsModal();
           }
         });
       }
+      pushNotificationsService.subscribe(() => {
+        this.renderNotificationsBell();
+        const modal = document.getElementById('notifModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          this.renderNotificationsModal();
+        }
+      });
     }
+    this.syncAdminPushModalCopy();
     this.render();
     this.renderNotificationsBell();
   }
@@ -1643,6 +1659,7 @@ class MaydanPreMatchHubUI {
 
     // Notification Bell drawer open/close
     document.getElementById('btnNotifBell')?.addEventListener('click', () => {
+      this.syncAdminPushModalCopy();
       this.renderNotificationsModal();
       document.getElementById('notifModal')?.classList.remove('hidden');
     });
@@ -1658,7 +1675,10 @@ class MaydanPreMatchHubUI {
       const en = getLang() === 'en';
       const notifData = this.collectNotifications();
       const infoIds = notifData.items.filter((i) => i.kind !== 'task').map((i) => i.id);
-      const merged = Array.from(new Set([...this.loadReadNotifs(), ...infoIds]));
+      const fsIds = pushNotificationsService
+        .getNotifications()
+        .map((n) => `${FIRESTORE_NOTIF_PREFIX}${n.id}`);
+      const merged = Array.from(new Set([...this.loadReadNotifs(), ...infoIds, ...fsIds]));
       this.saveReadNotifs(merged);
       this.renderNotificationsBell();
       this.renderNotificationsModal();
@@ -1672,6 +1692,106 @@ class MaydanPreMatchHubUI {
             : 'تم تحديد جميع التنبيهات كمقروءة ✓'
       );
     });
+
+    // Admin Push Broadcast Modal open/close/submit
+    document.getElementById('btnOpenAdminPushModal')?.addEventListener('click', () => {
+      this.syncAdminPushModalCopy();
+      const statusEl = document.getElementById('adminPushStatus');
+      if (statusEl) {
+        statusEl.textContent = '';
+        statusEl.className = 'maydan-admin-push-status hidden';
+      }
+      document.getElementById('adminPushModal')?.classList.remove('hidden');
+      (document.getElementById('adminPushSecret') as HTMLInputElement | null)?.focus();
+    });
+    document.getElementById('closeAdminPushModal')?.addEventListener('click', () => {
+      document.getElementById('adminPushModal')?.classList.add('hidden');
+    });
+    document.getElementById('adminPushModal')?.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement)?.id === 'adminPushModal') {
+        document.getElementById('adminPushModal')?.classList.add('hidden');
+      }
+    });
+    document.getElementById('adminPushForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const en = getLang() === 'en';
+      const secretEl = document.getElementById('adminPushSecret') as HTMLInputElement | null;
+      const titleEl = document.getElementById('adminPushTitle') as HTMLInputElement | null;
+      const bodyEl = document.getElementById('adminPushBody') as HTMLTextAreaElement | null;
+      const submitBtn = document.getElementById('btnSendAdminPush') as HTMLButtonElement | null;
+      const statusEl = document.getElementById('adminPushStatus');
+      if (!secretEl || !titleEl || !bodyEl || !submitBtn || submitBtn.disabled) return;
+
+      const prevLabel = submitBtn.textContent || (en ? 'Send to All' : 'إرسال للجميع');
+      submitBtn.disabled = true;
+      submitBtn.textContent = en ? 'Sending...' : 'جاري الإرسال...';
+      if (statusEl) {
+        statusEl.textContent = en ? 'Publishing notification...' : 'جاري حفظ وإرسال الإشعار...';
+        statusEl.className = 'maydan-admin-push-status';
+      }
+
+      try {
+        const res = await pushNotificationsService.sendAdminBroadcast({
+          secret: secretEl.value,
+          title: titleEl.value,
+          body: bodyEl.value,
+          url: '/',
+        });
+        if (statusEl) {
+          statusEl.textContent = res.message;
+          statusEl.className = `maydan-admin-push-status ${
+            res.ok ? 'is-ok' : res.savedToFirestore ? 'is-warn' : 'is-err'
+          }`;
+        }
+        this.hooks?.toast(res.message, !res.ok && !res.savedToFirestore);
+        if (res.savedToFirestore) {
+          titleEl.value = '';
+          bodyEl.value = '';
+          this.renderNotificationsBell();
+          const notifModal = document.getElementById('notifModal');
+          if (notifModal && !notifModal.classList.contains('hidden')) {
+            this.renderNotificationsModal();
+          }
+        }
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevLabel;
+      }
+    });
+  }
+
+  private syncAdminPushModalCopy(): void {
+    const en = getLang() === 'en';
+    const setTxt = (id: string, txt: string) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    };
+    const triggerBtn = document.getElementById('btnOpenAdminPushModal');
+    if (triggerBtn) {
+      triggerBtn.setAttribute('title', en ? 'Admin Broadcast Push' : 'إرسال إشعار للجميع (للمدير)');
+      triggerBtn.setAttribute('aria-label', en ? 'Admin Broadcast Panel' : 'لوحة إرسال الإشعارات للمدير');
+    }
+    setTxt('btnOpenAdminPushLabel', en ? 'Admin' : 'المدير');
+    setTxt('adminPushModalTitle', en ? '📢 Send Broadcast Notification' : '📢 إرسال إشعار للجميع');
+    setTxt(
+      'adminPushModalSubtitle',
+      en
+        ? 'Admin only — publishes to the in-app bell and sends mobile Web Push'
+        : 'للمدير فقط — يُحفظ في جرس التطبيق ويُرسل لشاشات الجوال'
+    );
+    setTxt('lblAdminPushSecret', en ? 'Admin Password (ADMIN_PUSH_SECRET)' : 'كلمة سر المدير (ADMIN_PUSH_SECRET)');
+    setTxt('lblAdminPushTitle', en ? 'Notification Title' : 'عنوان الإشعار');
+    setTxt('lblAdminPushBody', en ? 'Notification Message' : 'نص الإشعار');
+    const sendBtn = document.getElementById('btnSendAdminPush') as HTMLButtonElement | null;
+    if (sendBtn && !sendBtn.disabled) {
+      sendBtn.textContent = en ? 'Send to All' : 'إرسال للجميع';
+    }
+    const secretIn = document.getElementById('adminPushSecret') as HTMLInputElement | null;
+    if (secretIn) secretIn.placeholder = en ? 'Enter admin secret...' : 'أدخل كلمة سر المدير...';
+    const titleIn = document.getElementById('adminPushTitle') as HTMLInputElement | null;
+    if (titleIn) titleIn.placeholder = en ? 'e.g. Tonight’s Match Schedule ⚽' : 'مثال: موعد مباراة اليوم ⚽';
+    const bodyIn = document.getElementById('adminPushBody') as HTMLTextAreaElement | null;
+    if (bodyIn) bodyIn.placeholder = en ? 'Write the notification message...' : 'اكتب تفاصيل الإشعار هنا...';
   }
 
   private getSessionOrDefault(): PitchSessionData {
@@ -2217,16 +2337,87 @@ class MaydanPreMatchHubUI {
     const badge = document.getElementById('notifUnreadBadge');
     if (!badge) return;
     const { badgeCount } = this.collectNotifications();
-    badge.textContent = badgeCount > 9 ? '9+' : String(badgeCount);
-    badge.classList.toggle('hidden', badgeCount === 0);
+    const fsUnread = countUnreadFirestoreNotifications(
+      pushNotificationsService.getNotifications(),
+      this.loadReadNotifs()
+    );
+    const totalUnread = badgeCount + fsUnread;
+    badge.textContent = totalUnread > 9 ? '9+' : String(totalUnread);
+    badge.classList.toggle('hidden', totalUnread === 0);
+  }
+
+  private async renderPushActivationBar(): Promise<void> {
+    const host = document.getElementById('notifPushBar');
+    if (!host) return;
+    const en = getLang() === 'en';
+    const status = await pushNotificationsService.getPushCapabilityStatus();
+
+    const isActive = status.subscribed && status.permission === 'granted';
+    const isDenied = status.permission === 'denied';
+    const desc = isActive
+      ? en
+        ? 'Receiving instant lock-screen alerts on this device'
+        : 'هذا الجهاز يستقبل إشعارات شاشة الجوال مباشرة'
+      : status.needsIosHomeScreen
+        ? en
+          ? 'Add Maydan to your iPhone Home Screen first, then tap Enable'
+          : 'أضف التطبيق إلى الشاشة الرئيسية بالآيفون أولاً ثم فعّل الإشعارات'
+        : isDenied
+          ? en
+            ? 'Blocked in browser settings — allow notifications to activate'
+            : 'الإذن محظور في المتصفح — اسمح بالإشعارات من الإعدادات'
+          : en
+            ? 'Get instant alerts on your phone screen even when the app is closed'
+            : 'استقبل تنبيهات المباريات والأخبار مباشرة على شاشة جوالك';
+
+    const btnLabel = isActive
+      ? en
+        ? '✓ Active (Sync)'
+        : '✓ مفعّلة (تحديث)'
+      : en
+        ? 'Enable Mobile Notifications'
+        : 'تفعيل إشعارات الجوال';
+
+    host.innerHTML = `
+      <div class="maydan-push-bar ${isActive ? 'is-active' : ''}">
+        <div class="maydan-push-bar__info">
+          <div class="maydan-push-bar__title">
+            <span aria-hidden="true">${isActive ? '✅' : '📲'}</span>
+            <span>${en ? 'Mobile Push Notifications' : 'إشعارات شاشة الجوال'}</span>
+          </div>
+          <div class="maydan-push-bar__desc">${escapeHtml(desc)}</div>
+        </div>
+        <button id="btnEnableMobilePush" type="button" class="maydan-push-bar__btn">
+          ${escapeHtml(btnLabel)}
+        </button>
+      </div>
+    `;
+
+    const btn = document.getElementById('btnEnableMobilePush') as HTMLButtonElement | null;
+    btn?.addEventListener('click', async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = en ? 'Enabling...' : 'جاري التفعيل...';
+      try {
+        const res = await pushNotificationsService.enableMobilePush();
+        this.hooks?.toast(res.message, !res.ok);
+      } finally {
+        void this.renderPushActivationBar();
+      }
+    });
   }
 
   private renderNotificationsModal(): void {
+    void this.renderPushActivationBar();
     const listEl = document.getElementById('notifModalList');
     if (!listEl) return;
-    const en = getLang() === 'en';
+    const lang = getLang();
+    const en = lang === 'en';
+    const readSet = new Set(this.loadReadNotifs());
+    const fsNotifs: FirestoreNotificationRecord[] = pushNotificationsService.getNotifications();
     const { items } = this.collectNotifications();
-    if (!items.length) {
+
+    if (!fsNotifs.length && !items.length) {
       listEl.innerHTML = `<p class="muted" style="text-align:center;padding:12px;">${
         en ? 'No new notifications.' : 'لا توجد تنبيهات جديدة حالياً.'
       }</p>`;
@@ -2235,6 +2426,33 @@ class MaydanPreMatchHubUI {
 
     const taskItems = items.filter((i) => i.kind === 'task');
     const infoItems = items.filter((i) => i.kind === 'info');
+
+    const renderFsNotifCard = (n: FirestoreNotificationRecord): string => {
+      const readKey = `${FIRESTORE_NOTIF_PREFIX}${n.id}`;
+      const isUnread = !readSet.has(readKey) && !readSet.has(n.id);
+      const timeLabel = formatNotificationRelativeTime(n.createdAtMs, lang);
+      return `
+        <button
+          type="button"
+          data-fs-notif-id="${escapeHtml(n.id)}"
+          class="maydan-fs-notif-card ${isUnread ? 'is-unread' : ''}"
+        >
+          <div class="maydan-fs-notif-card__top">
+            <span class="maydan-fs-notif-card__title">
+              ${isUnread ? '<span class="maydan-fs-notif-card__dot" aria-hidden="true"></span>' : ''}
+              <span>${escapeHtml(n.title)}</span>
+            </span>
+            <span class="maydan-fs-notif-card__meta">
+              ${timeLabel ? `<span class="maydan-fs-notif-card__time">${escapeHtml(timeLabel)}</span>` : ''}
+              <span class="maydan-fs-notif-card__badge ${isUnread ? '' : 'is-read'}">${
+                isUnread ? (en ? 'New' : 'جديد') : en ? 'Read' : 'مقروء'
+              }</span>
+            </span>
+          </div>
+          <div class="maydan-fs-notif-card__body">${escapeHtml(n.body)}</div>
+        </button>
+      `;
+    };
 
     const renderItemCard = (item: NotificationItem): string => {
       const isTask = item.kind === 'task';
@@ -2275,6 +2493,17 @@ class MaydanPreMatchHubUI {
     };
 
     const sections: string[] = [];
+    if (fsNotifs.length) {
+      sections.push(`
+        <div style="margin-bottom:12px;">
+          <div class="maydan-notif-section-hdr">
+            <strong class="maydan-notif-section-title">📢 ${en ? 'App Announcements' : 'إشعارات التطبيق'} (${fsNotifs.length})</strong>
+            <span class="muted" style="font-size:0.68rem;">${en ? 'Tap to mark read' : 'اضغط للتعليم كمقروء'}</span>
+          </div>
+          ${fsNotifs.map(renderFsNotifCard).join('')}
+        </div>
+      `);
+    }
     if (taskItems.length) {
       sections.push(`
         <div style="margin-bottom:10px;">
@@ -2297,6 +2526,18 @@ class MaydanPreMatchHubUI {
       `);
     }
     listEl.innerHTML = sections.join('');
+
+    listEl.querySelectorAll<HTMLButtonElement>('[data-fs-notif-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const fsId = btn.dataset.fsNotifId || '';
+        if (!fsId) return;
+        const readKey = `${FIRESTORE_NOTIF_PREFIX}${fsId}`;
+        const merged = Array.from(new Set([...this.loadReadNotifs(), readKey]));
+        this.saveReadNotifs(merged);
+        this.renderNotificationsBell();
+        this.renderNotificationsModal();
+      });
+    });
 
     listEl.querySelectorAll<HTMLButtonElement>('[data-notif-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {

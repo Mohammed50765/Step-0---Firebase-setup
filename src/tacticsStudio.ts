@@ -167,6 +167,12 @@ import {
   type RoyalFigurineVisualState,
 } from './tacticsRoyalFigurine';
 import {
+  computeCinematicMobileMetrics,
+  computeMobilePitchFullscreenLayout,
+  isMobileTacticsViewport,
+  shouldShowPosterCornerNumber,
+} from './tacticsMobileResponsive';
+import {
   generateLineupPosterPng,
   downloadLineupPosterPng,
   shareLineupPosterPng,
@@ -1198,6 +1204,7 @@ function applyFigurinePoseToDom(
     jerseyLabel: string;
     tagLabel: string;
     showTag: boolean;
+    tagScale?: number;
     royal?: RoyalFigurineVisualState;
   }
 ): void {
@@ -1441,11 +1448,19 @@ function applyFigurinePoseToDom(
   fig.backForearm.setAttribute('transform', `translate(0, 5.2) rotate(${(-pose.backElbow).toFixed(1)})`);
 
   if (opts.showTag && opts.tagLabel) {
-    const w = clampNum(opts.tagLabel.length * 4.4 + 12, 24, 62);
+    const tagScale = opts.tagScale && opts.tagScale > 1 ? opts.tagScale : 1;
+    const w = clampNum(opts.tagLabel.length * (4.4 * tagScale) + 12 * tagScale, 24 * tagScale, 78);
+    const h = 11 * tagScale;
+    const baseY = royal ? 10.2 : 8.8;
+    const tagY = tagScale > 1 ? baseY + (h - 11) * 0.55 : baseY;
     fig.tagGroup.setAttribute('visibility', 'visible');
-    fig.tagGroup.setAttribute('transform', royal ? 'translate(0, 10.2)' : 'translate(0, 8.8)');
+    fig.tagGroup.setAttribute('transform', `translate(0, ${tagY.toFixed(2)})`);
     fig.tagRect.setAttribute('x', (-w / 2).toFixed(1));
+    fig.tagRect.setAttribute('y', (-h / 2).toFixed(2));
     fig.tagRect.setAttribute('width', w.toFixed(1));
+    fig.tagRect.setAttribute('height', h.toFixed(2));
+    fig.tagText.setAttribute('font-size', (6.4 * tagScale).toFixed(2));
+    fig.tagText.setAttribute('y', (2.3 * tagScale).toFixed(2));
     fig.tagRect.setAttribute(
       'stroke',
       royal
@@ -1599,6 +1614,8 @@ class TacticsStudioController {
 
   // Full-Screen Pro Mode state (shares canonical currentOur/currentOpp/currentBall/sequence/prefs with zero state loss)
   private isProFullscreen = false;
+  private isMobilePitchFullscreen = false;
+  private lastViewportMobileFlag: boolean | null = null;
   private proSection: ProSectionTab = 'formations';
   private proTool: ProBoardTool = 'pointer';
   private proZoomPct = 100;
@@ -1744,6 +1761,9 @@ class TacticsStudioController {
   }
 
   public exitProFullscreen(): void {
+    if (this.isMobilePitchFullscreen) {
+      this.exitMobilePitchFullscreen(true);
+    }
     const overlay = document.getElementById('tacFullscreenOverlay');
     this.isProFullscreen = false;
     this.proMobileDrawer = 'none';
@@ -1758,6 +1778,78 @@ class TacticsStudioController {
     }
     document.body.classList.remove('tac-pro-fullscreen-open');
     this.renderAll();
+  }
+
+  public enterMobilePitchFullscreen(): void {
+    if (typeof window === 'undefined' || !isMobileTacticsViewport(window.innerWidth)) return;
+    if (!this.isProFullscreen) {
+      this.enterProFullscreen();
+    }
+    const overlay = document.getElementById('tacFullscreenOverlay');
+    if (!overlay) return;
+    this.isMobilePitchFullscreen = true;
+    this.proMobileDrawer = 'none';
+    this.proSettingsOpen = false;
+    this.proLibraryOpen = false;
+    this.proMoreOpen = false;
+    overlay.classList.add('is-mobile-pitch-fs');
+    document.body.classList.add('tac-mobile-pitch-fs-open');
+    this.syncMobilePitchFullscreenLayout();
+
+    // Progressive enhancement: request native fullscreen & landscape orientation lock when supported
+    try {
+      const fsTarget = overlay as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+      if (!document.fullscreenElement) {
+        if (typeof fsTarget.requestFullscreen === 'function') {
+          void fsTarget.requestFullscreen().catch(() => {});
+        } else if (typeof fsTarget.webkitRequestFullscreen === 'function') {
+          fsTarget.webkitRequestFullscreen();
+        }
+      }
+      const orient = screen?.orientation as (ScreenOrientation & { lock?: (mode: string) => Promise<void> }) | undefined;
+      if (orient && typeof orient.lock === 'function') {
+        void orient.lock('landscape').catch(() => {});
+      }
+    } catch {
+      // Gracefully fall back to CSS landscape-fill rotation on iOS Safari / browsers without Orientation Lock API
+    }
+
+    this.renderProControlsState();
+    this.renderActiveViewBody();
+  }
+
+  public exitMobilePitchFullscreen(skipRerender = false): void {
+    this.isMobilePitchFullscreen = false;
+    const overlay = document.getElementById('tacFullscreenOverlay');
+    if (overlay) {
+      overlay.classList.remove('is-mobile-pitch-fs', 'is-fs-rotated');
+      overlay.style.removeProperty('--mob-fs-pitch-w');
+    }
+    document.body.classList.remove('tac-mobile-pitch-fs-open');
+    try {
+      const orient = screen?.orientation as (ScreenOrientation & { unlock?: () => void }) | undefined;
+      if (orient && typeof orient.unlock === 'function') {
+        orient.unlock();
+      }
+      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        void document.exitFullscreen().catch(() => {});
+      }
+    } catch {
+      // Ignore unlock/exit errors if browser already exited fullscreen
+    }
+    if (!skipRerender) {
+      this.renderProControlsState();
+      this.renderActiveViewBody();
+    }
+  }
+
+  private syncMobilePitchFullscreenLayout(): void {
+    if (!this.isMobilePitchFullscreen || typeof window === 'undefined') return;
+    const overlay = document.getElementById('tacFullscreenOverlay');
+    if (!overlay) return;
+    const layout = computeMobilePitchFullscreenLayout(window.innerWidth, window.innerHeight);
+    overlay.classList.toggle('is-fs-rotated', layout.rotateToLandscape);
+    overlay.style.setProperty('--mob-fs-pitch-w', `${layout.pitchWidthPx}px`);
   }
 
   private restoreNativeViewports(): void {
@@ -4471,13 +4563,16 @@ class TacticsStudioController {
       : '';
 
     // 2) Update Articulated Metallic Gold & Silver Figurines IN-PLACE (zero DOM recreation per frame)
-    const baseScale = isLandscape
+    const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const mobileMetrics = computeCinematicMobileMetrics(viewportW, isLandscape, this.prefs.size);
+    const rawBaseScale = isLandscape
       ? this.prefs.size === '11v11'
         ? 1.04
         : 1.32
       : this.prefs.size === '11v11'
       ? 0.9
       : 1.18;
+    const baseScale = rawBaseScale * mobileMetrics.figBoost;
     const isInMotionWindow = this.lastRawMoveWindowT > 0.02 && this.lastRawMoveWindowT < 0.98;
     const isMovingNow = !reduced && (this.isPlaying || this.singleStepStopMs !== null || isInMotionWindow) && this.frameIdx > 0;
     const effectiveCam: CinematicCameraAngle = reduced ? 'top' : this.cameraAngle;
@@ -4641,6 +4736,7 @@ class TacticsStudioController {
         jerseyLabel: renderedJersey,
         tagLabel,
         showTag: Boolean(tagLabel) && (!isLandscape || this.proShowNames),
+        tagScale: mobileMetrics.tagScale,
         royal: royalState,
       });
       fig.root.setAttribute('data-player-id', pl ? pl.id : '');
@@ -5830,15 +5926,17 @@ class TacticsStudioController {
         if (pl && this.prefs.setPieces.freeKickId === pl.id) badges.push('🎯');
 
         const pos = mapSlotToBoardPct(s, this.isProFullscreen);
+        const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1024;
+        const showCornerNum = shouldShowPosterCornerNumber(Boolean(photo), showNums, viewportW);
         const fallbackAvatar = pl ? (showNums ? '#' + escapeHtml(String(pl.jersey || '★')) : '★') : '+';
         return `<button type="button" data-assign-slot="${idx}" ${pl ? 'draggable="true"' : ''} class="poster-node ${this.prefs.size === '11v11' ? 'compact' : ''}" style="left:${pos.x}%;top:${pos.y}%;">
-          <div class="poster-avatar ${pl ? 'filled' : ''}">
+          <div class="poster-avatar ${pl ? 'filled' : ''} ${photo ? 'has-photo' : 'no-photo'}">
             ${
               photo
                 ? `<img src="${photo}" alt="${escapeHtml(pl?.name || '')}" />`
                 : `<span>${fallbackAvatar}</span>`
             }
-            ${pl && showNums ? `<span class="poster-num">${escapeHtml(String(pl.jersey || '★'))}</span>` : ''}
+            ${pl && showCornerNum ? `<span class="poster-num">${escapeHtml(String(pl.jersey || '★'))}</span>` : ''}
             ${badges.length ? `<span class="poster-badge">${badges.join('')}</span>` : ''}
           </div>
           ${showNames ? `<div class="poster-name">${pl ? escapeHtml(firstWord(pl.name)) : escapeHtml(s.short)}</div>` : ''}
@@ -7538,6 +7636,16 @@ class TacticsStudioController {
     if (playBtn) playBtn.classList.toggle('is-playing', this.isPlaying);
     if (playLbl) playLbl.textContent = this.isPlaying ? 'إيقاف مؤقت' : 'تشغيل الخطة';
 
+    const mobFsPlayLbl = document.getElementById('tacMobPitchFsPlayLbl');
+    if (mobFsPlayLbl) {
+      const en = this.studioLang === 'en';
+      mobFsPlayLbl.textContent = this.isPlaying ? (en ? 'Pause' : 'إيقاف') : en ? 'Play' : 'تشغيل';
+    }
+    const mobFsPlayBtn = document.getElementById('btnTacMobilePitchFsPlay');
+    if (mobFsPlayBtn) {
+      mobFsPlayBtn.classList.toggle('hidden', !this.isInteractivePitchMode());
+    }
+
     // Top section tabs
     document.querySelectorAll<HTMLButtonElement>('[data-pro-section]').forEach((btn) => {
       const isAct = btn.dataset.proSection === this.proSection;
@@ -7553,7 +7661,8 @@ class TacticsStudioController {
     });
 
     // Cursor class & Zoom on whichever pitch canvas is currently active in Full-Screen
-    const scaleStr = `scale(${(this.proZoomPct / 100).toFixed(2)})`;
+    // Skip inline transform override when mobile pitch fullscreen CSS controls landscape rotation
+    const scaleStr = this.isMobilePitchFullscreen ? '' : `scale(${(this.proZoomPct / 100).toFixed(2)})`;
     const stage = document.getElementById('tacProPitchCanvasWrap');
     if (stage) {
       stage.dataset.tool = this.proTool;
@@ -8239,8 +8348,54 @@ class TacticsStudioController {
   private bindProFullscreenEvents(): void {
     // Back / Exit Fullscreen
     document.getElementById('btnTacProBack')?.addEventListener('click', () => this.exitProFullscreen());
+
+    // Mobile-only Pitch Corner Fullscreen triggers & Exit / Play controls
+    document.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest?.('[data-mob-pitch-fs]');
+      if (!btn) return;
+      e.stopPropagation();
+      this.enterMobilePitchFullscreen();
+    });
+    document.getElementById('btnTacMobilePitchFsExit')?.addEventListener('click', () => {
+      this.exitMobilePitchFullscreen();
+    });
+    document.getElementById('btnTacMobilePitchFsPlay')?.addEventListener('click', () => {
+      if (!this.isInteractivePitchMode()) {
+        this.viewMode = 'studio';
+        this.renderAll();
+      }
+      if (this.isPlaying) this.pause();
+      else this.play();
+      this.renderProControlsState();
+    });
+
+    const handleViewportChange = () => {
+      if (typeof window === 'undefined') return;
+      const nowMobile = isMobileTacticsViewport(window.innerWidth);
+      if (this.isMobilePitchFullscreen) {
+        if (!nowMobile) {
+          this.exitMobilePitchFullscreen();
+        } else {
+          this.syncMobilePitchFullscreenLayout();
+        }
+      }
+      if (this.lastViewportMobileFlag !== null && this.lastViewportMobileFlag !== nowMobile) {
+        this.renderActiveViewBody();
+      }
+      this.lastViewportMobileFlag = nowMobile;
+    };
+    if (typeof window !== 'undefined') {
+      this.lastViewportMobileFlag = isMobileTacticsViewport(window.innerWidth);
+      window.addEventListener('resize', handleViewportChange, { passive: true });
+      window.addEventListener('orientationchange', handleViewportChange, { passive: true });
+    }
+
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.isProFullscreen) {
+        if (this.isMobilePitchFullscreen) {
+          this.exitMobilePitchFullscreen();
+          return;
+        }
         if (this.proSettingsOpen || this.proLibraryOpen || this.proMoreOpen) {
           this.proSettingsOpen = false;
           this.proLibraryOpen = false;

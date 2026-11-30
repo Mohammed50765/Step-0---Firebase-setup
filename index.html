@@ -8568,6 +8568,10 @@
                 <div class="tac-pitch-inner">
                   <svg id="tacPitchSvg" class="tac-svg" viewBox="0 0 360 520" role="img" aria-label="ملعب الاستوديو التكتيكي التفاعلي"></svg>
                   <canvas id="tacXrayCanvas" class="xray-overlay-canvas hidden" aria-hidden="true"></canvas>
+                  <button type="button" id="btnTacInlinePitchFs" data-mob-pitch-fs="1" class="tac-mob-pitch-fs-btn" title="عرض الملعب بملء الشاشة على الجوال" aria-label="عرض الملعب بملء الشاشة على الجوال" data-i18n-title="tac.mobilePitchFsTitle" data-i18n-aria-label="tac.mobilePitchFsTitle">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                    <span data-i18n="tac.mobilePitchFs">ملء الشاشة</span>
+                  </button>
                 </div>
                 <div id="tacPitchCallout" class="tac-pitch-callout hidden" role="status" aria-live="polite">
                   <div class="tac-pitch-callout-head">
@@ -8721,6 +8725,10 @@
               <div id="tacPosterField" class="tac-board-field">
                 <div id="tacPosterBoard" class="tac-board-nodes-layer"></div>
                 <svg id="tacPosterOverlaySvg" class="tac-pro-board-overlay-svg hidden" viewBox="0 0 860 520" xmlns="http://www.w3.org/2000/svg"></svg>
+                <button type="button" data-mob-pitch-fs="1" class="tac-mob-pitch-fs-btn" title="عرض الملعب بملء الشاشة على الجوال" aria-label="عرض الملعب بملء الشاشة على الجوال" data-i18n-title="tac.mobilePitchFsTitle" data-i18n-aria-label="tac.mobilePitchFsTitle">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                  <span data-i18n="tac.mobilePitchFs">ملء الشاشة</span>
+                </button>
               </div>
               <button type="button" id="btnExportPosterPng" class="btn-emerald" style="width:100%;margin-bottom:8px;" data-i18n="tac.exportPosterBtn">📸 تصدير بوستر التشكيلة الرسمية PNG (2x Retina)</button>
             </div>
@@ -8745,6 +8753,10 @@
                 <svg id="tacFifaLinksSvg" class="chem-svg" aria-hidden="true"></svg>
                 <div id="tacFifaBoard"></div>
                 <svg id="tacFifaOverlaySvg" class="tac-pro-board-overlay-svg hidden" viewBox="0 0 860 520" xmlns="http://www.w3.org/2000/svg"></svg>
+                <button type="button" data-mob-pitch-fs="1" class="tac-mob-pitch-fs-btn" title="عرض الملعب بملء الشاشة على الجوال" aria-label="عرض الملعب بملء الشاشة على الجوال" data-i18n-title="tac.mobilePitchFsTitle" data-i18n-aria-label="tac.mobilePitchFsTitle">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                  <span data-i18n="tac.mobilePitchFs">ملء الشاشة</span>
+                </button>
               </div>
               <div class="tac-legend-bar">
                 <span class="tac-legend-item"><span class="tac-dot-swatch" style="background:#FACC15;"></span> <span data-i18n="tac.legendGoldChem">تناغم ذهبي متوهّج</span></span>
@@ -10117,16 +10129,52 @@
   </div>
 
   <!-- STEP 5ب: NOTIFICATION CENTER MODAL -->
-  <div id="notifModal" class="modal-bg hidden">
+  <div id="notifModal" class="modal-bg hidden" role="dialog" aria-modal="true" aria-labelledby="notifModalTitle">
     <div class="card modal-box" style="max-width:460px;">
-      <div class="row between" style="margin-bottom:10px;">
-        <h3 style="margin:0;" data-i18n="notif.title">🔔 مركز التنبيهات</h3>
+      <div class="row between" style="margin-bottom:10px;gap:6px;">
+        <h3 id="notifModalTitle" style="margin:0;" data-i18n="notif.title">🔔 مركز التنبيهات</h3>
         <div class="row" style="gap:6px;">
+          <button id="btnOpenAdminPushModal" type="button" class="maydan-admin-push-trigger" title="إرسال إشعار للجميع (للمدير)" aria-label="لوحة إرسال الإشعارات للمدير">
+            <span aria-hidden="true">🔐</span>
+            <span id="btnOpenAdminPushLabel">المدير</span>
+          </button>
           <button id="btnMarkAllNotifsRead" type="button" class="icon-btn" style="font-size:0.72rem;" data-i18n="notif.markAll">✓ الكل مقروء</button>
           <button id="closeNotifModal" type="button" class="icon-btn" aria-label="إغلاق" data-i18n-aria-label="common.close">✕</button>
         </div>
       </div>
+      <div id="notifPushBar"></div>
       <div id="notifModalList"></div>
+    </div>
+  </div>
+
+  <!-- ADMIN WEB PUSH & IN-APP BROADCAST MODAL -->
+  <div id="adminPushModal" class="modal-bg hidden" role="dialog" aria-modal="true" aria-labelledby="adminPushModalTitle">
+    <div class="card modal-box maydan-admin-push-modal">
+      <div class="maydan-admin-push-header">
+        <div class="maydan-admin-push-header__text">
+          <h3 id="adminPushModalTitle" style="margin:0;font-size:1rem;color:#F2D675;">📢 إرسال إشعار للجميع</h3>
+          <div id="adminPushModalSubtitle" class="muted" style="font-size:0.72rem;margin-top:3px;line-height:1.4;">للمدير فقط — يُحفظ في جرس التطبيق ويُرسل لشاشات الجوال</div>
+        </div>
+        <button id="closeAdminPushModal" type="button" class="icon-btn maydan-admin-push-close" aria-label="إغلاق" data-i18n-aria-label="common.close">✕</button>
+      </div>
+      <form id="adminPushForm" novalidate>
+        <div class="maydan-admin-push-field">
+          <label id="lblAdminPushSecret" for="adminPushSecret">كلمة سر المدير (ADMIN_PUSH_SECRET)</label>
+          <input id="adminPushSecret" type="password" autocomplete="off" placeholder="أدخل كلمة سر المدير..." required />
+        </div>
+        <div class="maydan-admin-push-field">
+          <label id="lblAdminPushTitle" for="adminPushTitle">عنوان الإشعار</label>
+          <input id="adminPushTitle" type="text" maxlength="120" placeholder="مثال: موعد مباراة اليوم ⚽" required />
+        </div>
+        <div class="maydan-admin-push-field">
+          <label id="lblAdminPushBody" for="adminPushBody">نص الإشعار</label>
+          <textarea id="adminPushBody" rows="3" maxlength="600" placeholder="اكتب تفاصيل الإشعار هنا..." required></textarea>
+        </div>
+        <button id="btnSendAdminPush" type="submit" class="maydan-admin-push-submit">
+          إرسال للجميع
+        </button>
+      </form>
+      <div id="adminPushStatus" class="maydan-admin-push-status hidden" role="status" aria-live="polite"></div>
     </div>
   </div>
 
@@ -10343,8 +10391,22 @@
         <div id="tacProPitchCanvasWrap" class="tac-pro-pitch-wrap" data-tool="pointer">
           <svg id="tacProPitchSvg" class="tac-pro-pitch-svg" viewBox="0 0 860 520" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Horizontal Tactics Pitch"></svg>
           <canvas id="tacProXrayCanvas" class="xray-overlay-canvas hidden" aria-hidden="true"></canvas>
+          <button type="button" id="btnTacMobilePitchFs" data-mob-pitch-fs="1" class="tac-mob-pitch-fs-btn" title="عرض الملعب بملء الشاشة على الجوال" aria-label="عرض الملعب بملء الشاشة على الجوال" data-i18n-title="tac.mobilePitchFsTitle" data-i18n-aria-label="tac.mobilePitchFsTitle">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            <span data-i18n="tac.mobilePitchFs">ملء الشاشة</span>
+          </button>
         </div>
         <div id="tacProNativeHost" class="tac-pro-native-host hidden"></div>
+        <div id="tacMobPitchFsBar" class="tac-mob-fs-bar" role="toolbar" aria-label="أدوات ملء الشاشة" data-i18n-aria-label="tac.mobilePitchFs">
+          <button type="button" id="btnTacMobilePitchFsPlay" class="tac-mob-fs-play-btn" title="تشغيل" data-i18n-title="tac.mobilePitchFsPlay">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            <span id="tacMobPitchFsPlayLbl" data-i18n="tac.mobilePitchFsPlay">تشغيل</span>
+          </button>
+          <button type="button" id="btnTacMobilePitchFsExit" class="tac-mob-fs-exit-btn" title="خروج من ملء الشاشة" aria-label="خروج من ملء الشاشة" data-i18n-title="tac.mobilePitchFsExit" data-i18n-aria-label="tac.mobilePitchFsExit">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            <span data-i18n="tac.mobilePitchFsExit">خروج</span>
+          </button>
+        </div>
       </main>
 
       <!-- RIGHT PANEL: Drawing Tools + Collapsible Advanced Tools + Display Switches -->
@@ -11795,7 +11857,7 @@
         [
           'moreSheet', 'inviteSheetModal', 'joinModal', 'createTeamModal', 'teamOnboardingModal',
           'privacyNoticeModal', 'teamSwitcherModal', 'teamSettingsModal', 'migrationWizardModal',
-          'editDisplayNameModal', 'tourModal', 'wipeModal', 'slotModal', 'injModal', 'notifModal',
+          'editDisplayNameModal', 'tourModal', 'wipeModal', 'slotModal', 'injModal', 'notifModal', 'adminPushModal',
           'starsExplorerModal', 'celebrateModal', 'pngPreviewModal'
         ].forEach(hideEl);
       }

@@ -700,6 +700,42 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "playerId", "ownerUid", "teamId", "matchSessionId", "reportId", "roleAtMatch", "pitchMode", "matchResult", "scoreTenths", "xpAwarded", "status", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Broadcast in-app notification stored in /notifications/{notifId} and surfaced in the header notification bell.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "audience": { "type": "string", "enum": ["all"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "url": { "type": "string", "maxLength": 200 },
+        "senderUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "audience", "title", "body", "senderUid", "createdAtMs", "createdAt"]
+    },
+    "PushSubscriptionRecord": {
+      "title": "PushSubscriptionRecord",
+      "description": "User browser/mobile Web Push subscription stored in /push_subscriptions/{subId} for Cloudflare Pages Function push delivery.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "endpoint": { "type": "string", "minLength": 16, "maxLength": 1024, "pattern": "^https://" },
+        "keys": { "type": "object" },
+        "userAgent": { "type": "string", "maxLength": 240 },
+        "lang": { "type": "string", "enum": ["ar", "en"] },
+        "active": { "type": "boolean" },
+        "createdAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "endpoint", "keys", "lang", "active", "createdAtMs", "updatedAtMs", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -922,6 +958,14 @@
     "/teams/{teamId}/evolutionLedger/{entryId}": {
       "schema": { "$ref": "#/entities/EvolutionLedgerEntry" },
       "description": "Team-scoped immutable idempotent match XP audit ledger."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Broadcast notifications displayed in the app header bell (ordered newest first)."
+    },
+    "/push_subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/PushSubscriptionRecord" },
+      "description": "Web Push subscriptions saved per device for mobile push notifications."
     }
   }
 }

@@ -5,7 +5,7 @@
  * - يستخدم Network-First لـ index.html و manifest.webmanifest حتى لا يُحبس المستخدم على نسخة قديمة.
  * - يدعم التحديث الفوري ومسح الكاش الكامل عند تسجيل الخروج أو حذف الحساب.
  */
-const CACHE_VERSION = 'maydan-static-v8';
+const CACHE_VERSION = 'maydan-static-v9';
 const STATIC_ASSETS = [
   '/favicon.ico?v=2',
   '/favicon-32x32.png?v=2',
@@ -160,6 +160,91 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => cached);
       return cached || networkFetch;
+    })
+  );
+});
+
+// ==================== WEB PUSH NOTIFICATIONS (RFC 8291 / SAFARI / FCM) ====================
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'ميدان 6v6',
+    body: '',
+    icon: '/pwa-192x192.png?v=2',
+    badge: '/pwa-192x192.png?v=2',
+    url: '/',
+    tag: 'maydan-push',
+  };
+
+  if (event && event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object') {
+        if (typeof parsed.title === 'string' && parsed.title.trim()) {
+          payload.title = parsed.title.trim().slice(0, 120);
+        }
+        if (typeof parsed.body === 'string') {
+          payload.body = parsed.body.trim().slice(0, 600);
+        }
+        if (typeof parsed.icon === 'string' && parsed.icon.startsWith('/')) {
+          payload.icon = parsed.icon;
+        }
+        if (typeof parsed.badge === 'string' && parsed.badge.startsWith('/')) {
+          payload.badge = parsed.badge;
+        }
+        if (typeof parsed.url === 'string' && /^\/[^\s]*$/.test(parsed.url)) {
+          payload.url = parsed.url;
+        }
+        if (typeof parsed.tag === 'string' && parsed.tag.trim()) {
+          payload.tag = parsed.tag.trim().slice(0, 64);
+        }
+      }
+    } catch (_) {
+      try {
+        const text = event.data.text();
+        if (text) payload.body = String(text).slice(0, 600);
+      } catch (__) {
+        // Use fallback payload
+      }
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: payload.icon,
+      badge: payload.badge,
+      tag: payload.tag,
+      renotify: true,
+      dir: 'auto',
+      data: { url: payload.url },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const rawUrl =
+    event.notification && event.notification.data && typeof event.notification.data.url === 'string'
+      ? event.notification.data.url
+      : '/';
+  const safePath = /^\/[^\s]*$/.test(rawUrl) ? rawUrl : '/';
+  const targetUrl = new URL(safePath, self.location.origin).href;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (let i = 0; i < windowClients.length; i++) {
+        const client = windowClients[i];
+        if (client.url && client.url.startsWith(self.location.origin) && 'focus' in client) {
+          if (typeof client.navigate === 'function' && client.url !== targetUrl) {
+            return client.navigate(targetUrl).then((c) => (c ? c.focus() : client.focus())).catch(() => client.focus());
+          }
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
     })
   );
 });

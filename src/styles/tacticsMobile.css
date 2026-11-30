@@ -1,0 +1,552 @@
+/* ==================== TACTICS STUDIO MOBILE-ONLY ENHANCEMENTS (<= 768px) ==================== */
+/* Strictly scoped so Tablet (> 768px) and Desktop layouts remain 100% untouched. */
+
+/* Mobile-only fullscreen corner button & floating fullscreen exit bar: hidden on > 768px */
+.tac-mob-pitch-fs-btn,
+.tac-mob-fs-bar {
+  display: none !important;
+}
+
+@media (max-width: 768px) {
+  /* =====================================================================
+     1) COMPACT TOP MENUS & RECLAIMED VERTICAL SPACE ON MOBILE
+     ===================================================================== */
+  .tac-pro-overlay {
+    padding:
+      max(3px, env(safe-area-inset-top))
+      max(4px, env(safe-area-inset-right))
+      max(3px, env(safe-area-inset-bottom))
+      max(4px, env(safe-area-inset-left)) !important;
+    gap: 4px !important;
+  }
+
+  .tac-pro-topbar {
+    min-height: 38px !important;
+    padding: 3px 6px !important;
+    gap: 4px !important;
+  }
+
+  .tac-pro-brand-crest {
+    width: 28px !important;
+    height: 28px !important;
+    flex-basis: 28px !important;
+  }
+
+  .tac-pro-back-btn,
+  .tac-pro-gear-btn {
+    width: 32px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    flex-basis: 32px !important;
+  }
+
+  .tac-pro-cta-primary,
+  .tac-pro-cta-secondary-gold,
+  .tac-pro-action-subtle {
+    min-height: 32px !important;
+    padding: 0 9px !important;
+    font-size: 0.72rem !important;
+    border-radius: 8px !important;
+  }
+
+  .tac-pro-secbar {
+    min-height: 34px !important;
+    padding: 3px 5px !important;
+    gap: 4px !important;
+  }
+
+  .tac-pro-sec-tab,
+  .tac-pro-mob-btn {
+    min-height: 29px !important;
+    padding: 0 8px !important;
+    font-size: 0.69rem !important;
+    gap: 4px !important;
+    border-radius: 8px !important;
+  }
+
+  .tac-pro-sec-tab svg,
+  .tac-pro-mob-btn svg {
+    width: 13px !important;
+    height: 13px !important;
+  }
+
+  .tac-pro-panel-left,
+  .tac-pro-panel-right {
+    top: calc(82px + env(safe-area-inset-top)) !important;
+    bottom: calc(46px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .tac-pro-stage {
+    padding: 4px 5px !important;
+    border-radius: 14px !important;
+    overflow: hidden !important;
+    isolation: isolate;
+  }
+
+  .tac-pro-view-bar {
+    top: 4px !important;
+    padding: 2px 3px !important;
+    gap: 2px !important;
+  }
+
+  .tac-pro-view-btn {
+    min-height: 26px !important;
+    padding: 0 7px !important;
+    font-size: 0.66rem !important;
+    gap: 3px !important;
+  }
+
+  .tac-pro-view-btn svg {
+    width: 12px !important;
+    height: 12px !important;
+  }
+
+  .tac-pro-live-caption {
+    top: 34px !important;
+    max-width: calc(100% - 14px) !important;
+  }
+
+  .tac-pro-caption-pill {
+    padding: 3px 8px !important;
+    font-size: 0.66rem !important;
+  }
+
+  .tac-pro-native-host {
+    padding: 36px 4px 6px !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+
+  .tac-pro-bottombar {
+    min-height: 38px !important;
+    padding: 3px 5px !important;
+    gap: 3px !important;
+  }
+
+  .tac-pro-dock-btn,
+  .tac-pro-icon-pill,
+  .tac-pro-more-btn {
+    min-height: 32px !important;
+    font-size: 0.68rem !important;
+  }
+
+  .tac-pro-icon-pill {
+    width: 32px !important;
+    min-width: 32px !important;
+  }
+
+  /* Compact Inline Studio Top Controls on Mobile */
+  .tac-phase-bar {
+    gap: 4px !important;
+    margin-bottom: 6px !important;
+  }
+
+  .tac-phase-btn {
+    min-height: 31px !important;
+    padding: 4px 8px !important;
+    font-size: 0.7rem !important;
+  }
+
+  .tac-control-strip {
+    gap: 4px !important;
+    margin-bottom: 6px !important;
+  }
+
+  .tac-options-trigger,
+  .tac-fs-trigger,
+  .tac-xray-btn,
+  .tac-formation-select {
+    min-height: 32px !important;
+    padding: 4px 8px !important;
+    font-size: 0.71rem !important;
+  }
+
+  .tac-view-box {
+    padding: 4px 6px !important;
+  }
+
+  .tac-view-tab {
+    min-height: 30px !important;
+    padding: 4px 7px !important;
+    font-size: 0.69rem !important;
+  }
+
+  .tac-camera-bar,
+  .tac-pro-native-host .tac-camera-bar {
+    padding: 3px 6px !important;
+    gap: 4px !important;
+    margin-bottom: 5px !important;
+  }
+
+  .tac-camera-lbl {
+    font-size: 0.67rem !important;
+  }
+
+  .tac-cam-btn {
+    min-height: 28px !important;
+    padding: 2px 8px !important;
+    font-size: 0.67rem !important;
+  }
+
+  .tac-lab-dock {
+    padding: 6px 8px !important;
+    margin-bottom: 6px !important;
+  }
+
+  .tac-lab-dock-btn {
+    padding: 5px 6px !important;
+    min-height: 36px !important;
+  }
+
+  /* =====================================================================
+     1b) MOBILE PITCH-CORNER "ملء الشاشة" FULLSCREEN BUTTON & MODE
+     ===================================================================== */
+  .tac-mob-pitch-fs-btn {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    position: absolute;
+    top: 7px;
+    left: 7px;
+    z-index: 22;
+    min-height: 27px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(242, 214, 117, 0.78);
+    background: rgba(8, 10, 14, 0.86);
+    color: #F2D675;
+    font-family: inherit;
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65), 0 0 8px rgba(212, 175, 55, 0.16);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .tac-mob-pitch-fs-btn:active {
+    transform: scale(0.96);
+  }
+
+  /* ACTIVE MOBILE FULLSCREEN PITCH FOCUS MODE */
+  .tac-pro-overlay.is-mobile-pitch-fs {
+    padding: 0 !important;
+    gap: 0 !important;
+    background: #040609 !important;
+    grid-template-rows: 1fr !important;
+  }
+
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-topbar,
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-secbar,
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-bottombar,
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-view-bar,
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-live-caption,
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-panel-left,
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-panel-right,
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-mob-pitch-fs-btn,
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-camera-bar,
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-compare-banner,
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-id-banner,
+  .tac-pro-overlay.is-mobile-pitch-fs #tacPitchCallout,
+  .tac-pro-overlay.is-mobile-pitch-fs #tacPosterViewport > .row,
+  .tac-pro-overlay.is-mobile-pitch-fs #btnExportPosterPng,
+  .tac-pro-overlay.is-mobile-pitch-fs #tacFifaViewport > .grid-3,
+  .tac-pro-overlay.is-mobile-pitch-fs #tacFifaViewport .tac-legend-bar {
+    display: none !important;
+  }
+
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-workspace {
+    height: 100dvh !important;
+    width: 100vw !important;
+    display: block !important;
+  }
+
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-stage {
+    width: 100vw !important;
+    height: 100dvh !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: #04070c !important;
+    overflow: hidden !important;
+  }
+
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-native-host {
+    padding: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow: hidden !important;
+  }
+
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-native-host > #tacStudioViewport,
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-native-host > #tacPosterViewport,
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-native-host > #tacFifaViewport {
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  /* Rotate horizontal 860x520 pitch 90deg on portrait phones so it fills the entire screen in Landscape */
+  .tac-pro-overlay.is-mobile-pitch-fs.is-fs-rotated .tac-pro-pitch-wrap,
+  .tac-pro-overlay.is-mobile-pitch-fs.is-fs-rotated .tac-pro-native-host .tac-pitch-stage,
+  .tac-pro-overlay.is-mobile-pitch-fs.is-fs-rotated .tac-pro-native-host .tac-board-field {
+    width: var(--mob-fs-pitch-w, min(calc(100dvh - 24px), calc((100vw - 14px) * 1.6538))) !important;
+    max-width: none !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    transform: rotate(90deg) !important;
+    transform-origin: center center !important;
+  }
+
+  /* Upright landscape maximize when device is already in landscape */
+  .tac-pro-overlay.is-mobile-pitch-fs:not(.is-fs-rotated) .tac-pro-pitch-wrap,
+  .tac-pro-overlay.is-mobile-pitch-fs:not(.is-fs-rotated) .tac-pro-native-host .tac-pitch-stage,
+  .tac-pro-overlay.is-mobile-pitch-fs:not(.is-fs-rotated) .tac-pro-native-host .tac-board-field {
+    width: var(--mob-fs-pitch-w, min(calc(100vw - 24px), calc((100dvh - 18px) * 1.6538))) !important;
+    max-width: none !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    transform: none !important;
+  }
+
+  /* Flatten 3D perspective tilt in fullscreen so rotated pitch fills edge-to-edge cleanly */
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pitch-stage .tac-pitch-inner {
+    transform: none !important;
+  }
+
+  /* Floating Fullscreen Controls Capsule (Exit + Play/Pause) */
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-mob-fs-bar {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+    z-index: 1050;
+    padding: 4px 6px;
+    border-radius: 999px;
+    background: rgba(8, 10, 15, 0.9);
+    border: 1px solid rgba(242, 214, 117, 0.65);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.82);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    direction: rtl;
+  }
+
+  .tac-mob-fs-exit-btn,
+  .tac-mob-fs-play-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 32px;
+    padding: 0 11px;
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .tac-mob-fs-exit-btn {
+    border: 1px solid rgba(248, 113, 113, 0.55);
+    background: rgba(127, 29, 29, 0.55);
+    color: #FEE2E2;
+  }
+
+  .tac-mob-fs-play-btn {
+    border: 1px solid rgba(242, 214, 117, 0.7);
+    background: linear-gradient(135deg, #F2D675, #C99D2E);
+    color: #090A0D;
+  }
+
+  /* =====================================================================
+     2) CINEMATIC MODE ON MOBILE: CALLOUT CARD BELOW PITCH (ZERO OVERLAP)
+     ===================================================================== */
+  #tacPitchStage .tac-pitch-callout,
+  .tac-pro-native-host #tacPitchStage .tac-pitch-callout {
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 10px 0 4px !important;
+    padding: 9px 12px !important;
+    box-sizing: border-box !important;
+    background: rgba(10, 12, 18, 0.94) !important;
+    border: 1px solid rgba(242, 214, 117, 0.52) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55) !important;
+  }
+
+  #tacPitchStage .tac-pitch-callout-title {
+    font-size: 0.8rem !important;
+    white-space: normal !important;
+  }
+
+  #tacPitchStage .tac-pitch-callout-body {
+    display: block !important;
+    -webkit-line-clamp: unset !important;
+    -webkit-box-orient: initial !important;
+    overflow: visible !important;
+    font-size: 0.75rem !important;
+    line-height: 1.52 !important;
+  }
+
+  /* Keep inline playback dock below the moved callout instead of overlapping it */
+  #tacTimelineWrap .tac-playback-dock {
+    margin-top: 8px !important;
+  }
+
+  /* Slightly reduce 3D pitch tilt in cinematic mobile so pitch fills cleanly without clipping */
+  .tac-pro-native-host .tac-pitch-stage.is-cinematic.cam-cinematic .tac-pitch-inner {
+    transform: rotateX(10deg) scale(0.98) !important;
+  }
+
+  /* =====================================================================
+     3) POSTER MODE ON MOBILE: SINGLE CLEAN NUMBER + STRICT CLIPPING
+     ===================================================================== */
+  /* When no photo exists, jersey number already renders inside circle (#10, #7...) — hide duplicate yellow badge */
+  .poster-avatar.no-photo .poster-num {
+    display: none !important;
+  }
+
+  /* When player HAS a photo, keep yellow badge small and neatly tucked at corner */
+  .poster-avatar.has-photo .poster-num {
+    width: 16px !important;
+    height: 16px !important;
+    top: -4px !important;
+    right: -4px !important;
+    font-size: 0.56rem !important;
+    line-height: 1 !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+  }
+
+  .poster-avatar.no-photo {
+    font-size: 0.76rem !important;
+    font-weight: 900 !important;
+    letter-spacing: -0.02em;
+  }
+
+  .tac-pro-native-host .poster-avatar {
+    width: 34px !important;
+    height: 34px !important;
+    font-size: 0.72rem !important;
+  }
+
+  .poster-name {
+    max-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tac-pro-native-host .poster-name {
+    font-size: 0.56rem !important;
+    padding: 1px 5px !important;
+    max-width: 64px !important;
+  }
+
+  /* Strict overflow clipping & layer isolation so zero text ever bleeds behind pitch edges */
+  .tac-board-field,
+  #tacPosterField,
+  #tacFifaField {
+    overflow: hidden !important;
+    isolation: isolate !important;
+    contain: paint !important;
+  }
+
+  .tac-board-nodes-layer,
+  #tacPosterBoard,
+  #tacFifaBoard {
+    position: absolute;
+    inset: 0;
+    overflow: hidden !important;
+  }
+
+  #tacPosterViewport > .row {
+    gap: 4px !important;
+    margin-bottom: 5px !important;
+    flex-wrap: wrap !important;
+  }
+
+  #tacPosterHeaderMeta {
+    font-size: 0.66rem !important;
+    padding: 3px 8px !important;
+  }
+
+  /* =====================================================================
+     4) MAYDAN CARDS ("بطاقات ميدان") ON MOBILE: AUTO-SCALE + CLEAN BOTTOM EDGE
+     ===================================================================== */
+  /* Compact KPI row above FIFA board */
+  #tacFifaViewport > .grid-3 {
+    gap: 5px !important;
+    margin-bottom: 6px !important;
+  }
+
+  #tacFifaViewport > .grid-3 .item-box {
+    padding: 5px 4px !important;
+    border-radius: 10px !important;
+  }
+
+  #tacFifaViewport > .grid-3 .muted {
+    font-size: 0.62rem !important;
+  }
+
+  #tacFifaViewport #tacKpiChem,
+  #tacFifaViewport #tacKpiOvr,
+  #tacFifaViewport #tacKpiAssigned {
+    font-size: 0.88rem !important;
+  }
+
+  /* Auto-scale cards cleanly on mobile Pro horizontal board (zero crowding/collision) */
+  .tac-pro-native-host #tacFifaField .mini-fifa-card {
+    width: 50px !important;
+    padding: 3px 3px 5px !important;
+    transform: translate(-50%, -50%) scale(0.72) !important;
+    transform-origin: center center !important;
+  }
+
+  .tac-pro-native-host #tacFifaField .mini-fifa-card.compact {
+    transform: translate(-50%, -50%) scale(0.58) !important;
+  }
+
+  /* Slightly scale cards on inline vertical board too so 6v6 / 11v11 never crowd */
+  #tacFifaField .mini-fifa-card {
+    transform: translate(-50%, -50%) scale(0.84) !important;
+    transform-origin: center center !important;
+  }
+
+  #tacFifaField .mini-fifa-card.compact {
+    transform: translate(-50%, -50%) scale(0.68) !important;
+  }
+
+  /* Hide legend / clipped caption strip directly below the bottom pitch edge on mobile */
+  #tacFifaViewport .tac-legend-bar {
+    display: none !important;
+  }
+
+  /* Also ensure cards inside mobile fullscreen mode scale up slightly when pitch is huge */
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-native-host #tacFifaField .mini-fifa-card {
+    transform: translate(-50%, -50%) scale(0.95) !important;
+  }
+
+  .tac-pro-overlay.is-mobile-pitch-fs .tac-pro-native-host #tacFifaField .mini-fifa-card.compact {
+    transform: translate(-50%, -50%) scale(0.76) !important;
+  }
+}

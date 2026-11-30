@@ -7,6 +7,8 @@
 import '../styles/designTokens.css';
 import '../styles/tunnelLogin.css';
 import '../styles/iosInstallBanner.css';
+import '../styles/pushNotifications.css';
+import '../styles/tacticsMobile.css';
 import {
   HEX_ICON_NAMES,
   renderHexIconSvg,

@@ -36,6 +36,11 @@ service cloud.firestore {
       return isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
+    function isPlatformPushAdmin() {
+      return isCaptain() ||
+        (isVerifiedUser() && request.auth.token.email == 'ammarfara210@gmail.com');
+    }
+
     function isTeamMember() {
       return isCaptain() ||
         (isVerifiedUser() && exists(/databases/$(database)/documents/players/$(request.auth.uid)));
@@ -2372,6 +2377,37 @@ service cloud.firestore {
       return isValidLibraryArticleForTeam(data, 'main', articleId);
     }
 
+    function isValidAppNotification(d, notifId) {
+      return d.keys().hasOnly(['id', 'audience', 'title', 'body', 'url', 'senderUid', 'senderName', 'createdAtMs', 'createdAt']) &&
+        d.id == notifId &&
+        d.audience == 'all' &&
+        d.title is string && d.title.size() >= 1 && d.title.size() <= 120 &&
+        d.body is string && d.body.size() >= 1 && d.body.size() <= 600 &&
+        (!('url' in d) || (d.url is string && d.url.size() <= 200)) &&
+        d.senderUid == request.auth.uid &&
+        (!('senderName' in d) || (d.senderName is string && d.senderName.size() <= 80)) &&
+        d.createdAtMs is int && d.createdAtMs >= 1000000000000 &&
+        d.createdAt == request.time;
+    }
+
+    function isValidPushSubscription(d, subId) {
+      return d.keys().hasOnly(['id', 'uid', 'endpoint', 'keys', 'userAgent', 'lang', 'active', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt']) &&
+        d.id == subId &&
+        d.uid == request.auth.uid &&
+        d.endpoint is string && d.endpoint.size() >= 16 && d.endpoint.size() <= 1024 &&
+        d['keys'] is map &&
+        d['keys'].keys().hasOnly(['p256dh', 'auth']) &&
+        d['keys'].p256dh is string && d['keys'].p256dh.size() >= 20 && d['keys'].p256dh.size() <= 200 &&
+        d['keys'].auth is string && d['keys'].auth.size() >= 10 && d['keys'].auth.size() <= 100 &&
+        (!('userAgent' in d) || (d.userAgent is string && d.userAgent.size() <= 240)) &&
+        d.lang in ['ar', 'en'] &&
+        d.active is bool &&
+        d.createdAtMs is int && d.createdAtMs >= 1000000000000 &&
+        d.updatedAtMs is int && d.updatedAtMs >= 1000000000000 &&
+        d.createdAt is timestamp &&
+        d.updatedAt == request.time;
+    }
+
     // ==================== 3. SHARED ROOT & LEGACY SINGLE-TEAM COLLECTIONS ====================
 
     // Global platform Spark quota kill-switch (verified users get config; Platform Owner admins/{uid} updates)
@@ -3479,6 +3515,47 @@ service cloud.firestore {
 
         allow delete: if false;
       }
+    }
+
+    // ==================== 5. BROADCAST NOTIFICATIONS & WEB PUSH SUBSCRIPTIONS ====================
+    // In-app broadcast notifications displayed in the header notification bell
+    match /notifications/{notifId} {
+      allow get: if isVerifiedUser() && isValidId(notifId);
+      allow list: if isVerifiedUser() && resource.data.audience == 'all';
+      allow create: if isPlatformPushAdmin() &&
+        isValidId(notifId) &&
+        isValidAppNotification(incoming(), notifId);
+      allow update: if false;
+      allow delete: if isPlatformPushAdmin() && isValidId(notifId);
+    }
+
+    // Device Web Push subscriptions (owner manages own device; admin reads for push dispatch and prunes expired)
+    match /push_subscriptions/{subId} {
+      allow get: if isVerifiedUser() &&
+        isValidId(subId) &&
+        (isPlatformPushAdmin() || (resource != null && existing().uid == request.auth.uid));
+
+      allow list: if isVerifiedUser() &&
+        (resource.data.uid == request.auth.uid || isPlatformPushAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(subId) &&
+        isValidPushSubscription(incoming(), subId) &&
+        incoming().createdAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        resource != null &&
+        isValidId(subId) &&
+        existing().uid == request.auth.uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'endpoint', 'keys', 'userAgent', 'lang', 'active', 'updatedAtMs', 'updatedAt'
+        ]) &&
+        isValidPushSubscription(incoming(), subId);
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(subId) &&
+        (isPlatformPushAdmin() || (resource != null && existing().uid == request.auth.uid));
     }
   }
 }
