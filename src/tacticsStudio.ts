@@ -166,6 +166,14 @@ import {
   resolveSingleBallOwner,
   type RoyalFigurineVisualState,
 } from './tacticsRoyalFigurine';
+import {
+  generateLineupPosterPng,
+  downloadLineupPosterPng,
+  shareLineupPosterPng,
+  shareLineupPosterWhatsApp,
+  type LineupPosterLang,
+  type LineupPosterMatchInfo,
+} from './lineupPosterExporter';
 
 const STUDIO_STORAGE_KEY = 'maydan_tactics_studio_v1';
 const SVG_W = 360;
@@ -320,14 +328,22 @@ export interface StudioContext {
     votes?: Record<string, string>;
   };
   setTactics: (next: { formation: string; slots: Record<string, string> }) => void;
-  getTeamSettings: () => { teamName?: string; logo?: string; lineupPermission?: string };
+  getTeamSettings: () => { teamName?: string; teamNameEn?: string; logo?: string; lineupPermission?: string };
+  getMatchContext?: () => LineupPosterMatchInfo | null;
+  getLang?: () => LineupPosterLang;
   isAdmin: () => boolean;
   canPublishLineup?: () => boolean;
   onPublishLineup?: (next: { formation: string; slots: Record<string, string> }) => Promise<void> | void;
   onVoteLineup?: (vote: 'approve' | 'swap') => Promise<void> | void;
   isFirebaseMode: () => boolean;
   openSlotPicker: (slotLabel: string, currentPlayerId: string | undefined, onPick: (playerId: string) => void) => void;
-  openPngPreview: (dataUrl: string, blob: Blob | null, fileName: string, title: string) => void;
+  openPngPreview: (
+    dataUrl: string,
+    blob: Blob | null,
+    fileName: string,
+    title: string,
+    meta?: { kind?: 'lineup' | 'card'; shareText?: string }
+  ) => void;
   toast: (msg: string, isErr?: boolean, withUndo?: boolean) => void;
   takeSnapshot: () => void;
 }
@@ -3386,43 +3402,44 @@ class TacticsStudioController {
     }
   }
 
-  // ==================== 2x RETINA OFFICIAL LINEUP POSTER PNG ====================
+  // ==================== OFFICIAL LINEUP POSTER PNG GENERATION & SHARING ====================
 
-  private loadImageSafe(src: string): Promise<HTMLImageElement | null> {
-    return new Promise((resolve) => {
-      if (!src) {
-        resolve(null);
-        return;
-      }
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null);
-      img.src = src;
-    });
+  private resolvePosterLang(): LineupPosterLang {
+    const ctxLang = this.ctx?.getLang ? this.ctx.getLang() : undefined;
+    if (ctxLang === 'en' || ctxLang === 'ar') return ctxLang;
+    return this.studioLang === 'en' ? 'en' : 'ar';
+  }
+
+  public async shareOfficialLineupPoster(): Promise<void> {
+    await this.exportLineupPosterPng();
   }
 
   public async shareLineupOnWhatsApp(): Promise<void> {
-    if (!this.ctx) return;
-    const form = this.getCurrentFormation();
-    const assigned = this.getAssignedPlayersForCurrentFormation();
-    const settings = this.ctx.getTeamSettings();
-    const teamName = settings.teamName || 'فريق السداسي';
-    const lines = [
-      `⚽ *تشكيلة ${teamName} (${form.name})*`,
-      ...form.slots.map((s, idx) => {
-        const pl = assigned[idx];
-        return `• ${s.label}: ${pl ? `${pl.name}${pl.jersey ? ` (#${pl.jersey})` : ''}` : 'غير محدد'}`;
-      }),
-      '— عبر تطبيق ميدان 6v6 🏆',
-    ];
-    const text = lines.join('\n');
     await this.exportLineupPosterPng();
-    const a = document.createElement('a');
-    a.href = `https://wa.me/?text=${encodeURIComponent(text)}`;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.click();
+  }
+
+  public downloadLineupPoster(dataUrl: string, blob: Blob | null, fileName: string): void {
+    downloadLineupPosterPng(dataUrl, blob, fileName);
+  }
+
+  public shareLineupPoster(params: {
+    dataUrl: string;
+    blob: Blob | null;
+    fileName: string;
+    title: string;
+    shareText?: string;
+  }): Promise<'shared' | 'cancelled' | 'downloaded'> {
+    return shareLineupPosterPng(params);
+  }
+
+  public shareLineupPosterOnWhatsApp(params: {
+    dataUrl: string;
+    blob: Blob | null;
+    fileName: string;
+    title: string;
+    shareText: string;
+  }): Promise<'shared' | 'cancelled' | 'whatsapp_fallback'> {
+    return shareLineupPosterWhatsApp(params);
   }
 
   public getCurrentLineupPayload(): { formation: string; slots: Record<string, string> } {
@@ -3436,267 +3453,45 @@ class TacticsStudioController {
 
   private async exportLineupPosterPng(): Promise<void> {
     if (!this.ctx) return;
-    const W = 900;
-    const H = 1280;
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
-    const c = canvas.getContext('2d');
-    if (!c) return;
-
+    const lang = this.resolvePosterLang();
     const form = this.getCurrentFormation();
-    const assigned = this.getAssignedPlayersForCurrentFormation();
-    const chem = computeTeamChemistry(form, assigned, this.ctx?.getPlayerOvr);
+    const players = this.ctx.getPlayers();
+    const snap = this.getActiveLineupSnapshot();
     const settings = this.ctx.getTeamSettings();
-    const teamName = settings.teamName || 'فريق السداسي';
+    const matchInfo = this.ctx.getMatchContext ? this.ctx.getMatchContext() : null;
 
-    // 1. Royal Charcoal Background
-    const bgGrad = c.createLinearGradient(0, 0, W, H);
-    bgGrad.addColorStop(0, '#070709');
-    bgGrad.addColorStop(0.5, '#0f1218');
-    bgGrad.addColorStop(1, '#070709');
-    c.fillStyle = bgGrad;
-    c.fillRect(0, 0, W, H);
+    try {
+      const poster = await generateLineupPosterPng({
+        lang,
+        pitchSize: this.prefs.size,
+        formation: form,
+        players,
+        snapshot: snap,
+        captainId: this.prefs.setPieces.captainId,
+        teamSettings: settings,
+        matchInfo,
+      });
 
-    // Subtle golden stadium rays
-    const rayGrad = c.createRadialGradient(W / 2, 120, 20, W / 2, 120, 520);
-    rayGrad.addColorStop(0, 'rgba(250, 204, 21, 0.24)');
-    rayGrad.addColorStop(1, 'rgba(250, 204, 21, 0)');
-    c.fillStyle = rayGrad;
-    c.fillRect(0, 0, W, 620);
-
-    // Outer Royal Frame
-    c.strokeStyle = 'rgba(250, 204, 21, 0.45)';
-    c.lineWidth = 4;
-    c.strokeRect(24, 24, W - 48, H - 48);
-
-    // 2. Header with Team Name, Badge & Formation
-    c.direction = 'rtl';
-    c.textAlign = 'center';
-    c.fillStyle = '#FACC15';
-    c.font = '900 26px system-ui, "Segoe UI", Tahoma, Arial, sans-serif';
-    c.fillText('التشكيلة الرسمية للمباراة 👑', W / 2, 82);
-
-    c.fillStyle = '#f8fafc';
-    c.font = '900 44px system-ui, "Segoe UI", Tahoma, Arial, sans-serif';
-    c.fillText(teamName, W / 2, 138);
-
-    const realOvrs = assigned
-      .map((pl) => {
-        if (!pl) return null;
-        const ovr = this.ctx?.getPlayerOvr ? this.ctx.getPlayerOvr(pl) : null;
-        return typeof ovr === 'number' && Number.isFinite(ovr) ? Math.round(ovr) : computePlayerOvr(pl);
-      })
-      .filter((v): v is number => typeof v === 'number' && v > 0);
-    const posterAvgOvr = realOvrs.length
-      ? Math.round(realOvrs.reduce((a, b) => a + b, 0) / realOvrs.length)
-      : chem.avgOvr;
-
-    c.fillStyle = '#fde68a';
-    c.font = '700 22px system-ui, "Segoe UI", Tahoma, Arial, sans-serif';
-    c.fillText(
-      isolateLtrTokens(`الخطة: ${form.name} (${this.prefs.size})  •  تقييم ${posterAvgOvr || '--'}  •  تناغم ${chem.totalPct}%`),
-      W / 2,
-      178
-    );
-
-    // Team logo if set
-    const logoUrl = sanitizeImageDataUrl(settings.logo || '', 250000);
-    if (logoUrl) {
-      const logoImg = await this.loadImageSafe(logoUrl);
-      if (logoImg) {
-        c.save();
-        c.beginPath();
-        c.arc(W - 92, 108, 42, 0, Math.PI * 2);
-        c.closePath();
-        c.clip();
-        c.drawImage(logoImg, W - 134, 66, 84, 84);
-        c.restore();
-        c.strokeStyle = '#FACC15';
-        c.lineWidth = 3;
-        c.beginPath();
-        c.arc(W - 92, 108, 42, 0, Math.PI * 2);
-        c.stroke();
-      }
+      this.ctx.openPngPreview(
+        poster.dataUrl,
+        poster.blob,
+        poster.fileName,
+        poster.title,
+        { kind: 'lineup', shareText: poster.shareText }
+      );
+      this.ctx.toast(
+        lang === 'en'
+          ? 'Official lineup poster PNG ready to share ✨'
+          : 'تم تجهيز صورة التشكيلة الرسمية بدقة عالية ✨'
+      );
+    } catch {
+      this.ctx.toast(
+        lang === 'en'
+          ? 'Could not generate the lineup poster image. Please try again.'
+          : 'تعذّر توليد صورة التشكيلة الرسمية. يرجى المحاولة مرة أخرى.',
+        true
+      );
     }
-
-    // 3. Royal Pitch Area
-    const px = 64;
-    const py = 212;
-    const pw = W - 128;
-    const ph = 920;
-
-    const pitchGrad = c.createLinearGradient(px, py, px, py + ph);
-    pitchGrad.addColorStop(0, '#092217');
-    pitchGrad.addColorStop(0.5, '#0f3322');
-    pitchGrad.addColorStop(1, '#081d14');
-    c.fillStyle = pitchGrad;
-    c.fillRect(px, py, pw, ph);
-
-    // Grass stripes
-    const stripes = 10;
-    for (let i = 0; i < stripes; i++) {
-      if (i % 2 === 0) {
-        c.fillStyle = 'rgba(255,255,255,0.032)';
-        c.fillRect(px, py + (ph / stripes) * i, pw, ph / stripes);
-      }
-    }
-
-    // Pitch chalk lines in royal gold-white
-    c.strokeStyle = 'rgba(250, 204, 21, 0.36)';
-    c.lineWidth = 3;
-    c.strokeRect(px, py, pw, ph);
-    // Halfway line & circle
-    c.beginPath();
-    c.moveTo(px, py + ph / 2);
-    c.lineTo(px + pw, py + ph / 2);
-    c.stroke();
-    c.beginPath();
-    c.arc(px + pw / 2, py + ph / 2, 86, 0, Math.PI * 2);
-    c.stroke();
-    // Penalty boxes
-    c.strokeRect(px + pw * 0.22, py, pw * 0.56, 128);
-    c.strokeRect(px + pw * 0.22, py + ph - 128, pw * 0.56, 128);
-
-    // 4. Draw Chemistry Links softly behind players
-    chem.linkResults.forEach((lk) => {
-      const sA = form.slots[lk.a];
-      const sB = form.slots[lk.b];
-      if (!sA || !sB) return;
-      const x1 = px + (sA.x / 100) * pw;
-      const y1 = py + (sA.y / 100) * ph;
-      const x2 = px + (sB.x / 100) * pw;
-      const y2 = py + (sB.y / 100) * ph;
-      c.save();
-      c.beginPath();
-      c.moveTo(x1, y1);
-      c.lineTo(x2, y2);
-      c.lineWidth = lk.level === 'gold' ? 4 : 2.5;
-      c.strokeStyle =
-        lk.level === 'gold'
-          ? 'rgba(250, 204, 21, 0.55)'
-          : lk.level === 'green'
-          ? 'rgba(34, 197, 94, 0.45)'
-          : 'rgba(148, 163, 184, 0.28)';
-      if (lk.level === 'dashed') c.setLineDash([8, 8]);
-      c.stroke();
-      c.restore();
-    });
-
-    // 5. Draw Players on Pitch with Portraits / Jersey Circles
-    const avatarR = this.prefs.size === '11v11' ? 38 : 50;
-    for (let i = 0; i < form.slots.length; i++) {
-      const s = form.slots[i];
-      const pl = assigned[i];
-      const cx = px + (s.x / 100) * pw;
-      const cy = py + (s.y / 100) * ph;
-
-      // Golden glow
-      c.save();
-      const glow = c.createRadialGradient(cx, cy, avatarR * 0.5, cx, cy, avatarR + 22);
-      glow.addColorStop(0, 'rgba(250,204,21,0.34)');
-      glow.addColorStop(1, 'rgba(250,204,21,0)');
-      c.fillStyle = glow;
-      c.beginPath();
-      c.arc(cx, cy, avatarR + 22, 0, Math.PI * 2);
-      c.fill();
-      c.restore();
-
-      // Portrait or Royal disc
-      const cleanPhoto = pl ? sanitizeImageDataUrl(pl.photo || '', 250000) : '';
-      const img = cleanPhoto ? await this.loadImageSafe(cleanPhoto) : null;
-
-      c.save();
-      c.beginPath();
-      c.arc(cx, cy, avatarR, 0, Math.PI * 2);
-      c.closePath();
-      c.fillStyle = pl ? '#171923' : 'rgba(18,19,24,0.78)';
-      c.fill();
-      if (img) {
-        c.clip();
-        const scale = Math.max((avatarR * 2) / img.width, (avatarR * 2) / img.height);
-        const dw = img.width * scale;
-        const dh = img.height * scale;
-        c.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
-      } else {
-        c.fillStyle = pl ? '#FACC15' : '#94a3b8';
-        c.font = `900 ${Math.round(avatarR * 0.72)}px system-ui, sans-serif`;
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        c.fillText(pl ? `#${pl.jersey || '★'}` : s.short, cx, cy + 2);
-      }
-      c.restore();
-
-      // Golden rim
-      c.strokeStyle = pl ? '#FACC15' : 'rgba(250,204,21,0.45)';
-      c.lineWidth = 4;
-      c.beginPath();
-      c.arc(cx, cy, avatarR, 0, Math.PI * 2);
-      c.stroke();
-
-      // Jersey number pill on top-right
-      if (pl) {
-        c.fillStyle = '#FACC15';
-        c.beginPath();
-        c.arc(cx + avatarR * 0.74, cy - avatarR * 0.7, 17, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = '#070709';
-        c.font = '900 16px system-ui, sans-serif';
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        c.fillText(String(pl.jersey || '★'), cx + avatarR * 0.74, cy - avatarR * 0.7 + 1);
-      }
-
-      // Captain / Set-piece tag on top-left
-      if (pl && this.prefs.setPieces.captainId === pl.id) {
-        c.fillStyle = '#22c55e';
-        c.beginPath();
-        c.arc(cx - avatarR * 0.74, cy - avatarR * 0.7, 16, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = '#070709';
-        c.font = '900 15px system-ui, sans-serif';
-        c.fillText('C', cx - avatarR * 0.74, cy - avatarR * 0.7 + 1);
-      }
-
-      // Name plaque under disc
-      const label = pl ? firstWord(pl.name) : s.label;
-      c.textBaseline = 'alphabetic';
-      const boxW = Math.max(104, label.length * 14 + 28);
-      c.fillStyle = 'rgba(7, 7, 9, 0.88)';
-      c.strokeStyle = 'rgba(250, 204, 21, 0.45)';
-      c.lineWidth = 1.6;
-      c.beginPath();
-      const rx = cx - boxW / 2;
-      const ry = cy + avatarR + 8;
-      if (typeof c.roundRect === 'function') {
-        c.roundRect(rx, ry, boxW, 34, 10);
-      } else {
-        c.rect(rx, ry, boxW, 34);
-      }
-      c.fill();
-      c.stroke();
-
-      c.fillStyle = '#f8fafc';
-      c.font = '800 19px system-ui, "Segoe UI", Tahoma, Arial, sans-serif';
-      c.textAlign = 'center';
-      c.fillText(label, cx, cy + avatarR + 31);
-    }
-
-    // 6. Footer Watermark
-    c.fillStyle = '#FACC15';
-    c.font = '800 22px system-ui, "Segoe UI", Tahoma, Arial, sans-serif';
-    c.textAlign = 'center';
-    c.fillText(isolateLtrTokens('ميدان 6v6 — النسخة الملكية  •  الاستوديو التكتيكي الشامل'), W / 2, H - 62);
-
-    const dataUrl = canvas.toDataURL('image/png', 1);
-    const blob: Blob | null = await new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/png', 1));
-    this.ctx.openPngPreview(
-      dataUrl,
-      blob,
-      `maydan-lineup-${this.prefs.size}-${form.id}.png`,
-      `تشكيلة ${teamName} (${form.id})`
-    );
-    this.ctx.toast('تم تجهيز بوستر التشكيلة الرسمية بدقة 2x Retina ✨');
   }
 
   // ==================== ROTATION TIMER ====================

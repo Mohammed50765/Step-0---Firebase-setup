@@ -6,6 +6,8 @@
  * zero club/national badges, zero official signatures, and clear educational disclaimers.
  */
 
+import { getLang, LANG_STORAGE_KEY, setLang } from './i18n';
+
 export type TacticsLang = 'ar' | 'en';
 
 export interface LocalizedText {
@@ -46,29 +48,14 @@ export interface CoachProfile {
   referenceDisclaimer: LocalizedText;
 }
 
-export const TACTICS_LANG_STORAGE_KEY = 'maydan_lang_v1';
+export const TACTICS_LANG_STORAGE_KEY = LANG_STORAGE_KEY;
 
 export function getSavedTacticsLang(): TacticsLang {
-  try {
-    const stored = localStorage.getItem(TACTICS_LANG_STORAGE_KEY);
-    if (stored === 'en' || stored === 'ar') return stored;
-  } catch {
-    // Ignore storage restriction
-  }
-  if (typeof document !== 'undefined' && document.documentElement.lang === 'en') {
-    return 'en';
-  }
-  return 'ar';
+  return getLang();
 }
 
 export function setSavedTacticsLang(lang: TacticsLang): TacticsLang {
-  const normalized: TacticsLang = lang === 'en' ? 'en' : 'ar';
-  try {
-    localStorage.setItem(TACTICS_LANG_STORAGE_KEY, normalized);
-  } catch {
-    // Ignore storage restriction
-  }
-  return normalized;
+  return setLang(lang, { persist: true, applyDom: false, emitEvent: false });
 }
 
 export function pickLoc(text: LocalizedText | undefined, lang: TacticsLang): string {

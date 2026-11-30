@@ -380,6 +380,7 @@ export const AR = {
   'tac.undoPublish': '↩️ تراجع عن النشر',
   'tac.publishAltBtn': 'نشر التشكيلة (زر بديل)',
   'tac.shareWaBtn': '💬 مشاركة على واتساب',
+  'tac.shareLineupBtn': '🖼️ مشاركة التشكيلة',
   'tac.autoSplitBtn': '⚖️ توزيع الحاضرين لفريقين متكافئين تلقائياً',
   'tac.saveOfficialBtn': '💾 حفظ التشكيلة الرسمية للفريق',
   'tac.labAccordionTitle': '🧠 مختبر الذكاء التكتيكي',
@@ -830,6 +831,10 @@ export const AR = {
   'png.desc': 'جاهزة للحفظ في الاستوديو أو المشاركة مباشرة في مجموعة الفريق على واتساب',
   'png.downloadBtn': '⬇️ حفظ الصورة PNG',
   'png.shareBtn': '📤 مشاركة (واتساب)',
+  'png.lineupTitle': '🖼️ التشكيلة الرسمية للمباراة (PNG)',
+  'png.lineupDesc': 'صورة التشكيلة الرسمية جاهزة للمشاركة مباشرة أو الحفظ بدقة عالية',
+  'png.shareNativeBtn': '📤 مشاركة الصورة',
+  'png.shareWaBtn': '💬 واتساب',
 
   // Domain Toasts & Common Feedback
   'toast.saved': 'تم الحفظ بنجاح ✓',
@@ -838,6 +843,77 @@ export const AR = {
   'toast.errorPrefix': 'حدث خطأ:',
   'toast.noPermission': 'ليست لديك صلاحية لتنفيذ هذا الإجراء',
   'toast.offlineSaved': 'تم الحفظ محلياً (سيُزامن عند عودة الاتصال)',
+
+  // Login Static Copy & Logout Confirm
+  'login.meta1': 'تشكيلة 6 ضد 6',
+  'login.meta2': 'مختبر التكتيك',
+  'login.meta3': 'مزامنة مباشرة',
+  'login.demoNote': 'الدعوات والفرق الجماعية المباشرة تتطلب تسجيل الدخول بحساب Google',
+  'login.legalBtn': 'سياسة الخصوصية والشروط والدعم',
+  'login.rememberTitle': 'تذكر تسجيلي على هذا الجهاز الشخصي الموثوق',
+  'login.rememberDesc': 'الوضع الافتراضي ينهي الجلسة عند إغلاق المتصفح لحماية خصوصيتك على الأجهزة المشتركة.',
+  'login.authModeAria': 'طريقة الدخول',
+  'logout.title': 'تسجيل الخروج',
+  'logout.message': 'هل أنت متأكد أنك تريد تسجيل الخروج من حسابك؟',
+  'logout.confirmBtn': 'نعم، تسجيل الخروج',
+  'logout.cancelBtn': 'إلغاء',
+
+  // Canonical Select Option Labels (values remain canonical Arabic in DB)
+  'opt.pos.gk': 'حارس مرمى',
+  'opt.pos.def': 'مدافع',
+  'opt.pos.mid': 'لاعب وسط',
+  'opt.pos.wing': 'جناح',
+  'opt.pos.fwd': 'مهاجم',
+  'opt.pos.none': 'لا يوجد',
+  'opt.foot.right': 'يمين',
+  'opt.foot.left': 'يسار',
+  'opt.foot.both': 'كلتاهما',
+  'opt.res.win': 'فوز',
+  'opt.res.draw': 'تعادل',
+  'opt.res.loss': 'خسارة',
+  'opt.sev.mild': 'خفيفة',
+  'opt.sev.moderate': 'متوسطة',
+  'opt.sev.severe': 'شديدة',
+
+  // Extra Static Labels & Aria
+  'hdr.teamSwitcherBarAria': 'شريط تبديل الفرق',
+  'hdr.googleTeamBarAria': 'خيارات الانضمام للفريق',
+  'sheet.arrow': '←',
+  'team.statusNeeded': 'مطلوب منك',
+  'team.whatsappBtn': '💬 واتساب',
+  'team.nextTasksAria': 'المهام التالية',
+  'team.careerLeaderboardAria': 'صدارة مسيرة الفريق',
+  'tac.fmt.221': '2-2-1 المتوازنة',
+  'tac.fmt.122': '1-2-2 الهجومية',
+  'tac.fmt.212': '2-1-2 صانع الألعاب #10',
+  'tac.fmt.311': '3-1-1 الدفاعية المرتدة',
+  'tac.fmt.131': '1-3-1 الاستحواذ',
+  'tac.sizeDefaultBadge': 'الوضع الافتراضي • بدون تسلل',
+  'tac.coachBadge': '10 مدربين • 6v6 • 7v7 • 11v11',
+  'tac.intelTabsAria': 'أقسام الذكاء التكتيكي',
+  'tac.publishAltTitle': 'بديل سريع للوحة المفاتيح وقارئات الشاشة لنشر التشكيلة',
+  'tacPro.brandTitle': 'ميدان',
+  'tacPro.moreMenuAria': 'أدوات إضافية للاستوديو',
+  'tacPro.undoTitle': 'تراجع (Undo)',
+  'tacPro.redoTitle': 'إعادة (Redo)',
+  'tacPro.zoomOutTitle': 'تصغير الملعب',
+  'tacPro.zoomInTitle': 'تكبير الملعب',
+  'tacPro.zoomFitTitle': 'ملاءمة الملعب 100%',
+  'admin.singleTeamBadge': 'نظام الفريق الواحد',
+  'admin.friendsModeBadge': '🤝 وضع الأصحاب: مفعّل افتراضياً',
+  'admin.approvalEnabledBadge': '🛡️ موافقة الانضمام: مفعّلة',
+  'admin.approvalDisabledBadge': '⚡ الانضمام المباشر: مفعّل',
+  'settings.quotaDevTitle': '📊 عداد القراءات اليومي (Spark مجاني)',
+  'inviteSheet.joinCodeLbl': 'كود الانضمام',
+  'inviteSheet.editCodeTitle': 'تخصيص أو تدوير الكود',
+  'join.refCodePh': 'كود إحالة صديق اختياري (مثل REF-A1B2C3)',
+  'join.goalOptionalPh': 'هدفك الشخصي بالموسم (اختياري)',
+  'join.midRoleLbl': 'دور الوسط (وزن OVR الأولي)',
+  'join.prefFootLbl': 'القدم المفضّلة',
+  'createTeam.instantWarn': '⚠️ تحذير: في وضع الانضمام المباشر سيتمكن أي شخص يملك كود الدعوة من دخول الفريق فوراً دون موافقة يدوية.',
+  'createTeam.joinApprovalOpt': '🛡️ بموافقة المؤسس (موصى به)',
+  'createTeam.lineupAllOpt': 'متاحة للجميع — جو أصدقاء (الافتراضي)',
+  'createTeam.lineupOrgOpt': 'للمؤسس ومنظّمي التشكيلة فقط',
 } as const;
 
 export type I18nKey = keyof typeof AR;
@@ -1205,6 +1281,7 @@ export const EN: Record<I18nKey, string> = {
   'tac.undoPublish': '↩️ Unpublish',
   'tac.publishAltBtn': 'Publish Lineup (Accessible)',
   'tac.shareWaBtn': '💬 Share on WhatsApp',
+  'tac.shareLineupBtn': '🖼️ Share Lineup',
   'tac.autoSplitBtn': '⚖️ Auto-Split Going Players into 2 Balanced Teams',
   'tac.saveOfficialBtn': '💾 Save Official Squad Lineup',
   'tac.labAccordionTitle': '🧠 Tactical Intelligence Lab',
@@ -1655,6 +1732,10 @@ export const EN: Record<I18nKey, string> = {
   'png.desc': 'Ready to save to your gallery or share straight into your squad WhatsApp group',
   'png.downloadBtn': '⬇️ Save PNG Image',
   'png.shareBtn': '📤 Share (WhatsApp)',
+  'png.lineupTitle': '🖼️ Official Matchday Lineup (PNG)',
+  'png.lineupDesc': 'Official lineup poster ready to share directly or save in high resolution',
+  'png.shareNativeBtn': '📤 Share Image',
+  'png.shareWaBtn': '💬 WhatsApp',
 
   // Domain Toasts & Common Feedback
   'toast.saved': 'Saved successfully ✓',
@@ -1663,6 +1744,77 @@ export const EN: Record<I18nKey, string> = {
   'toast.errorPrefix': 'Error:',
   'toast.noPermission': 'You do not have permission for this action',
   'toast.offlineSaved': 'Saved locally (will sync when online)',
+
+  // Login Static Copy & Logout Confirm
+  'login.meta1': '6v6 Squad Lineup',
+  'login.meta2': 'Tactics Lab',
+  'login.meta3': 'Live Sync',
+  'login.demoNote': 'Invites and live multiplayer squads require signing in with Google',
+  'login.legalBtn': 'Privacy Policy, Terms & Support',
+  'login.rememberTitle': 'Remember me on this trusted personal device',
+  'login.rememberDesc': 'By default your session ends when the browser closes to protect shared devices.',
+  'login.authModeAria': 'Sign-in method',
+  'logout.title': 'Sign Out',
+  'logout.message': 'Are you sure you want to sign out of your account?',
+  'logout.confirmBtn': 'Yes, Sign Out',
+  'logout.cancelBtn': 'Cancel',
+
+  // Canonical Select Option Labels (values remain canonical Arabic in DB)
+  'opt.pos.gk': 'Goalkeeper',
+  'opt.pos.def': 'Defender',
+  'opt.pos.mid': 'Midfielder',
+  'opt.pos.wing': 'Winger',
+  'opt.pos.fwd': 'Forward',
+  'opt.pos.none': 'None',
+  'opt.foot.right': 'Right',
+  'opt.foot.left': 'Left',
+  'opt.foot.both': 'Both',
+  'opt.res.win': 'Win',
+  'opt.res.draw': 'Draw',
+  'opt.res.loss': 'Loss',
+  'opt.sev.mild': 'Mild',
+  'opt.sev.moderate': 'Moderate',
+  'opt.sev.severe': 'Severe',
+
+  // Extra Static Labels & Aria
+  'hdr.teamSwitcherBarAria': 'Squad Switcher Bar',
+  'hdr.googleTeamBarAria': 'Squad Join Options',
+  'sheet.arrow': '→',
+  'team.statusNeeded': 'Action Needed',
+  'team.whatsappBtn': '💬 WhatsApp',
+  'team.nextTasksAria': 'Upcoming Tasks',
+  'team.careerLeaderboardAria': 'Squad Career Leaderboard',
+  'tac.fmt.221': '2-2-1 Balanced',
+  'tac.fmt.122': '1-2-2 Attacking',
+  'tac.fmt.212': '2-1-2 Playmaker #10',
+  'tac.fmt.311': '3-1-1 Counter Block',
+  'tac.fmt.131': '1-3-1 Possession',
+  'tac.sizeDefaultBadge': 'Default Mode • No Offside',
+  'tac.coachBadge': '10 Coaches • 6v6 • 7v7 • 11v11',
+  'tac.intelTabsAria': 'Tactical Intelligence Sections',
+  'tac.publishAltTitle': 'Keyboard & screen-reader shortcut to publish lineup',
+  'tacPro.brandTitle': 'MAYDAN',
+  'tacPro.moreMenuAria': 'More Studio Tools',
+  'tacPro.undoTitle': 'Undo',
+  'tacPro.redoTitle': 'Redo',
+  'tacPro.zoomOutTitle': 'Zoom Out Pitch',
+  'tacPro.zoomInTitle': 'Zoom In Pitch',
+  'tacPro.zoomFitTitle': 'Fit Pitch 100%',
+  'admin.singleTeamBadge': 'Single-Team Mode',
+  'admin.friendsModeBadge': '🤝 Friends Mode: On by Default',
+  'admin.approvalEnabledBadge': '🛡️ Join Approval: Enabled',
+  'admin.approvalDisabledBadge': '⚡ Instant Join: Enabled',
+  'settings.quotaDevTitle': '📊 Daily Read Counter (Spark Free)',
+  'inviteSheet.joinCodeLbl': 'Join Code',
+  'inviteSheet.editCodeTitle': 'Customize or rotate code',
+  'join.refCodePh': 'Optional friend referral code (e.g. REF-A1B2C3)',
+  'join.goalOptionalPh': 'Personal season goal (optional)',
+  'join.midRoleLbl': 'Midfield Role (Starting OVR Weight)',
+  'join.prefFootLbl': 'Preferred Foot',
+  'createTeam.instantWarn': '⚠️ Warning: With Instant Join enabled, anyone holding the invite code joins immediately without manual approval.',
+  'createTeam.joinApprovalOpt': '🛡️ Founder Approval (Recommended)',
+  'createTeam.lineupAllOpt': 'Open to All — Friends Mode (Default)',
+  'createTeam.lineupOrgOpt': 'Founder & Designated Organizers Only',
 };
 
 let inMemoryLang: AppLang | null = null;
@@ -1671,19 +1823,30 @@ export function normalizeLang(val: unknown): AppLang {
   return val === 'en' ? 'en' : 'ar';
 }
 
+export function resetLangCacheForTest(): void {
+  inMemoryLang = null;
+}
+
 export function getLang(storage?: Pick<Storage, 'getItem'> | null): AppLang {
-  if (inMemoryLang) return inMemoryLang;
+  if (storage === undefined && inMemoryLang) return inMemoryLang;
   try {
     const store = storage === undefined
       ? (typeof localStorage !== 'undefined' ? localStorage : null)
       : storage;
     const saved = store?.getItem(LANG_STORAGE_KEY);
-    if (saved === 'en' || saved === 'ar') return saved;
+    if (saved === 'en' || saved === 'ar') {
+      if (storage === undefined) inMemoryLang = saved;
+      return saved;
+    }
     const legacy = store?.getItem('maydan_lang');
-    if (legacy === 'en' || legacy === 'ar') return legacy;
+    if (legacy === 'en' || legacy === 'ar') {
+      if (storage === undefined) inMemoryLang = legacy;
+      return legacy;
+    }
   } catch {
     // Ignore storage read restrictions
   }
+  if (storage === undefined) inMemoryLang = 'ar';
   return 'ar';
 }
 
@@ -1724,6 +1887,7 @@ export function applyDomTranslations(root?: Document | Element | null, lang?: Ap
 
     // Update page head metadata cleanly
     if (scope === document) {
+      document.title = t('meta.title', undefined, l);
       const appTitleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
       if (appTitleMeta) appTitleMeta.setAttribute('content', t('meta.appTitle', undefined, l));
       const descMeta = document.querySelector('meta[name="description"]');
@@ -2095,7 +2259,16 @@ export function formatLocalizedError(err: unknown, lang?: AppLang): string {
   return raw;
 }
 
+export function toggleLang(): AppLang {
+  return setLang(getLang() === 'en' ? 'ar' : 'en');
+}
+
 if (typeof window !== 'undefined') {
+  const initialLang = getLang();
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = initialLang;
+    document.documentElement.dir = dirOf(initialLang);
+  }
   (window as unknown as Record<string, unknown>).MaydanI18n = {
     LANG_STORAGE_KEY,
     LANG_CHANGED_EVENT,
@@ -2103,6 +2276,7 @@ if (typeof window !== 'undefined') {
     EN,
     getLang,
     setLang,
+    toggleLang,
     isEn,
     dirOf,
     t,

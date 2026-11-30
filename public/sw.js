@@ -5,14 +5,18 @@
  * - يستخدم Network-First لـ index.html و manifest.webmanifest حتى لا يُحبس المستخدم على نسخة قديمة.
  * - يدعم التحديث الفوري ومسح الكاش الكامل عند تسجيل الخروج أو حذف الحساب.
  */
-const CACHE_VERSION = 'maydan-static-v5';
+const CACHE_VERSION = 'maydan-static-v7';
 const STATIC_ASSETS = [
-  '/icon.svg',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/apple-touch-icon.png',
+  '/favicon.ico',
   '/favicon-32x32.png',
-  '/assets/midan-crest.webp'
+  '/apple-touch-icon.png',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
+  '/pwa-maskable-512x512.png',
+  '/assets/maydan-logo.png',
+  '/assets/lineup-poster/stadium-backdrop.jpg',
+  '/assets/lineup-poster/jersey-outfield.jpg',
+  '/assets/lineup-poster/jersey-gk.jpg'
 ];
 
 const NEVER_CACHE_PATTERNS = [
