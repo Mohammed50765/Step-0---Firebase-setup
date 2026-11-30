@@ -9,6 +9,7 @@
     "ignore": [
       "firebase.json",
       "**/.*",
+      "!.well-known/**",
       "**/node_modules/**",
       "backups/**"
     ],
@@ -25,6 +26,13 @@
           { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" },
           { "key": "X-Content-Type-Options", "value": "nosniff" },
           { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+        ]
+      },
+      {
+        "source": "/.well-known/assetlinks.json",
+        "headers": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Cache-Control", "value": "no-cache" }
         ]
       },
       {

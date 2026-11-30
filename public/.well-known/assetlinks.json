@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "dev.pages.maydan_6v6.twa",
+    "sha256_cert_fingerprints": ["1C:F1:F2:67:5D:00:D4:46:D5:E8:7C:B3:61:B8:B1:8A:64:F3:F4:D5:95:17:00:82:36:60:94:97:7F:23:3D:5B"]
+  }
+}]
