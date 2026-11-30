@@ -50,6 +50,7 @@ export const PRESERVED_DEVICE_PREF_KEYS = new Set<string>([
   'maydan_font_scale',
   'maydan_welcome_guide_seen_v1',
   'maydan_tunnel_sound_pref_v1',
+  'maydan_ios_install_dismissed_v1',
 ]);
 
 /**
@@ -63,6 +64,7 @@ export const STORAGE_POLICY_CLASSIFICATION = {
     'maydan_tactics_muted',
     'maydan_welcome_guide_seen_v1',
     'maydan_tunnel_sound_pref_v1',
+    'maydan_ios_install_dismissed_v1',
     TRUSTED_DEVICE_CACHE_PREF_KEY,
     TRUSTED_DEVICE_AUTH_PREF_KEY,
   ],

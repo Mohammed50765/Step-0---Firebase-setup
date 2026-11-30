@@ -6,6 +6,7 @@
 
 import '../styles/designTokens.css';
 import '../styles/tunnelLogin.css';
+import '../styles/iosInstallBanner.css';
 import {
   HEX_ICON_NAMES,
   renderHexIconSvg,
@@ -35,6 +36,10 @@ import {
   LOGOUT_CONFIRM_COPY,
   getLogoutConfirmCopy,
 } from './logoutConfirm';
+import {
+  IosInstallBannerController,
+  initIosInstallBanner,
+} from './iosInstallBanner';
 
 export interface MaydanDesignGlobal {
   HEX_ICON_NAMES: typeof HEX_ICON_NAMES;
@@ -51,8 +56,10 @@ export interface MaydanDesignGlobal {
   EntryAudioEngine: typeof EntryAudioEngine;
   GyroSheenController: typeof GyroSheenController;
   LogoutConfirmController: typeof LogoutConfirmController;
+  IosInstallBannerController: typeof IosInstallBannerController;
   tunnelEntrance: TunnelApertureController | null;
   logoutConfirm: LogoutConfirmController | null;
+  iosInstallBanner: IosInstallBannerController | null;
 }
 
 declare global {
@@ -77,8 +84,10 @@ const api: MaydanDesignGlobal = {
   EntryAudioEngine,
   GyroSheenController,
   LogoutConfirmController,
+  IosInstallBannerController,
   tunnelEntrance: null,
   logoutConfirm: null,
+  iosInstallBanner: null,
 };
 
 if (typeof window !== 'undefined') {
@@ -117,6 +126,9 @@ if (typeof window !== 'undefined') {
         },
       });
     }
+    if (!api.iosInstallBanner) {
+      api.iosInstallBanner = initIosInstallBanner();
+    }
   };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', runHydration, { once: true });
@@ -150,4 +162,6 @@ export {
   computeTunnelAudioGain,
   hasUpcomingMatchWithinHours,
   TunnelEntranceSessionGuard,
+  IosInstallBannerController,
+  initIosInstallBanner,
 };
