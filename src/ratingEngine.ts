@@ -21,13 +21,13 @@ export type ConfidenceTier = 'low' | 'medium' | 'high';
 
 export const STAT6_KEYS: readonly Stat6Key[] = ['PAC', 'SHO', 'PAS', 'DRI', 'DEF', 'PHY'] as const;
 
-export const STAT6_META: Record<Stat6Key, { key: Stat6Key; labelAr: string; shortLabel: string }> = {
-  PAC: { key: 'PAC', labelAr: 'السرعة', shortLabel: 'سرعة PAC' },
-  SHO: { key: 'SHO', labelAr: 'التسديد', shortLabel: 'تسديد SHO' },
-  PAS: { key: 'PAS', labelAr: 'التمرير', shortLabel: 'تمرير PAS' },
-  DRI: { key: 'DRI', labelAr: 'المراوغة', shortLabel: 'مراوغة DRI' },
-  DEF: { key: 'DEF', labelAr: 'الدفاع / التصدّي', shortLabel: 'دفاع DEF' },
-  PHY: { key: 'PHY', labelAr: 'القوة البدنية', shortLabel: 'لياقة PHY' },
+export const STAT6_META: Record<Stat6Key, { key: Stat6Key; labelAr: string; labelEn: string; shortLabel: string; shortLabelEn: string }> = {
+  PAC: { key: 'PAC', labelAr: 'السرعة', labelEn: 'Pace', shortLabel: 'سرعة PAC', shortLabelEn: 'PAC' },
+  SHO: { key: 'SHO', labelAr: 'التسديد', labelEn: 'Shooting', shortLabel: 'تسديد SHO', shortLabelEn: 'SHO' },
+  PAS: { key: 'PAS', labelAr: 'التمرير', labelEn: 'Passing', shortLabel: 'تمرير PAS', shortLabelEn: 'PAS' },
+  DRI: { key: 'DRI', labelAr: 'المراوغة', labelEn: 'Dribbling', shortLabel: 'مراوغة DRI', shortLabelEn: 'DRI' },
+  DEF: { key: 'DEF', labelAr: 'الدفاع / التصدّي', labelEn: 'Defending', shortLabel: 'دفاع DEF', shortLabelEn: 'DEF' },
+  PHY: { key: 'PHY', labelAr: 'القوة البدنية', labelEn: 'Physical', shortLabel: 'لياقة PHY', shortLabelEn: 'PHY' },
 };
 
 export const CREATION_BUDGET = 360;
@@ -50,13 +50,18 @@ export const PITCH_MODE_MULTIPLIER: Record<PitchMode, number> = {
 export const TRAINING_ISOLATION_NOTE =
   'التمارين الفردية ومهام التحديات وسلاسل الالتزام تمنح XP شارات شخصية فقط، ولا ترفع التقييم الرسمي OVR أو نقاط التطور AP للبطاقة.';
 
+export const TRAINING_ISOLATION_NOTE_EN =
+  'Solo drills, challenges, and consistency streaks grant personal badge XP only and never raise official card OVR or Evolution AP.';
+
 export interface PositionRoleInfo {
   role: PositionRole;
   code: string;
   labelAr: string;
+  labelEn?: string;
   primaryStats: readonly Stat6Key[];
   secondaryStats: readonly Stat6Key[];
   weightSummaryAr: string;
+  weightSummaryEn?: string;
 }
 
 export const POSITION_ROLE_META: Record<PositionRole, PositionRoleInfo> = {
@@ -64,57 +69,71 @@ export const POSITION_ROLE_META: Record<PositionRole, PositionRoleInfo> = {
     role: 'ST',
     code: 'ST',
     labelAr: 'مهاجم (ST)',
+    labelEn: 'Striker (ST)',
     primaryStats: ['SHO', 'DRI', 'PAC'],
     secondaryStats: ['PAS', 'PHY', 'DEF'],
     weightSummaryAr: '70% (تسديد + مراوغة + سرعة) • 30% (تمرير + قوة + دفاع)',
+    weightSummaryEn: '70% (SHO + DRI + PAC) • 30% (PAS + PHY + DEF)',
   },
   CAM: {
     role: 'CAM',
     code: 'CAM',
     labelAr: 'صانع ألعاب (CAM)',
+    labelEn: 'Playmaker (CAM)',
     primaryStats: ['PAS', 'DRI'],
     secondaryStats: ['SHO', 'PAC', 'PHY', 'DEF'],
     weightSummaryAr: '70% (تمرير + مراوغة) • 30% (تسديد + سرعة + قوة + دفاع)',
+    weightSummaryEn: '70% (PAS + DRI) • 30% (SHO + PAC + PHY + DEF)',
   },
   WINGER: {
     role: 'WINGER',
     code: 'RW/LW',
     labelAr: 'جناح هجومي (RW/LW)',
+    labelEn: 'Attacking Winger (RW/LW)',
     primaryStats: ['PAC', 'DRI', 'SHO'],
     secondaryStats: ['PAS', 'PHY', 'DEF'],
     weightSummaryAr: '70% (سرعة + مراوغة + تسديد) • 30% (تمرير + قوة + دفاع)',
+    weightSummaryEn: '70% (PAC + DRI + SHO) • 30% (PAS + PHY + DEF)',
   },
   CAM_WINGER: {
     role: 'CAM_WINGER',
     code: 'CAM',
     labelAr: 'صانع ألعاب / جناح (CAM/RW)',
+    labelEn: 'Playmaker / Winger (CAM/RW)',
     primaryStats: ['PAS', 'DRI'],
     secondaryStats: ['PAC', 'SHO', 'DEF', 'PHY'],
     weightSummaryAr: '70% (تمرير + مراوغة) • 30% (سرعة + تسديد + دفاع + قوة)',
+    weightSummaryEn: '70% (PAS + DRI) • 30% (PAC + SHO + DEF + PHY)',
   },
   CM: {
     role: 'CM',
     code: 'CM',
     labelAr: 'لاعب وسط (CM)',
+    labelEn: 'Central Midfielder (CM)',
     primaryStats: ['PAS', 'DRI', 'PHY'],
     secondaryStats: ['DEF', 'SHO', 'PAC'],
     weightSummaryAr: '70% (تمرير + مراوغة + قوة بدنية) • 30% (دفاع + تسديد + سرعة)',
+    weightSummaryEn: '70% (PAS + DRI + PHY) • 30% (DEF + SHO + PAC)',
   },
   DEF_CB: {
     role: 'DEF_CB',
     code: 'CB',
     labelAr: 'مدافع (DEF/CB)',
+    labelEn: 'Defender (DEF/CB)',
     primaryStats: ['DEF', 'PHY'],
     secondaryStats: ['PAC', 'PAS', 'DRI', 'SHO'],
     weightSummaryAr: '70% (دفاع + قوة بدنية) • 30% (سرعة + تمرير + مراوغة + تسديد)',
+    weightSummaryEn: '70% (DEF + PHY) • 30% (PAC + PAS + DRI + SHO)',
   },
   GK: {
     role: 'GK',
     code: 'GK',
     labelAr: 'حارس مرمى (GK)',
+    labelEn: 'Goalkeeper (GK)',
     primaryStats: ['DEF', 'PHY'],
     secondaryStats: ['PAS', 'PAC'],
     weightSummaryAr: '70% (تصدّيات وتمركز DEF + ردة فعل PHY) • 30% (تمرير PAS + سرعة PAC)',
+    weightSummaryEn: '70% (DEF Shot-Stopping + PHY Reflexes) • 30% (PAS + PAC)',
   },
 };
 
@@ -179,6 +198,7 @@ export interface RealisticCardRatingInput {
   /** Explicitly accepted and ignored in OVR math to prove training isolation. */
   trainingXp?: number;
   trainingStreak?: number;
+  lang?: 'ar' | 'en';
 }
 
 export type SampleMaturity = 'none' | 'early' | 'developing' | 'stable';
@@ -451,8 +471,10 @@ export function mapStats6ToLegacySkills(
 }
 
 export function validateCardCreationBudget(
-  raw: Partial<Record<Stat6Key, unknown>> | null | undefined
+  raw: Partial<Record<Stat6Key, unknown>> | null | undefined,
+  lang: 'ar' | 'en' = 'ar'
 ): BudgetValidationResult {
+  const isEn = lang === 'en';
   const errors: string[] = [];
   const stats6: Stats6 = {
     PAC: STAT6_MIN,
@@ -468,15 +490,22 @@ export function validateCardCreationBudget(
   for (const key of STAT6_KEYS) {
     const rawVal = raw ? raw[key] : undefined;
     const num = Number(rawVal);
+    const statLabel = isEn ? STAT6_META[key].labelEn : STAT6_META[key].labelAr;
     if (!Number.isFinite(num)) {
-      errors.push(`قيمة غير صالحة في ${STAT6_META[key].labelAr} (${key})`);
+      errors.push(
+        isEn ? `Invalid value for ${statLabel} (${key})` : `قيمة غير صالحة في ${statLabel} (${key})`
+      );
       stats6[key] = STAT6_MIN;
       total += STAT6_MIN;
       continue;
     }
     const rounded = Math.round(num);
     if (rounded < STAT6_MIN || rounded > STAT6_MAX) {
-      errors.push(`${STAT6_META[key].labelAr} (${key}) يجب أن تكون بين ${STAT6_MIN} و ${STAT6_MAX}`);
+      errors.push(
+        isEn
+          ? `${statLabel} (${key}) must be between ${STAT6_MIN} and ${STAT6_MAX}`
+          : `${statLabel} (${key}) يجب أن تكون بين ${STAT6_MIN} و ${STAT6_MAX}`
+      );
     }
     stats6[key] = Math.round(clamp(rounded, STAT6_MIN, STAT6_MAX));
     total += rounded;
@@ -484,9 +513,17 @@ export function validateCardCreationBudget(
 
   const remaining = CREATION_BUDGET - total;
   if (remaining > 0) {
-    errors.push(`تبقّى ${remaining} نقطة يجب توزيعها للوصول إلى ${CREATION_BUDGET} نقطة.`);
+    errors.push(
+      isEn
+        ? `${remaining} points remaining to reach ${CREATION_BUDGET} points.`
+        : `تبقّى ${remaining} نقطة يجب توزيعها للوصول إلى ${CREATION_BUDGET} نقطة.`
+    );
   } else if (remaining < 0) {
-    errors.push(`تجاوزت الميزانية بمقدار ${Math.abs(remaining)} نقطة (الحد الأقصى ${CREATION_BUDGET}).`);
+    errors.push(
+      isEn
+        ? `Budget exceeded by ${Math.abs(remaining)} points (max ${CREATION_BUDGET}).`
+        : `تجاوزت الميزانية بمقدار ${Math.abs(remaining)} نقطة (الحد الأقصى ${CREATION_BUDGET}).`
+    );
   }
 
   return {
@@ -818,18 +855,47 @@ export function isVerifiedMatch(match: VerifiedMatchInput | null | undefined): b
   return true;
 }
 
+const TACTICAL_ROLE_WEIGHT_EN: Record<string, string> = {
+  gk_shot_stopper: '70% (DEF Shot-Stopping + PHY Reflexes) + 30% (PAS + PAC)',
+  gk_sweeper_keeper: '70% (DEF Positioning + PAC Sweeping + PHY) + 30% (PAS + DRI)',
+  gk_ball_distributor: '70% (DEF Positioning + PAS Distribution + PHY) + 30% (DRI + PAC)',
+  def_stopper: '70% (DEF + PHY Duels) + 30% (PAC + PAS + Remaining)',
+  def_cover: '70% (DEF + PAC Recovery + PHY) + 30% (PAS + DRI + SHO)',
+  def_ball_playing: '70% (DEF + PAS + DRI Composure) + 30% (PHY + PAC + SHO)',
+  dm_anchor: '70% (DEF + PHY + PAS) + 30% (DRI + PAC + SHO)',
+  dm_ball_winner: '70% (DEF + PHY + PAC Press) + 30% (PAS + DRI + SHO)',
+  dm_deep_playmaker: '70% (PAS + DRI + DEF Positioning) + 30% (PHY + PAC + SHO)',
+  cm_box_to_box: '70% (PHY + PAS + DRI + DEF) + 30% (PAC + SHO)',
+  cm_tempo_controller: '70% (PAS + DRI + PHY) + 30% (DEF + PAC + SHO)',
+  cam_free_10: '70% (PAS + DRI Control) + 30% (SHO + PAC + PHY + DEF)',
+  cam_advanced_creator: '70% (DRI + PAS + SHO) + 30% (PAC + PHY + DEF)',
+  cam_shadow_playmaker: '70% (SHO + DRI + PAS) + 30% (PAC + PHY + DEF)',
+  wing_inverted: '70% (DRI + SHO + PAC) + 30% (PAS + PHY + DEF)',
+  wing_touchline: '70% (PAC + DRI + PAS) + 30% (SHO + PHY + DEF)',
+  wing_wide_creator: '70% (PAS + DRI Control) + 30% (PAC + SHO + PHY + DEF)',
+  wing_pressing: '70% (PAC + PHY + DRI) + 30% (DEF + SHO + PAS)',
+  st_poacher: '70% (SHO + PAC + DRI) + 30% (PHY + PAS + DEF)',
+  st_false_9: '70% (PAS + DRI + SHO) + 30% (PAC + PHY + DEF)',
+  st_mobile_forward: '70% (PAC + SHO + DRI) + 30% (PHY + PAS + DEF)',
+  st_pressing_forward: '70% (PHY + SHO + PAC) + 30% (DEF + DRI + PAS)',
+  st_linkup_striker: '70% (PHY Hold-Up + SHO + PAS Link) + 30% (DRI + PAC + DEF)',
+};
+
 export function computeRealisticCardRating(
   input: RealisticCardRatingInput
 ): RealisticCardRatingResult {
+  const isEn = input.lang === 'en';
   const role = resolvePositionRole(input.primaryPos, input.roleOverride);
   const baseRoleInfo = POSITION_ROLE_META[role];
   const tacWeights = input.tacticalRoleId ? TACTICAL_ROLE_WEIGHT_MAP[input.tacticalRoleId] : undefined;
+  const tacWeightEn = input.tacticalRoleId ? TACTICAL_ROLE_WEIGHT_EN[input.tacticalRoleId] : undefined;
   const roleInfo: PositionRoleInfo = tacWeights
     ? {
         ...baseRoleInfo,
         primaryStats: tacWeights.primary,
         secondaryStats: tacWeights.secondary,
-        weightSummaryAr: tacWeights.weightSummaryAr,
+        weightSummaryAr: isEn && tacWeightEn ? tacWeightEn : tacWeights.weightSummaryAr,
+        weightSummaryEn: tacWeightEn,
       }
     : baseRoleInfo;
 
@@ -922,16 +988,24 @@ export function computeRealisticCardRating(
   const maturityWeight = windowCount > 0 ? Math.min(1, safeDivide(windowCount, ROLLING_WINDOW_MIN, 0)) : 0;
 
   let sampleMaturity: SampleMaturity = 'none';
-  let sampleMaturityLabel = 'تقييم أولي فقط — لم تُوثّق مباريات بعد';
+  let sampleMaturityLabel = isEn
+    ? 'Baseline Rating Only — No Verified Matches Yet'
+    : 'تقييم أولي فقط — لم تُوثّق مباريات بعد';
   if (windowCount >= ROLLING_WINDOW_MIN) {
     sampleMaturity = 'stable';
-    sampleMaturityLabel = `عيّنة مستقرة (${windowCount}/${ROLLING_WINDOW_MAX} مباريات موثّقة)`;
+    sampleMaturityLabel = isEn
+      ? `Stable Sample (${windowCount}/${ROLLING_WINDOW_MAX} Verified Matches)`
+      : `عيّنة مستقرة (${windowCount}/${ROLLING_WINDOW_MAX} مباريات موثّقة)`;
   } else if (windowCount >= 3) {
     sampleMaturity = 'developing';
-    sampleMaturityLabel = `عيّنة قيد الاستقرار (${windowCount}/${ROLLING_WINDOW_MIN} مباريات)`;
+    sampleMaturityLabel = isEn
+      ? `Developing Sample (${windowCount}/${ROLLING_WINDOW_MIN} Matches)`
+      : `عيّنة قيد الاستقرار (${windowCount}/${ROLLING_WINDOW_MIN} مباريات)`;
   } else if (windowCount >= 1) {
     sampleMaturity = 'early';
-    sampleMaturityLabel = `عيّنة مبكّرة (${windowCount}/${ROLLING_WINDOW_MIN} — قفزات محدودة لحماية العدالة)`;
+    sampleMaturityLabel = isEn
+      ? `Early Sample (${windowCount}/${ROLLING_WINDOW_MIN} — Capped Jumps for Fairness)`
+      : `عيّنة مبكّرة (${windowCount}/${ROLLING_WINDOW_MIN} — قفزات محدودة لحماية العدالة)`;
   }
 
   // Explicit Confidence % (0..100) based on sample size, peer coverage, data completeness, and captain rating
@@ -960,8 +1034,13 @@ export function computeRealisticCardRating(
   const confidencePct = Math.round(clamp(rawConfidence, 10, 100));
   const confidenceTier: ConfidenceTier =
     confidencePct >= 75 ? 'high' : confidencePct >= 45 ? 'medium' : 'low';
-  const confidenceLabelAr =
-    confidenceTier === 'high'
+  const confidenceLabelAr = isEn
+    ? confidenceTier === 'high'
+      ? `High Confidence (${confidencePct}%) — Backed by Verified Matches & Complete Data`
+      : confidenceTier === 'medium'
+        ? `Medium Confidence (${confidencePct}%) — Accuracy Grows with More Verified Matches`
+        : `Low Confidence (${confidencePct}%) — Early Baseline Sample`
+    : confidenceTier === 'high'
       ? `ثقة عالية (${confidencePct}%) — مستند إلى مباريات موثّقة وبيانات مكتملة`
       : confidenceTier === 'medium'
         ? `ثقة متوسطة (${confidencePct}%) — تزداد الدقة مع مزيد من المباريات الموثّقة`
@@ -1013,7 +1092,7 @@ export function computeRealisticCardRating(
   let formArrow: FormArrow = 'flat';
   let formIcon = '➖';
   let formSymbol = '▬';
-  let formLabel = 'مستقر';
+  let formLabel = isEn ? 'Steady' : 'مستقر';
   let formDelta = 0;
 
   if (matchBreakdowns.length >= 1) {
@@ -1029,64 +1108,91 @@ export function computeRealisticCardRating(
       formArrow = 'up';
       formIcon = '🟢';
       formSymbol = '▲';
-      formLabel = 'صاعد';
+      formLabel = isEn ? 'Rising' : 'صاعد';
     } else if (formDelta <= -4) {
       formArrow = 'down';
       formIcon = '🔴';
       formSymbol = '▼';
-      formLabel = 'نازل';
+      formLabel = isEn ? 'Dipping' : 'نازل';
     }
   }
 
-  // Transparent, auditable Arabic explanations for every card state
+  // Transparent, auditable explanations for every card state
+  const roleLabel = isEn ? (roleInfo.labelEn || roleInfo.labelAr) : roleInfo.labelAr;
   const explanationReasons: string[] = [];
   explanationReasons.push(
-    `الطبقة 1 (القدرة الأساسية ${baseOvr}): موزون بمركز ${roleInfo.labelAr} (70% أساسي + 30% ثانوي) من ميزانية 360 نقطة.`
+    isEn
+      ? `Layer 1 (Base Ability ${baseOvr}): Weighted for ${roleLabel} (70% primary + 30% secondary) from a 360-point budget.`
+      : `الطبقة 1 (القدرة الأساسية ${baseOvr}): موزون بمركز ${roleLabel} (70% أساسي + 30% ثانوي) من ميزانية 360 نقطة.`
   );
   if (usedEvolutionLayer) {
     explanationReasons.push(
-      evolutionDelta > 0
-        ? `الطبقة 4 (تطور اللاعب ${effectiveOvr} / +${evolutionDelta}): ترقية دائمة من نقاط التطور AP المكتسبة عبر المباريات الرسمية دون ازدواجية احتساب.`
-        : `الطبقة 4 (تطور اللاعب ${effectiveOvr}): لم تُصرف نقاط تطور إضافية بعد — تتطور البطاقة عبر كسب XP الموثّق وتحويله إلى AP.`
+      isEn
+        ? evolutionDelta > 0
+          ? `Layer 4 (Player Evolution ${effectiveOvr} / +${evolutionDelta}): Permanent upgrades from AP earned in official verified matches with zero double-counting.`
+          : `Layer 4 (Player Evolution ${effectiveOvr}): No extra AP spent yet — earn verified match XP to unlock AP upgrades.`
+        : evolutionDelta > 0
+          ? `الطبقة 4 (تطور اللاعب ${effectiveOvr} / +${evolutionDelta}): ترقية دائمة من نقاط التطور AP المكتسبة عبر المباريات الرسمية دون ازدواجية احتساب.`
+          : `الطبقة 4 (تطور اللاعب ${effectiveOvr}): لم تُصرف نقاط تطور إضافية بعد — تتطور البطاقة عبر كسب XP الموثّق وتحويله إلى AP.`
     );
   }
   if (windowCount === 0) {
     explanationReasons.push(
-      'الطبقة 2 (تقييم المباريات): بانتظار تسجيل مباريات موثّقة — التقييم الأولي نقطة بداية فقط.'
+      isEn
+        ? 'Layer 2 (Match Rating): Waiting for verified matches — initial rating is a baseline only.'
+        : 'الطبقة 2 (تقييم المباريات): بانتظار تسجيل مباريات موثّقة — التقييم الأولي نقطة بداية فقط.'
     );
   } else {
     const peerUsedCount = matchBreakdowns.filter((b) => b.usedPeerVote).length;
-    const peerNote = peerUsedCount > 0 ? ' + تصويت زملاء جماعي (30%)' : '';
-    const capNote = captainRatingNormalized !== null ? ` + تقييم الكابتن (${Number(rawCaptain)}/10)` : '';
+    const peerNote = peerUsedCount > 0
+      ? (isEn ? ' + Collective Peer Vote (30%)' : ' + تصويت زملاء جماعي (30%)')
+      : '';
+    const capNote = captainRatingNormalized !== null
+      ? (isEn ? ` + Captain Rating (${Number(rawCaptain)}/10)` : ` + تقييم الكابتن (${Number(rawCaptain)}/10)`)
+      : '';
     explanationReasons.push(
-      `الطبقة 2 (الأداء ${performanceLayerOvr}): معدّل آخر ${windowCount} مباريات موثّقة (${rollingAvgPerformance})${peerNote}${capNote}.`
+      isEn
+        ? `Layer 2 (Performance ${performanceLayerOvr}): Avg of last ${windowCount} verified matches (${rollingAvgPerformance})${peerNote}${capNote}.`
+        : `الطبقة 2 (الأداء ${performanceLayerOvr}): معدّل آخر ${windowCount} مباريات موثّقة (${rollingAvgPerformance})${peerNote}${capNote}.`
     );
   }
   if (!usedEvolutionLayer) {
     if (deltaFromMatches > 0) {
       explanationReasons.push(
-        `ارتفاع تدريجي (+${deltaFromMatches}) بعد تطبيق منحنى تناقص العائد (${diminishing.bracket}) وحماية استقرار العيّنة.`
+        isEn
+          ? `Gradual climb (+${deltaFromMatches}) after diminishing-returns curve (${diminishing.bracket}) and sample-stability guard.`
+          : `ارتفاع تدريجي (+${deltaFromMatches}) بعد تطبيق منحنى تناقص العائد (${diminishing.bracket}) وحماية استقرار العيّنة.`
       );
     } else if (deltaFromMatches < 0) {
       explanationReasons.push(
-        `انخفاض تدريجي (${deltaFromMatches}) لأن الأداء الميداني في النافذة المتحرّكة أقل من التقييم الأساسي.`
+        isEn
+          ? `Gradual dip (${deltaFromMatches}) as rolling match performance is below base rating.`
+          : `انخفاض تدريجي (${deltaFromMatches}) لأن الأداء الميداني في النافذة المتحرّكة أقل من التقييم الأساسي.`
       );
     } else if (windowCount > 0 && !declineApplied) {
       explanationReasons.push(
-        'ثبات البطاقة (±0): أداؤك الميداني متوافق مع مستواك الحالي أو لم تتكوّن بعد نافذة كافية لتغيير كبير.'
+        isEn
+          ? 'Card steady (±0): On-pitch form matches current level or sample window is still stabilizing.'
+          : 'ثبات البطاقة (±0): أداؤك الميداني متوافق مع مستواك الحالي أو لم تتكوّن بعد نافذة كافية لتغيير كبير.'
       );
     }
   }
   if (declineApplied) {
     explanationReasons.push(
-      usedEvolutionLayer
-        ? 'تنبيه الفورمة: آخر 3 مباريات موثّقة متتالية كانت أقل بوضوح من مستواك الحالي.'
-        : 'تراجع واقعي (-1): آخر 3 مباريات موثّقة متتالية كانت أقل بوضوح من مستواك الحالي.'
+      isEn
+        ? usedEvolutionLayer
+          ? 'Form alert: Last 3 consecutive verified matches were noticeably below your current level.'
+          : 'Realistic dip (-1): Last 3 consecutive verified matches were noticeably below your current level.'
+        : usedEvolutionLayer
+          ? 'تنبيه الفورمة: آخر 3 مباريات موثّقة متتالية كانت أقل بوضوح من مستواك الحالي.'
+          : 'تراجع واقعي (-1): آخر 3 مباريات موثّقة متتالية كانت أقل بوضوح من مستواك الحالي.'
     );
   }
   if (windowCount > 0 && windowCount < ROLLING_WINDOW_MIN) {
     explanationReasons.push(
-      `ملاحظة العيّنة: لعبت ${windowCount} من أصل ${ROLLING_WINDOW_MIN} مباريات لازمة للاستقرار الكامل، ومستوى الثقة الحالي ${confidencePct}%.`
+      isEn
+        ? `Sample note: ${windowCount} of ${ROLLING_WINDOW_MIN} matches played for full stability (confidence ${confidencePct}%).`
+        : `ملاحظة العيّنة: لعبت ${windowCount} من أصل ${ROLLING_WINDOW_MIN} مباريات لازمة للاستقرار الكامل، ومستوى الثقة الحالي ${confidencePct}%.`
     );
   }
 
@@ -1123,7 +1229,7 @@ export function computeRealisticCardRating(
     positionRoleInfo: roleInfo,
     stats6,
     isLegacyDerived,
-    trainingNote: TRAINING_ISOLATION_NOTE,
+    trainingNote: isEn ? TRAINING_ISOLATION_NOTE_EN : TRAINING_ISOLATION_NOTE,
     matchBreakdowns,
   };
 }
@@ -1276,10 +1382,20 @@ export interface RespectfulComparisonResult {
   sampleCaution: string;
 }
 
+const COMP_POS_EN: Record<string, string> = {
+  'حارس مرمى': 'Goalkeeper',
+  'مدافع': 'Defender',
+  'لاعب وسط': 'Midfielder',
+  'جناح': 'Winger',
+  'مهاجم': 'Forward',
+};
+
 export function buildRespectfulComparisonSummary(
   pA: { name?: string; primaryPos?: string; stats6?: Partial<Stats6> | null; legacySkills?: Record<string, number> | null; matchesCount?: number },
-  pB: { name?: string; primaryPos?: string; stats6?: Partial<Stats6> | null; legacySkills?: Record<string, number> | null; matchesCount?: number }
+  pB: { name?: string; primaryPos?: string; stats6?: Partial<Stats6> | null; legacySkills?: Record<string, number> | null; matchesCount?: number },
+  lang: 'ar' | 'en' = 'ar'
 ): RespectfulComparisonResult {
+  const isEn = lang === 'en';
   const summarize = (p: typeof pA): ComparisonPlayerSummary => {
     const s6 = hasExplicitStats6(p.stats6)
       ? {
@@ -1293,12 +1409,13 @@ export function buildRespectfulComparisonSummary(
       : deriveStats6FromLegacySkills(p.legacySkills);
     const ranked = STAT6_KEYS.map((k) => ({
       key: k,
-      labelAr: STAT6_META[k].labelAr,
+      labelAr: isEn ? STAT6_META[k].labelEn : STAT6_META[k].labelAr,
       val: s6[k],
     })).sort((a, b) => b.val - a.val);
+    const rawPos = String(p.primaryPos || 'لاعب وسط');
     return {
-      name: String(p.name || 'لاعب'),
-      primaryPos: String(p.primaryPos || 'لاعب وسط'),
+      name: String(p.name || (isEn ? 'Player' : 'لاعب')),
+      primaryPos: isEn ? (COMP_POS_EN[rawPos] || rawPos) : rawPos,
       matchesCount: Math.max(0, Math.round(safeNum(p.matchesCount, 0))),
       strengths: ranked.slice(0, 2),
       focusArea: ranked[ranked.length - 1],
@@ -1307,18 +1424,28 @@ export function buildRespectfulComparisonSummary(
 
   const playerA = summarize(pA);
   const playerB = summarize(pB);
-  const samePosition = playerA.primaryPos === playerB.primaryPos;
-  const contextNote = samePosition
-    ? `مقارنة مباشرة ضمن نفس المركز (${playerA.primaryPos}) — تساعد على إبراز نقاط التميّز وفرص التطوير المتبادل.`
-    : `مقارنة بين مركزين مختلفين (${playerA.primaryPos} مقابل ${playerB.primaryPos}) — لكل مركز دور مختلف في السداسي، فتفوّق مهارة يعكس طبيعة الدور لا الأفضلية المطلقة.`;
+  const samePosition = String(pA.primaryPos || 'لاعب وسط') === String(pB.primaryPos || 'لاعب وسط');
+  const contextNote = isEn
+    ? samePosition
+      ? `Direct comparison within the same position (${playerA.primaryPos}) — highlights strengths and mutual growth areas.`
+      : `Cross-position comparison (${playerA.primaryPos} vs ${playerB.primaryPos}) — each 6v6 role demands different traits.`
+    : samePosition
+      ? `مقارنة مباشرة ضمن نفس المركز (${playerA.primaryPos}) — تساعد على إبراز نقاط التميّز وفرص التطوير المتبادل.`
+      : `مقارنة بين مركزين مختلفين (${playerA.primaryPos} مقابل ${playerB.primaryPos}) — لكل مركز دور مختلف في السداسي، فتفوّق مهارة يعكس طبيعة الدور لا الأفضلية المطلقة.`;
 
   const minMatches = Math.min(playerA.matchesCount, playerB.matchesCount);
   const diffMatches = Math.abs(playerA.matchesCount - playerB.matchesCount);
-  let sampleCaution = 'حجم العيّنة مناسب لقراءة متوازنة بين اللاعبين.';
+  let sampleCaution = isEn
+    ? 'Sample size is balanced for a fair comparison.'
+    : 'حجم العيّنة مناسب لقراءة متوازنة بين اللاعبين.';
   if (minMatches < ROLLING_WINDOW_MIN) {
-    sampleCaution = `تنبيه عيّنة مبكّرة: أحد اللاعبين لعب أقل من ${ROLLING_WINDOW_MIN} مباريات موثّقة، لذا تعتمد القراءة بدرجة أكبر على التوزيع الأولي.`;
+    sampleCaution = isEn
+      ? `Early sample note: at least one player has fewer than ${ROLLING_WINDOW_MIN} verified matches, so baseline stats carry more weight.`
+      : `تنبيه عيّنة مبكّرة: أحد اللاعبين لعب أقل من ${ROLLING_WINDOW_MIN} مباريات موثّقة، لذا تعتمد القراءة بدرجة أكبر على التوزيع الأولي.`;
   } else if (diffMatches >= 4) {
-    sampleCaution = `يوجد فرق في عدد المباريات الموثّقة (${playerA.matchesCount} مقابل ${playerB.matchesCount})، يُنصح بمراعاة ذلك عند القراءة.`;
+    sampleCaution = isEn
+      ? `Match sample gap (${playerA.matchesCount} vs ${playerB.matchesCount} verified matches) — keep experience gap in mind.`
+      : `يوجد فرق في عدد المباريات الموثّقة (${playerA.matchesCount} مقابل ${playerB.matchesCount})، يُنصح بمراعاة ذلك عند القراءة.`;
   }
 
   return { playerA, playerB, samePosition, contextNote, sampleCaution };
@@ -1379,6 +1506,7 @@ const MaydanRatingApi = {
   PITCH_MODE_MULTIPLIER,
   POSITION_ROLE_META,
   TRAINING_ISOLATION_NOTE,
+  TRAINING_ISOLATION_NOTE_EN,
   safeNum,
   clamp,
   safeDivide,

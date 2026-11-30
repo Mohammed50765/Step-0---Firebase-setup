@@ -4,10 +4,12 @@ import {
   buildNotifications,
   buildWhatsAppReminder,
   computeFatigueSignal,
+  computeHomeActionPlan,
   computeNextActionState,
   computePitchSplit,
   findMatchScopedReadiness,
   generateMatchIcs,
+  hasUserReportedForMatchSession,
   resolveMatchScopedAttendance,
 } from './preMatchHub';
 
@@ -222,3 +224,383 @@ test('computeNextActionState shares single priority flow and never treats past-m
   });
   assert.equal(allReady.key, 'tactics');
 });
+
+test('computeHomeActionPlan surfaces pending match confirmation (x/3) for eligible participant and hides it for confirmers & non-participants', () => {
+  const userP2 = { id: 'p2', ownerUid: 'u2', name: 'كريم', seasonGoal: '10 أهداف' };
+  const userP1 = { id: 'p1', ownerUid: 'u1', name: 'يمان', seasonGoal: '10 أهداف' };
+  const userOutsider = { id: 'p9', ownerUid: 'u9', name: 'خارج', seasonGoal: '10 أهداف' };
+
+  const draftSession = {
+    id: 'sess_101',
+    opponent: 'صقور الميدان',
+    date: '2026-11-26',
+    ourScore: 4,
+    oppScore: 2,
+    status: 'draft' as const,
+    participantIds: ['p1', 'p2', 'p3', 'p4'],
+    confirmers: ['p1'],
+    votingOpen: false,
+    createdAtMs: 5000,
+  };
+
+  // Eligible participant who hasn't confirmed yet sees confirm_match with 1/3 progress & direct recordId
+  const p2Plan = computeHomeActionPlan({
+    user: userP2,
+    isCaptain: false,
+    pendingPlayersCount: 0,
+    targetMatchDate: '2026-11-28',
+    attendance: [{ playerId: 'p2', date: '2026-11-28', status: 'جاي' }],
+    readiness: [{ playerId: 'p2', date: '2026-11-27', sleep: 8, fatigue: 8 }],
+    reportsCountForUser: 3,
+    matchSessions: [draftSession],
+  });
+  assert.equal(p2Plan.primary.key, 'confirm_match');
+  assert.equal(p2Plan.primary.status, 'action_required');
+  assert.equal(p2Plan.primary.recordType, 'matchSession');
+  assert.equal(p2Plan.primary.recordId, 'sess_101');
+  assert.equal(p2Plan.primary.progressText, '1/3');
+  assert.equal(p2Plan.primary.targetTab, 'live');
+
+  // Participant who already confirmed sees NO confirm_match task, and sees waiting_match status (with WhatsApp nudge)
+  const p1Plan = computeHomeActionPlan({
+    user: userP1,
+    isCaptain: false,
+    pendingPlayersCount: 0,
+    targetMatchDate: '2026-11-28',
+    attendance: [{ playerId: 'p1', date: '2026-11-28', status: 'جاي' }],
+    readiness: [{ playerId: 'p1', date: '2026-11-27', sleep: 8, fatigue: 8 }],
+    reportsCountForUser: 3,
+    matchSessions: [draftSession],
+  });
+  assert.equal(p1Plan.allItems.some((i) => i.key === 'confirm_match'), false);
+  const waitItem = p1Plan.allItems.find((i) => i.key === 'waiting_match');
+  assert.ok(waitItem);
+  assert.equal(waitItem?.status, 'waiting');
+  assert.equal(waitItem?.progressText, '1/3');
+  assert.ok(waitItem?.waShareText && waitItem.waShareText.includes('1/3'));
+
+  // Non-participant must NEVER be prompted to confirm
+  const outPlan = computeHomeActionPlan({
+    user: userOutsider,
+    isCaptain: false,
+    pendingPlayersCount: 0,
+    targetMatchDate: '2026-11-28',
+    attendance: [{ playerId: 'p9', date: '2026-11-28', status: 'جاي' }],
+    readiness: [{ playerId: 'p9', date: '2026-11-27', sleep: 8, fatigue: 8 }],
+    reportsCountForUser: 3,
+    matchSessions: [draftSession],
+  });
+  assert.equal(outPlan.allItems.some((i) => i.key === 'confirm_match' || i.key === 'waiting_match'), false);
+});
+
+test('computeHomeActionPlan surfaces open secret vote only for eligible non-voters and hides after voting or closure', () => {
+  const userP2 = { id: 'p2', ownerUid: 'u2', name: 'كريم', seasonGoal: 'هدف' };
+  const verifiedOpen = {
+    id: 'sess_vote_1',
+    opponent: 'النمور',
+    date: '2026-11-26',
+    ourScore: 5,
+    oppScore: 3,
+    status: 'verified' as const,
+    participantIds: ['p1', 'p2', 'p3'],
+    confirmers: ['p1', 'p2', 'p3'],
+    votingOpen: true,
+    voterUids: ['p1'],
+    createdAtMs: 8000,
+  };
+
+  // Eligible participant who hasn't voted -> sees secret_vote with openVote=true
+  const openPlan = computeHomeActionPlan({
+    user: userP2,
+    isCaptain: false,
+    pendingPlayersCount: 0,
+    targetMatchDate: '2026-11-28',
+    attendance: [{ playerId: 'p2', date: '2026-11-28', status: 'جاي' }],
+    readiness: [{ playerId: 'p2', date: '2026-11-27', sleep: 8, fatigue: 8 }],
+    reportsCountForUser: 1,
+    reports: [{ id: 'sess_vote_1__p2', playerId: 'p2', matchSessionId: 'sess_vote_1', verified: true }],
+    matchSessions: [verifiedOpen],
+  });
+  assert.equal(openPlan.primary.key, 'secret_vote');
+  assert.equal(openPlan.primary.openVote, true);
+  assert.equal(openPlan.primary.recordId, 'sess_vote_1');
+
+  // After voting (p2 in voterUids) -> secret_vote disappears immediately
+  const votedPlan = computeHomeActionPlan({
+    user: userP2,
+    isCaptain: false,
+    pendingPlayersCount: 0,
+    targetMatchDate: '2026-11-28',
+    attendance: [{ playerId: 'p2', date: '2026-11-28', status: 'جاي' }],
+    readiness: [{ playerId: 'p2', date: '2026-11-27', sleep: 8, fatigue: 8 }],
+    reportsCountForUser: 1,
+    reports: [{ id: 'sess_vote_1__p2', playerId: 'p2', matchSessionId: 'sess_vote_1', verified: true }],
+    matchSessions: [{ ...verifiedOpen, voterUids: ['p1', 'p2'] }],
+  });
+  assert.equal(votedPlan.allItems.some((i) => i.key === 'secret_vote'), false);
+
+  // When voting closed -> secret_vote disappears
+  const closedPlan = computeHomeActionPlan({
+    user: userP2,
+    isCaptain: false,
+    pendingPlayersCount: 0,
+    targetMatchDate: '2026-11-28',
+    attendance: [{ playerId: 'p2', date: '2026-11-28', status: 'جاي' }],
+    readiness: [{ playerId: 'p2', date: '2026-11-27', sleep: 8, fatigue: 8 }],
+    reportsCountForUser: 1,
+    reports: [{ id: 'sess_vote_1__p2', playerId: 'p2', matchSessionId: 'sess_vote_1', verified: true }],
+    matchSessions: [{ ...verifiedOpen, votingOpen: false }],
+  });
+  assert.equal(closedPlan.allItems.some((i) => i.key === 'secret_vote'), false);
+});
+
+test('computeHomeActionPlan surfaces pending teammate report verification only for non-owners who have not yet confirmed', () => {
+  const userP2 = { id: 'p2', ownerUid: 'u2', name: 'كريم', seasonGoal: 'هدف' };
+  const userP1 = { id: 'p1', ownerUid: 'u1', name: 'يمان', seasonGoal: 'هدف' };
+  const pendingRep = {
+    id: 'rep_p1_01',
+    playerId: 'p1',
+    ownerUid: 'u1',
+    playerName: 'يمان',
+    opponent: 'الفرسان',
+    goals: 2,
+    assists: 1,
+    verified: false,
+    confirmedByUids: [] as string[],
+    createdAtMs: 9000,
+  };
+
+  // Teammate P2 sees verify_report task targeting rep_p1_01
+  const p2Plan = computeHomeActionPlan({
+    user: userP2,
+    isCaptain: false,
+    pendingPlayersCount: 0,
+    targetMatchDate: '2026-11-28',
+    attendance: [{ playerId: 'p2', date: '2026-11-28', status: 'جاي' }],
+    readiness: [{ playerId: 'p2', date: '2026-11-27', sleep: 8, fatigue: 8 }],
+    reportsCountForUser: 1,
+    reports: [pendingRep],
+  });
+  assert.equal(p2Plan.primary.key, 'verify_report');
+  assert.equal(p2Plan.primary.recordType, 'report');
+  assert.equal(p2Plan.primary.recordId, 'rep_p1_01');
+
+  // Report owner P1 MUST NOT see verify_report for own report; sees waiting_report info instead
+  const p1Plan = computeHomeActionPlan({
+    user: userP1,
+    isCaptain: false,
+    pendingPlayersCount: 0,
+    targetMatchDate: '2026-11-28',
+    attendance: [{ playerId: 'p1', date: '2026-11-28', status: 'جاي' }],
+    readiness: [{ playerId: 'p1', date: '2026-11-27', sleep: 8, fatigue: 8 }],
+    reportsCountForUser: 1,
+    reports: [pendingRep],
+  });
+  assert.equal(p1Plan.allItems.some((i) => i.key === 'verify_report'), false);
+  const waitRep = p1Plan.allItems.find((i) => i.key === 'waiting_report');
+  assert.ok(waitRep);
+  assert.equal(waitRep?.status, 'waiting');
+
+  // Once P2 confirms (or report is verified), verify_report disappears
+  const confirmedPlan = computeHomeActionPlan({
+    user: userP2,
+    isCaptain: false,
+    pendingPlayersCount: 0,
+    targetMatchDate: '2026-11-28',
+    attendance: [{ playerId: 'p2', date: '2026-11-28', status: 'جاي' }],
+    readiness: [{ playerId: 'p2', date: '2026-11-27', sleep: 8, fatigue: 8 }],
+    reportsCountForUser: 1,
+    reports: [{ ...pendingRep, confirmedByUids: ['u2'], verified: true }],
+  });
+  assert.equal(confirmedPlan.allItems.some((i) => i.key === 'verify_report'), false);
+});
+
+test('hasUserReportedForMatchSession & computeHomeActionPlan prompt report for latest relevant verified match instead of global count === 0', () => {
+  const userP2 = { id: 'p2', ownerUid: 'u2', name: 'كريم', seasonGoal: 'هدف' };
+  const oldSession = {
+    id: 'sess_old',
+    opponent: 'النسور',
+    date: '2026-11-18',
+    status: 'verified' as const,
+    participantIds: ['p1', 'p2', 'p3'],
+    confirmers: ['p1', 'p2', 'p3'],
+    votingOpen: false,
+    createdAtMs: 1000,
+  };
+  const newSession = {
+    id: 'sess_new',
+    opponent: 'الذئاب',
+    date: '2026-11-26',
+    status: 'verified' as const,
+    participantIds: ['p1', 'p2', 'p3'],
+    confirmers: ['p1', 'p2', 'p3'],
+    votingOpen: false,
+    createdAtMs: 9000,
+  };
+
+  // User reported for oldSession (reportsCountForUser = 1), NOT yet for newSession!
+  const oldReport = {
+    id: 'sess_old__p2',
+    playerId: 'p2',
+    ownerUid: 'u2',
+    opponent: 'النسور',
+    matchSessionId: 'sess_old',
+    verified: true,
+    createdAtMs: 1200,
+  };
+  assert.equal(hasUserReportedForMatchSession([oldReport], newSession, userP2), false);
+  assert.equal(hasUserReportedForMatchSession([oldReport], oldSession, userP2), true);
+
+  const planMissingNew = computeHomeActionPlan({
+    user: userP2,
+    isCaptain: false,
+    pendingPlayersCount: 0,
+    targetMatchDate: '2026-11-28',
+    attendance: [{ playerId: 'p2', date: '2026-11-28', status: 'جاي' }],
+    readiness: [{ playerId: 'p2', date: '2026-11-27', sleep: 8, fatigue: 8 }],
+    reportsCountForUser: 1,
+    reports: [oldReport],
+    matchSessions: [oldSession, newSession],
+  });
+  assert.equal(planMissingNew.primary.key, 'report');
+  assert.equal(planMissingNew.primary.selectMatchSessionId, 'sess_new');
+
+  // After submitting report for newSession -> prompt hides automatically!
+  const newReport = {
+    id: 'sess_new__p2',
+    playerId: 'p2',
+    ownerUid: 'u2',
+    opponent: 'الذئاب',
+    matchSessionId: 'sess_new',
+    verified: true,
+    createdAtMs: 9500,
+  };
+  assert.equal(hasUserReportedForMatchSession([oldReport, newReport], newSession, userP2), true);
+  const planDone = computeHomeActionPlan({
+    user: userP2,
+    isCaptain: false,
+    pendingPlayersCount: 0,
+    targetMatchDate: '2026-11-28',
+    attendance: [{ playerId: 'p2', date: '2026-11-28', status: 'جاي' }],
+    readiness: [{ playerId: 'p2', date: '2026-11-27', sleep: 8, fatigue: 8 }],
+    reportsCountForUser: 2,
+    reports: [oldReport, newReport],
+    matchSessions: [oldSession, newSession],
+  });
+  assert.equal(planDone.allItems.some((i) => i.key === 'report'), false);
+});
+
+test('computeHomeActionPlan caps secondary actions to at most 3 and deduplicates IDs', () => {
+  const userP2 = { id: 'p2', ownerUid: 'u2', name: 'كريم' };
+  const plan = computeHomeActionPlan({
+    user: userP2,
+    isCaptain: true,
+    pendingPlayersCount: 2,
+    targetMatchDate: '2026-11-28',
+    attendance: [],
+    readiness: [],
+    reportsCountForUser: 0,
+    matchSessions: [
+      {
+        id: 's_draft',
+        opponent: 'الخصم أ',
+        status: 'draft',
+        participantIds: ['p1', 'p2', 'p3'],
+        confirmers: ['p1'],
+        createdAtMs: 9000,
+      },
+      {
+        id: 's_vote',
+        opponent: 'الخصم ب',
+        status: 'verified',
+        participantIds: ['p1', 'p2', 'p3'],
+        confirmers: ['p1', 'p2', 'p3'],
+        votingOpen: true,
+        voterUids: [],
+        createdAtMs: 8000,
+      },
+    ],
+    reports: [
+      { id: 'r1', playerId: 'p1', ownerUid: 'u1', playerName: 'يمان', opponent: 'الخصم أ', verified: false, confirmedByUids: [] },
+    ],
+  });
+  assert.equal(plan.secondary.length, 3);
+  const allIds = plan.allItems.map((i) => i.id);
+  assert.equal(new Set(allIds).size, allIds.length);
+});
+
+test('buildNotifications separates actionable tasks from informational alerts, keeps unfinished tasks active even if ID is in readIds, and deduplicates', () => {
+  const res = buildNotifications({
+    isCaptain: false,
+    currentUserId: 'p2',
+    currentUserOwnerUid: 'u2',
+    pendingPlayersCount: 2, // Must NOT appear for non-captain
+    pitchSession: { title: 'مباراة الجمعة', matchDate: '2026-11-28', matchTime: '20:30' },
+    hasUserRepliedAttendance: true,
+    fatigueByPlayer: [],
+    userLevel: 3,
+    userXp: 250,
+    readIds: ['task_confirm_match_s1', 'award_lvl_3'],
+    matchSessions: [
+      {
+        id: 's1',
+        opponent: 'الصقور',
+        ourScore: 3,
+        oppScore: 2,
+        status: 'draft',
+        participantIds: ['p1', 'p2', 'p3'],
+        confirmers: ['p1'],
+        createdAtMs: 5000,
+      },
+      {
+        id: 's1', // Duplicate session entry must be deduplicated cleanly
+        opponent: 'الصقور',
+        ourScore: 3,
+        oppScore: 2,
+        status: 'draft',
+        participantIds: ['p1', 'p2', 'p3'],
+        confirmers: ['p1'],
+        createdAtMs: 5000,
+      },
+      {
+        id: 's2',
+        opponent: 'النمور',
+        ourScore: 4,
+        oppScore: 1,
+        status: 'verified',
+        participantIds: ['p1', 'p2', 'p3'],
+        confirmers: ['p1', 'p2', 'p3'],
+        votingOpen: true,
+        voterUids: [],
+        createdAtMs: 6000,
+      },
+    ],
+    reports: [
+      {
+        id: 'rep_1',
+        playerId: 'p1',
+        ownerUid: 'u1',
+        playerName: 'يمان',
+        opponent: 'الصقور',
+        goals: 1,
+        assists: 2,
+        verified: false,
+        confirmedByUids: [],
+      },
+    ],
+  });
+
+  const tasks = res.items.filter((i) => i.kind === 'task');
+  const infos = res.items.filter((i) => i.kind === 'info');
+
+  assert.equal(tasks.length, 3); // confirm match s1 + secret vote s2 + verify rep_1
+  assert.equal(tasks.filter((t) => t.id === 'task_confirm_match_s1').length, 1); // deduplicated
+  assert.equal(infos.some((i) => i.id === 'award_lvl_3' && i.unread === false), true);
+  // Even though 'task_confirm_match_s1' is in readIds, it stays in pendingTaskCount and badgeCount!
+  assert.equal(res.pendingTaskCount, 3);
+  assert.ok(res.badgeCount >= 3);
+  // Tasks are sorted ahead of informational alerts
+  assert.equal(res.items[0].kind, 'task');
+  assert.equal(res.items[res.items.length - 1].kind, 'info');
+});
+

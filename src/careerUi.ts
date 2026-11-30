@@ -6,6 +6,7 @@
  */
 
 import { escapeHtml } from './security';
+import { translatePos } from './i18n';
 import {
   paginateCareerHistory,
   type PlayerCareerSummary,
@@ -194,7 +195,7 @@ export function renderTeamCareerLeaderboardCard(
             <span class="career-lb-rank ${rankClass}" dir="ltr">${row.rank}</span>
             <span class="career-lb-player">
               <span class="career-lb-name">${escapeHtml(displayName)}</span>
-              <span class="career-lb-meta">${row.jersey ? `<bdi dir="ltr">#${escapeHtml(row.jersey)}</bdi> • ` : ''}${row.primaryPos ? `<bdi dir="ltr">${escapeHtml(row.primaryPos)}</bdi> • ` : ''}<bdi dir="ltr">${row.appearances}</bdi> ${isEn ? 'M' : 'م'}</span>
+              <span class="career-lb-meta">${row.jersey ? `<bdi dir="ltr">#${escapeHtml(row.jersey)}</bdi> • ` : ''}${row.primaryPos ? `<bdi dir="${dir}">${escapeHtml(translatePos(row.primaryPos, lang))}</bdi> • ` : ''}<bdi dir="ltr">${row.appearances}</bdi> ${isEn ? 'M' : 'م'}</span>
             </span>
             <span class="career-lb-stat" dir="ltr">
               <strong class="career-lb-val">${val}</strong>
@@ -406,7 +407,7 @@ function renderModalBody(): void {
         <div>
           <div class="career-kicker">MAYDAN PLAYER CAREER</div>
           <h2 class="career-modal-name">${escapeHtml(displayName)} ${summary.jersey ? `<span class="career-modal-jersey" dir="ltr">#${escapeHtml(summary.jersey)}</span>` : ''}</h2>
-          <div class="muted" style="font-size:0.76rem;">${escapeHtml(summary.primaryPos || '')}</div>
+          <div class="muted" style="font-size:0.76rem;">${summary.primaryPos ? escapeHtml(translatePos(summary.primaryPos, activeModalCtx.lang)) : ''}</div>
         </div>
         <button type="button" id="btnClosePlayerCareerModal" class="icon-btn" aria-label="${escapeHtml(isEn ? 'Close career modal' : 'إغلاق سجل المسيرة')}" style="min-height:42px;min-width:42px;">✕</button>
       </div>

@@ -1,3 +1,4 @@
+import type { AppLang } from '../i18n';
 import { clampNumber, type PitchPoint } from './tacticalGeometry';
 import { analyzePassingLanes } from './dominanceXRay';
 
@@ -15,13 +16,15 @@ export interface BlindSideOptionMeta {
   id: BlindSideDecisionId;
   labelAr: string;
   shortAr: string;
+  labelEn: string;
+  shortEn: string;
 }
 
 export const BLIND_SIDE_OPTIONS: BlindSideOptionMeta[] = [
-  { id: 'pass_direct', labelAr: 'تمريرة مباشرة لزميل مفتوح', shortAr: 'تمريرة مباشرة' },
-  { id: 'turn_away', labelAr: 'دوران بعيداً عن جهة الضغط', shortAr: 'دوران بعيداً عن الضغط' },
-  { id: 'wall_pass', labelAr: 'تمريرة جدارية سريعة (ون-تو)', shortAr: 'تمريرة جدارية' },
-  { id: 'shield_feint', labelAr: 'حماية الكرة / تمويه لكسب ثانية', shortAr: 'حماية / تمويه' },
+  { id: 'pass_direct', labelAr: 'تمريرة مباشرة لزميل مفتوح', shortAr: 'تمريرة مباشرة', labelEn: 'Direct pass to open teammate', shortEn: 'Direct Pass' },
+  { id: 'turn_away', labelAr: 'دوران بعيداً عن جهة الضغط', shortAr: 'دوران بعيداً عن الضغط', labelEn: 'Turn away from pressure', shortEn: 'Turn Away' },
+  { id: 'wall_pass', labelAr: 'تمريرة جدارية سريعة (ون-تو)', shortAr: 'تمريرة جدارية', labelEn: 'Quick wall-pass (one-two)', shortEn: 'Wall Pass' },
+  { id: 'shield_feint', labelAr: 'حماية الكرة / تمويه لكسب ثانية', shortAr: 'حماية / تمويه', labelEn: 'Shield ball / feint to buy time', shortEn: 'Shield / Feint' },
 ];
 
 export interface BlindSideScenario {
@@ -80,7 +83,9 @@ interface ScenarioTemplate {
   baseKey: string;
   minLevel: BlindSideDifficulty;
   titleAr: string;
+  titleEn: string;
   promptAr: string;
+  promptEn: string;
   our: PitchPoint[];
   opp: PitchPoint[];
   carrierIdx: number;
@@ -89,6 +94,7 @@ interface ScenarioTemplate {
   bestDecision: BlindSideDecisionId;
   acceptableDecision?: BlindSideDecisionId;
   explanationAr: string;
+  explanationEn: string;
   mistakeCategoryOnWrong: BlindSideMistakeType;
   blindPressSide: -1 | 1;
 }
@@ -98,7 +104,9 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     baseKey: 'rear_press_open_turn',
     minLevel: 1,
     titleAr: 'ضغط صامت من الكتف الأيمن',
+    titleEn: 'Blind-Side Press from Right Shoulder',
     promptAr: 'تستلم الكرة بظهرك في الوسط — ركّز أين يضغط الخصم قبل إخفائه.',
+    promptEn: 'Receiving back-to-goal centrally — scan where pressure comes from before it hides.',
     our: [
       { x: 50, y: 90 },
       { x: 26, y: 74 },
@@ -121,6 +129,7 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     bestDecision: 'turn_away',
     acceptableDecision: 'shield_feint',
     explanationAr: 'المدافع يندفع من جهتك اليمنى الخلفية؛ الدوران باللمسة الأولى للجهة اليسرى المفتوحة يكسر ضغطه فوراً.',
+    explanationEn: 'The defender surges from your right rear shoulder; a first-touch turn into the open left space breaks the press immediately.',
     mistakeCategoryOnWrong: 'blind_side_press',
     blindPressSide: 1,
   },
@@ -128,7 +137,9 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     baseKey: 'wide_overload_direct_pass',
     minLevel: 1,
     titleAr: 'انطلاق الجناح في المساحة الخالية',
+    titleEn: 'Winger Bursting into Open Space',
     promptAr: 'قبل استلام التمريرة، افحص الجبهة المعاكسة لترى المسار المفتوح.',
+    promptEn: 'Before receiving, scan the far flank to spot the open passing lane.',
     our: [
       { x: 50, y: 90 },
       { x: 32, y: 73 },
@@ -151,6 +162,7 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     bestDecision: 'pass_direct',
     acceptableDecision: 'wall_pass',
     explanationAr: 'الخصم تكتّل على طرفك وترك الجناح العكسي حراً بالكامل — التمريرة المباشرة تغيّر اللعب وتضرب الضغط.',
+    explanationEn: 'Opponents overloaded your side and left the far winger wide open — a direct switch breaks the press.',
     mistakeCategoryOnWrong: 'missed_open_lane',
     blindPressSide: 1,
   },
@@ -158,7 +170,9 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     baseKey: 'triangle_wall_pass',
     minLevel: 1,
     titleAr: 'كماشة الوسط والمثلث الجداري',
+    titleEn: 'Midfield Trap & Wall-Pass Triangle',
     promptAr: 'خصمان يغلقان التقدم الفردي — ابحث عن زميل قريب للمسة جدارية.',
+    promptEn: 'Two defenders block your dribble — find a close teammate for a quick one-two.',
     our: [
       { x: 50, y: 90 },
       { x: 30, y: 74 },
@@ -181,6 +195,7 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     bestDecision: 'wall_pass',
     acceptableDecision: 'pass_direct',
     explanationAr: 'المدافعان يضغطان من الأمام واليسار، والزميل على يمينك بزاوية 45° مثالي لتمريرة جدارية (ون-تو) تتجاوز الكماشة.',
+    explanationEn: 'Pressers close from the front and flank; your teammate at 45° is ideal for a quick one-two around the trap.',
     mistakeCategoryOnWrong: 'turned_into_trap',
     blindPressSide: -1,
   },
@@ -188,7 +203,9 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     baseKey: 'high_press_shield_feint',
     minLevel: 2,
     titleAr: 'إغلاق كامل لخطوط التمرير',
+    titleEn: 'All Passing Lanes Covered',
     promptAr: 'زملاؤك تحت رقابة لصيقة أثناء الاستلام — ما القرار الأكثر أماناً؟',
+    promptEn: 'Teammates are tightly marked as you receive — what is the safest decision?',
     our: [
       { x: 50, y: 90 },
       { x: 28, y: 72 },
@@ -211,6 +228,7 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     bestDecision: 'shield_feint',
     acceptableDecision: 'turn_away',
     explanationAr: 'خطوط التمرير الأمامية مغلقة في هذه اللحظة؛ حماية الكرة بالجسد مع تمويه سريع تكسب ثانية لفتح زميلك.',
+    explanationEn: 'Forward lanes are temporarily shut; shielding the ball with a quick feint buys a vital second for support to open.',
     mistakeCategoryOnWrong: 'blind_side_press',
     blindPressSide: 1,
   },
@@ -218,7 +236,9 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     baseKey: 'pivot_split_lane',
     minLevel: 2,
     titleAr: 'تمريرة كسر الخط للمهاجم الثابت',
+    titleEn: 'Line-Breaking Pass to Striker',
     promptAr: 'مدافع الخصم يندفع متأخراً ويفتح فجوة في العمق — هل التقطتها؟',
+    promptEn: 'An opponent steps out late and opens a central gap — did you spot it?',
     our: [
       { x: 50, y: 90 },
       { x: 28, y: 76 },
@@ -240,6 +260,7 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     maskedOurIndices: [5],
     bestDecision: 'pass_direct',
     explanationAr: 'انفراج قلبي دفاع الخصم فتح ممراً مباشراً للمهاجم في العمق — التمريرة العمودية المباشرة هي الحل الأخطر.',
+    explanationEn: 'The defenders split wide and opened a direct vertical seam into your striker — the direct forward pass is most lethal.',
     mistakeCategoryOnWrong: 'missed_open_lane',
     blindPressSide: -1,
   },
@@ -247,7 +268,9 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     baseKey: 'blind_double_press_escape',
     minLevel: 3,
     titleAr: 'فخ الضغط المزدوج على الخط',
+    titleEn: 'Double-Team Touchline Trap',
     promptAr: 'نافذة المسح قصيرة جداً — حدّد مخرج الهروب قبل إغلاق الزاوية.',
+    promptEn: 'Very short scan window — spot your escape route before the trap closes.',
     our: [
       { x: 50, y: 90 },
       { x: 34, y: 76 },
@@ -270,6 +293,7 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     bestDecision: 'wall_pass',
     acceptableDecision: 'pass_direct',
     explanationAr: 'الخط الجانبي مغلق من الأمام والخلف؛ اللمسة الجدارية للداخل نحو لاعب الوسط تكسر المصيدة وتفتح العمق.',
+    explanationEn: 'The touchline is sealed ahead and behind; a crisp inside wall-pass to midfield breaks the trap and opens the center.',
     mistakeCategoryOnWrong: 'turned_into_trap',
     blindPressSide: 1,
   },
@@ -277,7 +301,9 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     baseKey: 'counter_press_blind_turn',
     minLevel: 3,
     titleAr: 'ارتداد الخصم السريع بعد افتكاك الكرة',
+    titleEn: 'Immediate Counter-Press After Regain',
     promptAr: 'افتككت الكرة للتو — المساحة خلف كتفك الأيسر مفتوحة أم مغلقة؟',
+    promptEn: 'You just won the ball — is the space behind your shoulder open or closed?',
     our: [
       { x: 50, y: 90 },
       { x: 30, y: 74 },
@@ -300,6 +326,7 @@ const BASE_TEMPLATES: ScenarioTemplate[] = [
     bestDecision: 'turn_away',
     acceptableDecision: 'shield_feint',
     explanationAr: 'الضغط الفوري قادم من يسارك؛ الدوران السريع نحو العمق الأيمن يخرجك من الزحام نحو المساحة الفارغة.',
+    explanationEn: 'Counter-pressure arrives from your blind side; turning away into the opposite pocket clears the crowd cleanly.',
     mistakeCategoryOnWrong: 'blind_side_press',
     blindPressSide: -1,
   },
@@ -318,14 +345,18 @@ function jitterPoint(pt: PitchPoint, rng: () => number, amount = 2.2): PitchPoin
   };
 }
 
-export function getDifficultyTimings(difficulty: BlindSideDifficulty): {
+export function getDifficultyTimings(
+  difficulty: BlindSideDifficulty,
+  lang: AppLang = 'ar'
+): {
   peekMs: number;
   decisionMs: number;
   labelAr: string;
 } {
-  if (difficulty === 1) return { peekMs: 2500, decisionMs: 5500, labelAr: 'أساسي' };
-  if (difficulty === 2) return { peekMs: 1850, decisionMs: 4200, labelAr: 'متوسط' };
-  return { peekMs: 1350, decisionMs: 3200, labelAr: 'متقدم' };
+  const isEn = lang === 'en';
+  if (difficulty === 1) return { peekMs: 2500, decisionMs: 5500, labelAr: isEn ? 'Basic' : 'أساسي' };
+  if (difficulty === 2) return { peekMs: 1850, decisionMs: 4200, labelAr: isEn ? 'Medium' : 'متوسط' };
+  return { peekMs: 1350, decisionMs: 3200, labelAr: isEn ? 'Advanced' : 'متقدم' };
 }
 
 /**
@@ -335,8 +366,10 @@ export function getDifficultyTimings(difficulty: BlindSideDifficulty): {
 export function generateBlindSideScenario(
   difficulty: BlindSideDifficulty,
   recentKeys: string[] = [],
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  lang: AppLang = 'ar'
 ): BlindSideScenario {
+  const isEn = lang === 'en';
   const eligible = BASE_TEMPLATES.filter((t) => t.minLevel <= difficulty);
   const recentSet = new Set(recentKeys.slice(-5));
 
@@ -352,7 +385,7 @@ export function generateBlindSideScenario(
 
   const picked = pool[Math.floor(rng() * pool.length) % pool.length];
   const { tpl, mirrored, key } = picked;
-  const timings = getDifficultyTimings(difficulty);
+  const timings = getDifficultyTimings(difficulty, lang);
 
   const transform = (pt: PitchPoint, idx: number): PitchPoint => {
     const base = mirrored ? mirrorX(pt) : { ...pt };
@@ -371,25 +404,29 @@ export function generateBlindSideScenario(
     opp,
     ball,
     carrierIdx: tpl.carrierIdx,
-  });
+  }, undefined, lang);
   const openCount = laneInfo.lanes.filter((l) => l.status === 'open').length;
 
   const panSide = mirrored ? -tpl.blindPressSide : tpl.blindPressSide;
   const pan = clampNumber(panSide * (difficulty === 3 ? 0.85 : 0.65), -1, 1);
 
+  const rawTitle = isEn ? tpl.titleEn : tpl.titleAr;
   const titleAr = mirrored
-    ? tpl.titleAr.replace('الأيمن', 'الأيسر').replace('الأيسر', 'الأيمن')
-    : tpl.titleAr;
+    ? isEn
+      ? rawTitle.replace(/\bRight\b/g, '__L__').replace(/\bLeft\b/g, 'Right').replace(/__L__/g, 'Left')
+      : rawTitle.replace('الأيمن', '__L__').replace('الأيسر', 'الأيمن').replace('__L__', 'الأيسر')
+    : rawTitle;
 
+  const baseExpl = isEn ? tpl.explanationEn : tpl.explanationAr;
   const explanationAr =
     openCount === 0 && tpl.bestDecision === 'shield_feint'
-      ? `${tpl.explanationAr} (تحليل الخطوط: 0 ممرات آمنة لحظياً).`
-      : tpl.explanationAr;
+      ? `${baseExpl} ${isEn ? '(Lane scan: 0 open lanes right now).' : '(تحليل الخطوط: 0 ممرات آمنة لحظياً).'}`
+      : baseExpl;
 
   return {
     scenarioKey: key,
     titleAr,
-    situationPromptAr: tpl.promptAr,
+    situationPromptAr: isEn ? tpl.promptEn : tpl.promptAr,
     difficulty,
     peekMs: timings.peekMs,
     decisionMs: timings.decisionMs,
@@ -413,8 +450,10 @@ export function generateBlindSideScenario(
 export function evaluateBlindSideDecision(
   scenario: BlindSideScenario,
   chosen: BlindSideDecisionId | null,
-  responseMs: number
+  responseMs: number,
+  lang: AppLang = 'ar'
 ): BlindSideRoundOutcome {
+  const isEn = lang === 'en';
   const safeMs = Math.max(0, Math.round(responseMs));
   if (!chosen) {
     return {
@@ -427,7 +466,9 @@ export function evaluateBlindSideDecision(
       timedOut: true,
       responseMs: safeMs,
       mistakeType: 'timeout',
-      feedbackAr: `انتهى وقت القرار (${(scenario.decisionMs / 1000).toFixed(1)}ث). ${scenario.explanationAr}`,
+      feedbackAr: isEn
+        ? `Decision time expired (${(scenario.decisionMs / 1000).toFixed(1)}s). ${scenario.explanationAr}`
+        : `انتهى وقت القرار (${(scenario.decisionMs / 1000).toFixed(1)}ث). ${scenario.explanationAr}`,
     };
   }
 
@@ -442,7 +483,9 @@ export function evaluateBlindSideDecision(
       timedOut: false,
       responseMs: safeMs,
       mistakeType: null,
-      feedbackAr: `قرار ممتاز خلال ${(safeMs / 1000).toFixed(2)}ث ✓ — ${scenario.explanationAr}`,
+      feedbackAr: isEn
+        ? `Great decision in ${(safeMs / 1000).toFixed(2)}s ✓ — ${scenario.explanationAr}`
+        : `قرار ممتاز خلال ${(safeMs / 1000).toFixed(2)}ث ✓ — ${scenario.explanationAr}`,
     };
   }
 
@@ -457,7 +500,9 @@ export function evaluateBlindSideDecision(
       timedOut: false,
       responseMs: safeMs,
       mistakeType: null,
-      feedbackAr: `قرار مقبول وآمن نسبياً، لكن الخيار الأمثل كان أقوى: ${scenario.explanationAr}`,
+      feedbackAr: isEn
+        ? `Safe, acceptable choice — though the optimal play was stronger: ${scenario.explanationAr}`
+        : `قرار مقبول وآمن نسبياً، لكن الخيار الأمثل كان أقوى: ${scenario.explanationAr}`,
     };
   }
 
@@ -471,7 +516,9 @@ export function evaluateBlindSideDecision(
     timedOut: false,
     responseMs: safeMs,
     mistakeType: scenario.mistakeCategoryOnWrong,
-    feedbackAr: `قرار غير مثالي تحت الضغط ✕ — ${scenario.explanationAr}`,
+    feedbackAr: isEn
+      ? `Sub-optimal choice under pressure ✕ — ${scenario.explanationAr}`
+      : `قرار غير مثالي تحت الضغط ✕ — ${scenario.explanationAr}`,
   };
 }
 
@@ -482,7 +529,18 @@ const MISTAKE_LABELS_AR: Record<BlindSideMistakeType, string> = {
   timeout: 'التأخر في اتخاذ القرار قبل نفاد الوقت',
 };
 
-export function summarizeBlindSideSession(outcomes: BlindSideRoundOutcome[]): BlindSideSessionSummary {
+const MISTAKE_LABELS_EN: Record<BlindSideMistakeType, string> = {
+  blind_side_press: 'Missing blind-side pressure from behind the shoulder',
+  missed_open_lane: 'Missing an open passing lane before it closed',
+  turned_into_trap: 'Turning into the pressing trap instead of open space',
+  timeout: 'Hesitating until the decision timer ran out',
+};
+
+export function summarizeBlindSideSession(
+  outcomes: BlindSideRoundOutcome[],
+  lang: AppLang = 'ar'
+): BlindSideSessionSummary {
+  const isEn = lang === 'en';
   const totalRounds = outcomes.length;
   const correctCount = outcomes.filter((o) => o.correct).length;
   const partialCount = outcomes.filter((o) => o.partial).length;
@@ -515,11 +573,12 @@ export function summarizeBlindSideSession(outcomes: BlindSideRoundOutcome[]): Bl
     }
   });
 
+  const mistakeMap = isEn ? MISTAKE_LABELS_EN : MISTAKE_LABELS_AR;
   const topMistakeAr = topMistake
-    ? MISTAKE_LABELS_AR[topMistake]
+    ? mistakeMap[topMistake]
     : totalRounds > 0
-      ? 'لا توجد أخطاء متكررة — قراءة ممتازة في هذه الجلسة ✓'
-      : 'ابدأ جولة تدريبية لعرض التحليل';
+      ? (isEn ? 'No repeated mistakes — sharp scanning this session ✓' : 'لا توجد أخطاء متكررة — قراءة ممتازة في هذه الجلسة ✓')
+      : (isEn ? 'Start a training round to see your analysis' : 'ابدأ جولة تدريبية لعرض التحليل');
 
   return {
     totalRounds,
@@ -530,7 +589,8 @@ export function summarizeBlindSideSession(outcomes: BlindSideRoundOutcome[]): Bl
     fastestResponseMs,
     topMistakeAr,
     mistakeCounts,
-    disclaimerAr:
-      'يعكس هذا التقرير أداءك داخل تمرين المسح التكتيكي فقط، وليس فحصاً طبياً أو عصبياً للرؤية المحيطية.',
+    disclaimerAr: isEn
+      ? 'This report reflects your performance in the tactical scanning drill only, not a medical or neurological vision test.'
+      : 'يعكس هذا التقرير أداءك داخل تمرين المسح التكتيكي فقط، وليس فحصاً طبياً أو عصبياً للرؤية المحيطية.',
   };
 }

@@ -8,6 +8,7 @@
  * and full keyboard + fallback button accessibility.
  */
 import { getSharedAudioContext } from './entryAudio';
+import { getLang, type AppLang } from '../i18n';
 
 export const CHRONO_DETENT_THRESHOLD = 0.92;
 
@@ -99,6 +100,7 @@ export class ChronoInvocationGuard {
 
 export interface ChronoLockSliderOptions {
   container: HTMLElement;
+  lang?: AppLang;
   titleAr?: string;
   idleLabelAr?: string;
   draggingLabelAr?: string;
@@ -136,6 +138,7 @@ export class ChronoLockSlider {
     >
   > & { container: HTMLElement; onConfirm: ChronoLockSliderOptions['onConfirm'] };
 
+  private lang: AppLang;
   private guard = new ChronoInvocationGuard(750);
   private phase: ChronoLockPhase = 'idle';
   private disabled = false;
@@ -154,16 +157,18 @@ export class ChronoLockSlider {
   private statusEl!: HTMLElement;
 
   constructor(options: ChronoLockSliderOptions) {
+    this.lang = options.lang ?? getLang();
+    const isEn = this.lang === 'en';
     this.opts = {
       container: options.container,
       onConfirm: options.onConfirm,
-      titleAr: options.titleAr ?? 'قفل الاعتماد الميكانيكي',
-      idleLabelAr: options.idleLabelAr ?? 'اسحب المقبض لنهاية المسار لنشر التشكيلة',
-      draggingLabelAr: options.draggingLabelAr ?? 'واصل السحب حتى قفل التفعيل...',
-      nearLabelAr: options.nearLabelAr ?? 'أفلت الآن لتأكيد النشر',
-      committingLabelAr: options.committingLabelAr ?? 'جاري نشر التشكيلة للفريق...',
-      successLabelAr: options.successLabelAr ?? 'تم نشر التشكيلة بنجاح ✓',
-      errorLabelAr: options.errorLabelAr ?? 'تعذّر النشر — أعد المحاولة',
+      titleAr: options.titleAr ?? (isEn ? 'Mechanical Publish Lock' : 'قفل الاعتماد الميكانيكي'),
+      idleLabelAr: options.idleLabelAr ?? (isEn ? 'Slide handle to the end to publish lineup' : 'اسحب المقبض لنهاية المسار لنشر التشكيلة'),
+      draggingLabelAr: options.draggingLabelAr ?? (isEn ? 'Keep sliding to lock & publish...' : 'واصل السحب حتى قفل التفعيل...'),
+      nearLabelAr: options.nearLabelAr ?? (isEn ? 'Release now to confirm publish' : 'أفلت الآن لتأكيد النشر'),
+      committingLabelAr: options.committingLabelAr ?? (isEn ? 'Publishing lineup to squad...' : 'جاري نشر التشكيلة للفريق...'),
+      successLabelAr: options.successLabelAr ?? (isEn ? 'Lineup published ✓' : 'تم نشر التشكيلة بنجاح ✓'),
+      errorLabelAr: options.errorLabelAr ?? (isEn ? 'Publish failed — retry' : 'تعذّر النشر — أعد المحاولة'),
       threshold: options.threshold ?? CHRONO_DETENT_THRESHOLD,
       enableVibration: options.enableVibration ?? true,
       enableSound: options.enableSound ?? false,
@@ -173,8 +178,9 @@ export class ChronoLockSlider {
   }
 
   private mount(): void {
+    const isEn = this.lang === 'en';
     this.opts.container.innerHTML = `
-      <div class="chrono-lock" data-chrono-phase="idle">
+      <div class="chrono-lock" data-chrono-phase="idle" dir="${isEn ? 'ltr' : 'rtl'}">
         <div class="chrono-lock-head">
           <span class="chrono-lock-title">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#D4AF37" stroke-width="1.5" aria-hidden="true">
@@ -197,7 +203,7 @@ export class ChronoLockSlider {
             aria-valuemin="0"
             aria-valuemax="100"
             aria-valuenow="0"
-            aria-valuetext="غير مفعّل"
+            aria-valuetext="${isEn ? 'Inactive' : 'غير مفعّل'}"
           >${KNOB_HEX_SVG}</button>
         </div>
         <div class="chrono-lock-status" role="status" aria-live="polite"></div>
@@ -257,9 +263,14 @@ export class ChronoLockSlider {
     this.fillEl.style.transform = `scaleX(${progress.toFixed(4)})`;
     this.pctEl.textContent = `${pct}%`;
     this.knobEl.setAttribute('aria-valuenow', String(pct));
+    const isEn = this.lang === 'en';
     this.knobEl.setAttribute(
       'aria-valuetext',
-      near ? 'جاهز لتأكيد النشر' : pct > 0 ? `السحب ${pct}%` : 'غير مفعّل'
+      near
+        ? (isEn ? 'Ready to confirm publish' : 'جاهز لتأكيد النشر')
+        : pct > 0
+          ? (isEn ? `Dragging ${pct}%` : `السحب ${pct}%`)
+          : (isEn ? 'Inactive' : 'غير مفعّل')
     );
 
     if (this.phase === 'dragging') {
@@ -419,7 +430,10 @@ export class ChronoLockSlider {
     if (isChronoDetentReached(progress, this.opts.threshold)) {
       void this.activate();
     } else {
-      this.statusEl.textContent = 'تم إلغاء السحب — لم يصل المقبض لنهاية المسار';
+      this.statusEl.textContent =
+        this.lang === 'en'
+          ? 'Slide cancelled — handle did not reach the end'
+          : 'تم إلغاء السحب — لم يصل المقبض لنهاية المسار';
       this.resetToIdle();
     }
   };
@@ -434,7 +448,7 @@ export class ChronoLockSlider {
       // Ignore
     }
     this.activePointerId = null;
-    this.statusEl.textContent = 'تم إلغاء السحب';
+    this.statusEl.textContent = this.lang === 'en' ? 'Slide cancelled' : 'تم إلغاء السحب';
     this.resetToIdle();
   };
 

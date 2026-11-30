@@ -1,4 +1,5 @@
 import { escapeHtml } from '../security';
+import { dirOf, getLang, isEn, LANG_CHANGED_EVENT } from '../i18n';
 import {
   BLIND_SIDE_OPTIONS,
   evaluateBlindSideDecision,
@@ -138,7 +139,7 @@ export function openTacticalLabModal(
   const RADAR_SESSION_ROUNDS = 5;
 
   // --- Feature 04 (GTO Duel) State ---
-  let duelState: GtoDuelSessionState = createGtoDuelState();
+  let duelState: GtoDuelSessionState = createGtoDuelState(getLang());
   let duelLastRecord: GtoDuelRoundRecord | null = null;
   let duelShowReport = false;
 
@@ -147,32 +148,48 @@ export function openTacticalLabModal(
   modal.className = 'tac-lab-modal-backdrop';
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
-  modal.setAttribute('aria-label', 'مختبر الذكاء التكتيكي — ميدان 6v6');
 
+  const initEn = isEn();
   const xrayOn = Boolean(opts.isXrayEnabled?.());
+  modal.setAttribute(
+    'aria-label',
+    initEn ? 'Tactical Intelligence Lab — MAYDAN 6v6' : 'مختبر الذكاء التكتيكي — ميدان 6v6'
+  );
 
   modal.innerHTML = `
-    <div class="tac-lab-modal-card" dir="rtl" style="max-width:560px;">
+    <div id="tacLabCard" class="tac-lab-modal-card" dir="${dirOf()}" style="max-width:560px;">
       <div class="tac-lab-modal-head">
         <div>
-          <div style="font-size:0.7rem;color:#facc15;font-weight:800;">🧠 مختبر الذكاء التكتيكي • 5 منظومات محلية 100%</div>
-          <h3 style="margin:2px 0 0;font-size:1.04rem;color:#fff;">ميدان <bdi dir="ltr">6v6</bdi> — المختبر التكتيكي الشامل</h3>
+          <div id="tacLabKicker" style="font-size:0.7rem;color:#facc15;font-weight:800;">${
+            initEn
+              ? '🧠 Tactical Intelligence Lab • 5 100% Local Engines'
+              : '🧠 مختبر الذكاء التكتيكي • 5 منظومات محلية 100%'
+          }</div>
+          <h3 id="tacLabHeading" style="margin:2px 0 0;font-size:1.04rem;color:#fff;">${
+            initEn
+              ? '<bdi dir="ltr">MAYDAN 6v6</bdi> — Full Tactical Lab'
+              : 'ميدان <bdi dir="ltr">6v6</bdi> — المختبر التكتيكي الشامل'
+          }</h3>
         </div>
         <div class="row" style="gap:6px;align-items:center;">
           ${
             opts.onToggleXray
-              ? `<button type="button" id="btnLabModalXray" class="tac-xray-btn ${xrayOn ? 'active' : ''}" aria-pressed="${xrayOn}" style="min-height:34px;padding:4px 10px;font-size:0.73rem;">🔬 أشعة X: ${xrayOn ? 'مفعّلة' : 'تشغيل'}</button>`
+              ? `<button type="button" id="btnLabModalXray" class="tac-xray-btn ${xrayOn ? 'active' : ''}" aria-pressed="${xrayOn}" style="min-height:34px;padding:4px 10px;font-size:0.73rem;">${
+                  initEn
+                    ? `🔬 X-Ray: ${xrayOn ? 'ON' : 'Enable'}`
+                    : `🔬 أشعة X: ${xrayOn ? 'مفعّلة' : 'تشغيل'}`
+                }</button>`
               : ''
           }
-          <button type="button" id="btnCloseTacticalLab" class="icon-btn" aria-label="إغلاق المختبر">✕</button>
+          <button type="button" id="btnCloseTacticalLab" class="icon-btn" aria-label="${initEn ? 'Close Lab' : 'إغلاق المختبر'}">✕</button>
         </div>
       </div>
 
-      <div class="tac-lab-modal-tabs" role="tablist" aria-label="أدوات مختبر الذكاء التكتيكي">
-        <button type="button" data-lab-tab="radar" class="tac-lab-modal-tab ${activeTab === 'radar' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'radar'}">👁️ رادار العمياء</button>
-        <button type="button" data-lab-tab="ghost" class="tac-lab-modal-tab ${activeTab === 'ghost' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'ghost'}">👻 خطط الشبح</button>
-        <button type="button" data-lab-tab="duel" class="tac-lab-modal-tab ${activeTab === 'duel' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'duel'}">⚔️ مواجهة 1v1</button>
-        <button type="button" data-lab-tab="pitwall" class="tac-lab-modal-tab ${activeTab === 'pitwall' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'pitwall'}">⏱️ غرفة الدكة</button>
+      <div id="tacLabTablist" class="tac-lab-modal-tabs" role="tablist" aria-label="${initEn ? 'Tactical Intelligence Lab Tools' : 'أدوات مختبر الذكاء التكتيكي'}">
+        <button type="button" data-lab-tab="radar" class="tac-lab-modal-tab ${activeTab === 'radar' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'radar'}">${initEn ? '👁️ Blind-Side Radar' : '👁️ رادار العمياء'}</button>
+        <button type="button" data-lab-tab="ghost" class="tac-lab-modal-tab ${activeTab === 'ghost' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'ghost'}">${initEn ? '👻 Ghost Plays' : '👻 خطط الشبح'}</button>
+        <button type="button" data-lab-tab="duel" class="tac-lab-modal-tab ${activeTab === 'duel' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'duel'}">${initEn ? '⚔️ 1v1 Duel' : '⚔️ مواجهة 1v1'}</button>
+        <button type="button" data-lab-tab="pitwall" class="tac-lab-modal-tab ${activeTab === 'pitwall' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'pitwall'}">${initEn ? '⏱️ Pit-Wall' : '⏱️ غرفة الدكة'}</button>
       </div>
 
       <div id="tacLabBody"></div>
@@ -181,6 +198,11 @@ export function openTacticalLabModal(
 
   document.body.appendChild(modal);
   const body = modal.querySelector('#tacLabBody') as HTMLElement;
+  const cardEl = modal.querySelector('#tacLabCard') as HTMLElement;
+  const kickerEl = modal.querySelector('#tacLabKicker') as HTMLElement;
+  const headingEl = modal.querySelector('#tacLabHeading') as HTMLElement;
+  const tablistEl = modal.querySelector('#tacLabTablist') as HTMLElement;
+  const closeBtnEl = modal.querySelector('#btnCloseTacticalLab') as HTMLButtonElement;
 
   const clearRadarTimers = () => {
     if (radarTimerId !== null) {
@@ -194,6 +216,7 @@ export function openTacticalLabModal(
   };
 
   const renderRadarPitchSvg = (sc: BlindSideScenario, maskActive: boolean): string => {
+    const en = isEn();
     const W = 320;
     const H = 250;
     const px = (x: number) => 16 + (x / 100) * (W - 32);
@@ -221,7 +244,7 @@ export function openTacticalLabModal(
         // Show subtle fog question ring only in peek->decide transition so user knows blind-side was hidden
         parts.push(
           `<circle cx="${px(p.x).toFixed(1)}" cy="${py(p.y).toFixed(1)}" r="10" fill="rgba(15,23,42,0.45)" stroke="rgba(251,113,133,0.4)" stroke-dasharray="2 3"/>
-           <text x="${px(p.x).toFixed(1)}" y="${(py(p.y) + 3.5).toFixed(1)}" text-anchor="middle" fill="rgba(251,113,133,0.65)" font-size="10" font-weight="900">؟</text>`
+           <text x="${px(p.x).toFixed(1)}" y="${(py(p.y) + 3.5).toFixed(1)}" text-anchor="middle" fill="rgba(251,113,133,0.65)" font-size="10" font-weight="900">${en ? '?' : '؟'}</text>`
         );
         return;
       }
@@ -247,16 +270,19 @@ export function openTacticalLabModal(
       `<circle cx="${(cx + 10).toFixed(1)}" cy="${(cy - 6).toFixed(1)}" r="4.8" fill="#fff" stroke="#111827" stroke-width="1.2"/>`
     );
 
-    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:340px;margin:0 auto;display:block;border-radius:12px;border:1px solid rgba(250,204,21,0.28);" role="img" aria-label="ملعب تمرين رادار الزاوية العمياء">${parts.join('')}</svg>`;
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:340px;margin:0 auto;display:block;border-radius:12px;border:1px solid rgba(250,204,21,0.28);" role="img" aria-label="${
+      en ? 'Blind-Side Radar drill pitch' : 'ملعب تمرين رادار الزاوية العمياء'
+    }">${parts.join('')}</svg>`;
   };
 
   const startRadarRound = () => {
     clearRadarTimers();
+    const lang = getLang();
     if (radarAutoStep && radarOutcomes.length >= 2) {
       const recentAcc = radarOutcomes.slice(-2).filter((o) => o.correct).length;
       if (recentAcc === 2 && radarDiff < 3) radarDiff = (radarDiff + 1) as BlindSideDifficulty;
     }
-    const sc = generateBlindSideScenario(radarDiff, radarRecentKeys);
+    const sc = generateBlindSideScenario(radarDiff, radarRecentKeys, Math.random, lang);
     radarScenario = sc;
     radarRecentKeys.push(sc.scenarioKey);
     radarLastOutcome = null;
@@ -307,7 +333,7 @@ export function openTacticalLabModal(
     if (radarPhase !== 'decide' || !radarScenario) return;
     clearRadarTimers();
     const elapsed = choice ? performance.now() - radarDecisionStartTs : radarScenario.decisionMs;
-    const outcome = evaluateBlindSideDecision(radarScenario, choice, elapsed);
+    const outcome = evaluateBlindSideDecision(radarScenario, choice, elapsed, getLang());
     radarOutcomes.push(outcome);
     radarLastOutcome = outcome;
     radarPhase = 'reveal';
@@ -315,31 +341,39 @@ export function openTacticalLabModal(
   };
 
   const renderRadarView = () => {
-    const timings = getDifficultyTimings(radarDiff);
+    const lang = getLang();
+    const en = isEn(lang);
+    const timings = getDifficultyTimings(radarDiff, lang);
     if (radarPhase === 'report') {
-      const summary = summarizeBlindSideSession(radarOutcomes);
+      const summary = summarizeBlindSideSession(radarOutcomes, lang);
       body.innerHTML = `
         <div class="item-box" style="border-color:rgba(250,204,21,0.45);">
-          <div style="font-weight:900;color:#facc15;font-size:0.95rem;margin-bottom:8px;">📊 تقرير جلسة رادار الزاوية العمياء</div>
+          <div style="font-weight:900;color:#facc15;font-size:0.95rem;margin-bottom:8px;">${
+            en ? '📊 Blind-Side Radar Session Report' : '📊 تقرير جلسة رادار الزاوية العمياء'
+          }</div>
           <div class="grid-3" style="gap:6px;margin-bottom:10px;text-align:center;">
             <div class="item-box" style="margin:0;">
-              <div class="muted" style="font-size:0.7rem;">الدقة</div>
+              <div class="muted" style="font-size:0.7rem;">${en ? 'Accuracy' : 'الدقة'}</div>
               <div dir="ltr" style="font-size:1.15rem;font-weight:900;color:#facc15;">${summary.accuracyPct}%</div>
             </div>
             <div class="item-box" style="margin:0;">
-              <div class="muted" style="font-size:0.7rem;">متوسط الاستجابة</div>
+              <div class="muted" style="font-size:0.7rem;">${en ? 'Avg Reaction' : 'متوسط الاستجابة'}</div>
               <div dir="ltr" style="font-size:1.15rem;font-weight:900;color:#4ade80;">${summary.avgResponseMs ? (summary.avgResponseMs / 1000).toFixed(2) + 's' : '--'}</div>
             </div>
             <div class="item-box" style="margin:0;">
-              <div class="muted" style="font-size:0.7rem;">القرارات الصحيحة</div>
+              <div class="muted" style="font-size:0.7rem;">${en ? 'Correct Decisions' : 'القرارات الصحيحة'}</div>
               <div dir="ltr" style="font-size:1.15rem;font-weight:900;color:#fff;">${summary.correctCount}/${summary.totalRounds}</div>
             </div>
           </div>
           <div style="font-size:0.8rem;margin-bottom:8px;line-height:1.55;">
-            <strong style="color:#fda4af;">أبرز نقطة للتحسين:</strong> ${escapeHtml(summary.topMistakeAr)}
+            <strong style="color:#fda4af;">${en ? 'Top focus area:' : 'أبرز نقطة للتحسين:'}</strong> ${escapeHtml(summary.topMistakeAr)}
           </div>
           <div class="muted" style="font-size:0.7rem;margin-bottom:10px;line-height:1.5;">ℹ️ ${escapeHtml(summary.disclaimerAr)}</div>
-          <button type="button" id="btnRadarRestart" class="btn-primary" style="width:100%;">🔁 بدء جلسة جديدة (${RADAR_SESSION_ROUNDS} مواقف)</button>
+          <button type="button" id="btnRadarRestart" class="btn-primary" style="width:100%;">${
+            en
+              ? `🔁 Start New Session (${RADAR_SESSION_ROUNDS} Scenarios)`
+              : `🔁 بدء جلسة جديدة (${RADAR_SESSION_ROUNDS} مواقف)`
+          }</button>
         </div>
       `;
       body.querySelector('#btnRadarRestart')?.addEventListener('click', () => {
@@ -353,17 +387,25 @@ export function openTacticalLabModal(
     if (radarPhase === 'idle' || !radarScenario) {
       body.innerHTML = `
         <div class="item-box" style="border-color:rgba(250,204,21,0.35);">
-          <div style="font-weight:900;color:#facc15;font-size:0.92rem;margin-bottom:5px;">👁️ تمرين المسح البصري قبل الاستلام (Blind-Side Radar)</div>
+          <div style="font-weight:900;color:#facc15;font-size:0.92rem;margin-bottom:5px;">${
+            en
+              ? '👁️ Pre-Receive Visual Scanning Drill (Blind-Side Radar)'
+              : '👁️ تمرين المسح البصري قبل الاستلام (Blind-Side Radar)'
+          }</div>
           <p class="muted" style="font-size:0.78rem;line-height:1.6;margin-bottom:10px;">
-            ستظهر لك لقطة تكتيكية لـ <strong style="color:#fff;">${(timings.peekMs / 1000).toFixed(1)} ثانية</strong> ثم يُخفى المدافع القادم من الزاوية العمياء لتتخذ أسرع قرار صحيح تحت الضغط.
+            ${
+              en
+                ? `A tactical snapshot will appear for <strong style="color:#fff;">${(timings.peekMs / 1000).toFixed(1)}s</strong> before the blind-side defender is masked—pick the fastest right decision under pressure.`
+                : `ستظهر لك لقطة تكتيكية لـ <strong style="color:#fff;">${(timings.peekMs / 1000).toFixed(1)} ثانية</strong> ثم يُخفى المدافع القادم من الزاوية العمياء لتتخذ أسرع قرار صحيح تحت الضغط.`
+            }
           </p>
           <div style="margin-bottom:8px;">
-            <div class="muted" style="font-size:0.72rem;margin-bottom:4px;">مستوى الصعوبة:</div>
+            <div class="muted" style="font-size:0.72rem;margin-bottom:4px;">${en ? 'Difficulty:' : 'مستوى الصعوبة:'}</div>
             <div class="row" style="gap:6px;">
               ${([1, 2, 3] as BlindSideDifficulty[])
                 .map(
                   (lvl) =>
-                    `<button type="button" data-radar-diff="${lvl}" class="tac-pill ${radarDiff === lvl ? 'active' : ''}">${getDifficultyTimings(lvl).labelAr}</button>`
+                    `<button type="button" data-radar-diff="${lvl}" class="tac-pill ${radarDiff === lvl ? 'active' : ''}">${getDifficultyTimings(lvl, lang).labelAr}</button>`
                 )
                 .join('')}
             </div>
@@ -371,14 +413,18 @@ export function openTacticalLabModal(
           <div class="row between" style="gap:8px;margin-bottom:10px;font-size:0.76rem;flex-wrap:wrap;">
             <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
               <input type="checkbox" id="chkRadarSound" ${radarSoundOn ? 'checked' : ''} />
-              <span>🔊 تنبيه صوتي مكاني لجهة الضغط</span>
+              <span>${en ? '🔊 Spatial audio cue for press side' : '🔊 تنبيه صوتي مكاني لجهة الضغط'}</span>
             </label>
             <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
               <input type="checkbox" id="chkRadarAuto" ${radarAutoStep ? 'checked' : ''} />
-              <span>تدرّج تلقائي بالصعوبة</span>
+              <span>${en ? 'Auto-scale difficulty' : 'تدرّج تلقائي بالصعوبة'}</span>
             </label>
           </div>
-          <button type="button" id="btnRadarStart" class="btn-primary" style="width:100%;">▶ ابدأ التمرين (${RADAR_SESSION_ROUNDS} مواقف)</button>
+          <button type="button" id="btnRadarStart" class="btn-primary" style="width:100%;">${
+            en
+              ? `▶ Start Drill (${RADAR_SESSION_ROUNDS} Scenarios)`
+              : `▶ ابدأ التمرين (${RADAR_SESSION_ROUNDS} مواقف)`
+          }</button>
         </div>
       `;
       body.querySelectorAll<HTMLButtonElement>('[data-radar-diff]').forEach((b) => {
@@ -404,18 +450,32 @@ export function openTacticalLabModal(
     const roundNum = Math.min(RADAR_SESSION_ROUNDS, radarOutcomes.length + (radarPhase === 'reveal' ? 0 : 1));
     const phaseLabel =
       radarPhase === 'peek'
-        ? '👁️ امسح الملعب الآن — احفظ موقع الضغط!'
+        ? en
+          ? '👁️ Scan the pitch now — spot the press!'
+          : '👁️ امسح الملعب الآن — احفظ موقع الضغط!'
         : radarPhase === 'decide'
-          ? '⚡ أُخفي الخصم — اختر قرارك فوراً!'
+          ? en
+            ? '⚡ Opponent masked — choose fast!'
+            : '⚡ أُخفي الخصم — اختر قرارك فوراً!'
           : radarLastOutcome?.correct
-            ? '✅ قرار ممتاز!'
+            ? en
+              ? '✅ Great decision!'
+              : '✅ قرار ممتاز!'
             : radarLastOutcome?.partial
-              ? '🟡 قرار مقبول'
-              : '✕ راجع الموقف التكتيكي';
+              ? en
+                ? '🟡 Acceptable decision'
+                : '🟡 قرار مقبول'
+              : en
+                ? '✕ Review the tactical read'
+                : '✕ راجع الموقف التكتيكي';
 
     body.innerHTML = `
       <div class="row between" style="margin-bottom:6px;font-size:0.76rem;">
-        <span style="color:#facc15;font-weight:800;">الموقف ${roundNum} / ${RADAR_SESSION_ROUNDS} • ${getDifficultyTimings(sc.difficulty).labelAr}</span>
+        <span style="color:#facc15;font-weight:800;">${
+          en
+            ? `Scenario ${roundNum} / ${RADAR_SESSION_ROUNDS} • ${getDifficultyTimings(sc.difficulty, lang).labelAr}`
+            : `الموقف ${roundNum} / ${RADAR_SESSION_ROUNDS} • ${getDifficultyTimings(sc.difficulty, lang).labelAr}`
+        }</span>
         <span class="muted">${escapeHtml(sc.titleAr)}</span>
       </div>
 
@@ -436,18 +496,28 @@ export function openTacticalLabModal(
           ? `<div class="grid-2" style="gap:7px;">
               ${BLIND_SIDE_OPTIONS.map(
                 (opt) =>
-                  `<button type="button" data-radar-choice="${opt.id}" class="btn-amber" style="min-height:44px;font-size:0.8rem;line-height:1.3;">${escapeHtml(opt.shortAr)}</button>`
+                  `<button type="button" data-radar-choice="${opt.id}" class="btn-amber" style="min-height:44px;font-size:0.8rem;line-height:1.3;">${escapeHtml(en ? opt.shortEn : opt.shortAr)}</button>`
               ).join('')}
             </div>`
           : radarPhase === 'peek'
-            ? `<div class="muted" style="text-align:center;font-size:0.75rem;padding:8px;">تفتح أزرار القرار تلقائياً بعد انتهاء نافذة المسح...</div>`
+            ? `<div class="muted" style="text-align:center;font-size:0.75rem;padding:8px;">${
+                en
+                  ? 'Decision buttons unlock automatically when the scan window closes...'
+                  : 'تفتح أزرار القرار تلقائياً بعد انتهاء نافذة المسح...'
+              }</div>`
             : `<div class="item-box" style="margin-top:6px;border-color:${radarLastOutcome?.correct ? 'rgba(74,222,128,0.5)' : 'rgba(251,113,133,0.45)'};">
                 <div style="font-size:0.8rem;line-height:1.55;color:#f4f4f5;margin-bottom:8px;">${escapeHtml(radarLastOutcome?.feedbackAr || '')}</div>
                 <div class="grid-2" style="gap:6px;">
                   <button type="button" id="btnRadarNext" class="btn-primary">${
-                    radarOutcomes.length >= RADAR_SESSION_ROUNDS ? '📊 عرض التقرير النهائي' : 'التالي ←'
+                    radarOutcomes.length >= RADAR_SESSION_ROUNDS
+                      ? en
+                        ? '📊 View Final Report'
+                        : '📊 عرض التقرير النهائي'
+                      : en
+                        ? 'Next →'
+                        : 'التالي ←'
                   }</button>
-                  <button type="button" id="btnRadarFinishNow">إنهاء وعرض التقرير</button>
+                  <button type="button" id="btnRadarFinishNow">${en ? 'Finish & View Report' : 'إنهاء وعرض التقرير'}</button>
                 </div>
               </div>`
       }
@@ -474,6 +544,7 @@ export function openTacticalLabModal(
 
   // --- Feature 04 (GTO Duel) Renderer ---
   const renderDuelArenaSvg = (): string => {
+    const en = isEn();
     const W = 320;
     const H = 195;
     const stance = duelState.stance;
@@ -491,7 +562,9 @@ export function openTacticalLabModal(
           : W / 2;
 
     return `
-      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:340px;margin:0 auto 8px;display:block;border-radius:12px;border:1px solid rgba(250,204,21,0.28);" role="img" aria-label="ساحة مواجهة 1 ضد 1 التكتيكية">
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:340px;margin:0 auto 8px;display:block;border-radius:12px;border:1px solid rgba(250,204,21,0.28);" role="img" aria-label="${
+        en ? 'Tactical 1v1 duel arena' : 'ساحة مواجهة 1 ضد 1 التكتيكية'
+      }">
         <rect x="0" y="0" width="${W}" height="${H}" rx="12" fill="#083516"/>
         <rect x="14" y="14" width="${W - 28}" height="${H - 28}" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="1.3"/>
         <rect x="${W / 2 - 44}" y="14" width="88" height="28" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.3"/>
@@ -504,38 +577,46 @@ export function openTacticalLabModal(
           <rect x="-18" y="-5" width="36" height="10" rx="5" fill="#7f1d1d" stroke="#fb7185" stroke-width="1.8"/>
           <circle cx="0" cy="0" r="8" fill="#1e293b" stroke="#fb7185" stroke-width="1.8"/>
         </g>
-        <text x="${defX.toFixed(1)}" y="${defY - 14}" text-anchor="middle" fill="#fda4af" font-size="9" font-weight="800">المدافع المتكيّف</text>
+        <text x="${defX.toFixed(1)}" y="${defY - 14}" text-anchor="middle" fill="#fda4af" font-size="9" font-weight="800">${en ? 'Adaptive Defender' : 'المدافع المتكيّف'}</text>
 
         <!-- Attacker (you) + ball -->
         <circle cx="${attX}" cy="${attY}" r="13" fill="#0f172a" stroke="#facc15" stroke-width="2.4"/>
-        <text x="${attX}" y="${attY + 3.5}" text-anchor="middle" fill="#fef08a" font-size="9.5" font-weight="900">أنت</text>
+        <text x="${attX}" y="${attY + 3.5}" text-anchor="middle" fill="#fef08a" font-size="9.5" font-weight="900">${en ? 'YOU' : 'أنت'}</text>
         <circle cx="${attX + 14}" cy="${attY - 6}" r="5" fill="#fff" stroke="#111827" stroke-width="1.2"/>
       </svg>
     `;
   };
 
   const renderDuelView = () => {
-    const pred = computePredictabilityAssessment(duelState.history);
+    const lang = getLang();
+    const en = isEn(lang);
+    const pred = computePredictabilityAssessment(duelState.history, lang);
 
     if (duelShowReport) {
-      const report = summarizeGtoDuelSession(duelState);
+      const report = summarizeGtoDuelSession(duelState, lang);
       const historyList = loadGtoHistory();
       body.innerHTML = `
         <div class="item-box" style="border-color:rgba(250,204,21,0.45);">
-          <div style="font-weight:900;color:#facc15;font-size:0.95rem;margin-bottom:8px;">📊 تقرير مواجهة 1 ضد 1 والتنويع</div>
+          <div style="font-weight:900;color:#facc15;font-size:0.95rem;margin-bottom:8px;">${
+            en ? '📊 1v1 Duel & Variety Report' : '📊 تقرير مواجهة 1 ضد 1 والتنويع'
+          }</div>
           <div class="grid-3" style="gap:6px;margin-bottom:10px;text-align:center;">
             <div class="item-box" style="margin:0;">
-              <div class="muted" style="font-size:0.7rem;">نسبة الاختراق</div>
+              <div class="muted" style="font-size:0.7rem;">${en ? 'Beat Rate' : 'نسبة الاختراق'}</div>
               <div dir="ltr" style="font-size:1.15rem;font-weight:900;color:#4ade80;">${report.winRatePct}%</div>
             </div>
             <div class="item-box" style="margin:0;">
-              <div class="muted" style="font-size:0.7rem;">قابلية التوقّع</div>
+              <div class="muted" style="font-size:0.7rem;">${en ? 'Predictability' : 'قابلية التوقّع'}</div>
               <div dir="ltr" style="font-size:1.05rem;font-weight:900;color:#facc15;">${
-                report.predictability.sufficientSample ? `${report.predictability.predictabilityPct}%` : 'عينة أولية'
+                report.predictability.sufficientSample
+                  ? `${report.predictability.predictabilityPct}%`
+                  : en
+                    ? 'Early sample'
+                    : 'عينة أولية'
               }</div>
             </div>
             <div class="item-box" style="margin:0;">
-              <div class="muted" style="font-size:0.7rem;">الجولات</div>
+              <div class="muted" style="font-size:0.7rem;">${en ? 'Rounds' : 'الجولات'}</div>
               <div dir="ltr" style="font-size:1.15rem;font-weight:900;color:#fff;">${report.totalRounds}</div>
             </div>
           </div>
@@ -548,7 +629,7 @@ export function openTacticalLabModal(
               const cnt = report.actionCounts[a.id];
               const pct = report.totalRounds ? Math.round((cnt / report.totalRounds) * 100) : 0;
               return `<div style="margin-bottom:4px;font-size:0.74rem;">
-                <div class="row between"><span>${escapeHtml(a.labelAr)}</span><span dir="ltr">${cnt} (${pct}%)</span></div>
+                <div class="row between"><span>${escapeHtml(en ? a.labelEn : a.labelAr)}</span><span dir="ltr">${cnt} (${pct}%)</span></div>
                 <div style="height:5px;background:rgba(255,255,255,0.08);border-radius:99px;overflow:hidden;">
                   <div style="height:100%;width:${pct}%;background:#facc15;"></div>
                 </div>
@@ -558,13 +639,17 @@ export function openTacticalLabModal(
 
           ${
             historyList.length
-              ? `<div class="muted" style="font-size:0.7rem;margin-bottom:8px;">السجل المحلي المحفوظ: ${historyList.length} جلسات سابقة (محلياً على جهازك فقط).</div>`
+              ? `<div class="muted" style="font-size:0.7rem;margin-bottom:8px;">${
+                  en
+                    ? `Saved local history: ${historyList.length} past sessions (on your device only).`
+                    : `السجل المحلي المحفوظ: ${historyList.length} جلسات سابقة (محلياً على جهازك فقط).`
+                }</div>`
               : ''
           }
           <div class="muted" style="font-size:0.69rem;margin-bottom:10px;">ℹ️ ${escapeHtml(report.disclaimerAr)}</div>
           <div class="grid-2" style="gap:6px;">
-            <button type="button" id="btnDuelResume" class="btn-primary">متابعة اللعب</button>
-            <button type="button" id="btnDuelReset">🔄 جلسة جديدة</button>
+            <button type="button" id="btnDuelResume" class="btn-primary">${en ? 'Resume Playing' : 'متابعة اللعب'}</button>
+            <button type="button" id="btnDuelReset">${en ? '🔄 New Session' : '🔄 جلسة جديدة'}</button>
           </div>
         </div>
       `;
@@ -573,7 +658,7 @@ export function openTacticalLabModal(
         renderDuelView();
       });
       body.querySelector('#btnDuelReset')?.addEventListener('click', () => {
-        duelState = createGtoDuelState();
+        duelState = createGtoDuelState(getLang());
         duelLastRecord = null;
         duelShowReport = false;
         renderDuelView();
@@ -583,16 +668,26 @@ export function openTacticalLabModal(
 
     body.innerHTML = `
       <div class="row between" style="margin-bottom:6px;font-size:0.76rem;flex-wrap:wrap;gap:6px;">
-        <span style="color:#facc15;font-weight:800;">الجولة ${duelState.history.length + 1} • النقاط: ${duelState.score}</span>
+        <span style="color:#facc15;font-weight:800;">${
+          en
+            ? `Round ${duelState.history.length + 1} • Score: ${duelState.score}`
+            : `الجولة ${duelState.history.length + 1} • النقاط: ${duelState.score}`
+        }</span>
         <span class="badge" style="font-size:0.7rem;">
-          التوقّع: ${pred.sufficientSample ? `${pred.predictabilityPct}%` : `عينة أولية (${pred.sampleSize}/5)`}
+          ${
+            en
+              ? `Predictability: ${pred.sufficientSample ? `${pred.predictabilityPct}%` : `Early (${pred.sampleSize}/5)`}`
+              : `التوقّع: ${pred.sufficientSample ? `${pred.predictabilityPct}%` : `عينة أولية (${pred.sampleSize}/5)`}`
+          }
         </span>
       </div>
 
       ${renderDuelArenaSvg()}
 
       <div class="item-box" style="margin-bottom:8px;border-color:rgba(250,204,21,0.3);font-size:0.77rem;">
-        <div style="color:#fde047;font-weight:800;margin-bottom:2px;">👀 قراءة وقفة المدافع:</div>
+        <div style="color:#fde047;font-weight:800;margin-bottom:2px;">${
+          en ? '👀 Defender Stance Read:' : '👀 قراءة وقفة المدافع:'
+        }</div>
         <div style="color:#e4e4e7;">${escapeHtml(duelState.stance.cueAr)}</div>
         ${
           duelLastRecord
@@ -610,22 +705,25 @@ export function openTacticalLabModal(
       <div class="grid-2" style="gap:7px;margin-bottom:8px;">
         ${GTO_DUEL_ACTIONS.map(
           (a) => `<button type="button" data-duel-action="${a.id}" class="btn-amber" style="min-height:46px;font-size:0.79rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;">
-            <strong>${escapeHtml(a.labelAr)}</strong>
-            <span style="font-size:0.66rem;opacity:0.85;">${escapeHtml(a.riskTagAr)}</span>
+            <strong>${escapeHtml(en ? a.labelEn : a.labelAr)}</strong>
+            <span style="font-size:0.66rem;opacity:0.85;">${escapeHtml(en ? a.riskTagEn : a.riskTagAr)}</span>
           </button>`
         ).join('')}
       </div>
 
       <div class="row between" style="gap:6px;flex-wrap:wrap;">
         <span class="muted" style="font-size:0.71rem;">${escapeHtml(pred.labelAr)}</span>
-        <button type="button" id="btnDuelOpenReport" class="icon-btn" style="min-height:32px;font-size:0.74rem;" ${duelState.history.length === 0 ? 'disabled' : ''}>📊 تقرير التنويع</button>
+        <button type="button" id="btnDuelOpenReport" class="icon-btn" style="min-height:32px;font-size:0.74rem;" ${duelState.history.length === 0 ? 'disabled' : ''}>${
+          en ? '📊 Variety Report' : '📊 تقرير التنويع'
+        }</button>
       </div>
     `;
 
     body.querySelectorAll<HTMLButtonElement>('[data-duel-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const curLang = getLang();
         const action = btn.dataset.duelAction as GtoDuelAction;
-        const { nextState, record } = stepGtoDuel(duelState, action);
+        const { nextState, record } = stepGtoDuel(duelState, action, Math.random, curLang);
         duelState = nextState;
         duelLastRecord = record;
         renderDuelView();
@@ -633,15 +731,20 @@ export function openTacticalLabModal(
     });
 
     body.querySelector('#btnDuelOpenReport')?.addEventListener('click', () => {
+      const curLang = getLang();
       if (duelState.history.length >= 3) {
-        const rep = summarizeGtoDuelSession(duelState);
+        const rep = summarizeGtoDuelSession(duelState, curLang);
         saveGtoHistory({
           ts: Date.now(),
           rounds: rep.totalRounds,
           winRatePct: rep.winRatePct,
           predictabilityPct: rep.predictability.predictabilityPct,
         });
-        toast?.('تم حفظ ملخص الجلسة محلياً على جهازك ✓');
+        toast?.(
+          isEn(curLang)
+            ? 'Session summary saved locally on your device ✓'
+            : 'تم حفظ ملخص الجلسة محلياً على جهازك ✓'
+        );
       }
       duelShowReport = true;
       renderDuelView();
@@ -649,46 +752,76 @@ export function openTacticalLabModal(
   };
 
   const renderGhostView = () => {
+    const en = isEn();
     const summary = opts.getGhostSummary?.() || null;
     body.innerHTML = `
       <div class="item-box" style="margin-bottom:10px;border-color:rgba(250,204,21,0.38);">
         <div class="row between" style="gap:8px;margin-bottom:6px;flex-wrap:wrap;">
-          <strong style="color:#fde047;font-size:0.9rem;">👻 محرك خطط الشبح والتحدّي (Ghost Play)</strong>
-          <span class="badge">${summary ? `${summary.framesCount} لقطات • ${summary.durationSec.toFixed(1)} ث` : 'جاهز من الملعب الحالي'}</span>
+          <strong style="color:#fde047;font-size:0.9rem;">${
+            en ? '👻 Ghost Play & Stop Challenge Engine' : '👻 محرك خطط الشبح والتحدّي (Ghost Play)'
+          }</strong>
+          <span class="badge">${
+            summary
+              ? en
+                ? `${summary.framesCount} frames • ${summary.durationSec.toFixed(1)}s`
+                : `${summary.framesCount} لقطات • ${summary.durationSec.toFixed(1)} ث`
+              : en
+                ? 'Ready from current board'
+                : 'جاهز من الملعب الحالي'
+          }</span>
         </div>
         <p style="margin:0 0 8px;font-size:0.78rem;color:#d4d4d8;line-height:1.55;">
-          حوّل الخطة الحالية أو اللقطات المسجّلة إلى عرض تفاعلي قابل للمشاركة برابط فوري (<strong>#ghost=v1</strong>) يفتح لدى أي لاعب <strong>بدون تسجيل دخول</strong> وبدون قاعدة بيانات، مع تحدّي إيقاف الخطة وتصدير فيديو محلي.
+          ${
+            en
+              ? 'Turn the active tactical play or recorded frames into an interactive shareable link (<strong>#ghost=v1</strong>) that opens for any player with <strong>zero login</strong> and zero database reads, complete with Stop-Play Challenge & local video export.'
+              : 'حوّل الخطة الحالية أو اللقطات المسجّلة إلى عرض تفاعلي قابل للمشاركة برابط فوري (<strong>#ghost=v1</strong>) يفتح لدى أي لاعب <strong>بدون تسجيل دخول</strong> وبدون قاعدة بيانات، مع تحدّي إيقاف الخطة وتصدير فيديو محلي.'
+          }
         </p>
         ${
           summary
             ? `<div style="padding:7px 10px;border-radius:10px;background:rgba(250,204,21,0.08);border:1px solid rgba(250,204,21,0.22);font-size:0.77rem;color:#fef08a;">
-                الخطة الجاهزة الآن: <strong>${escapeHtml(summary.title)}</strong>
+                ${en ? 'Ready play:' : 'الخطة الجاهزة الآن:'} <strong>${escapeHtml(summary.title)}</strong>
               </div>`
             : `<div style="padding:7px 10px;border-radius:10px;background:rgba(244,63,94,0.08);border:1px solid rgba(244,63,94,0.24);font-size:0.76rem;color:#fda4af;">
-                اختر أي خطة في الملعب أو سجّل لقطتين من خيارات الخطة للبدء.
+                ${
+                  en
+                    ? 'Select any play on the board or record 2 keyframes in play options to begin.'
+                    : 'اختر أي خطة في الملعب أو سجّل لقطتين من خيارات الخطة للبدء.'
+                }
               </div>`
         }
       </div>
 
       <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;">
         <button type="button" id="btnLabLaunchGhostTheater" class="btn-primary" style="width:100%;min-height:46px;font-size:0.86rem;">
-          🎬 فتح مسرح الشبح + تحدّي إيقاف الخطة (Challenge Mode)
+          ${
+            en
+              ? '🎬 Open Ghost Theater + Stop-Play Challenge'
+              : '🎬 فتح مسرح الشبح + تحدّي إيقاف الخطة (Challenge Mode)'
+          }
         </button>
         <div class="grid-2" style="gap:8px;">
           <button type="button" id="btnLabCopyGhostLink" class="btn-amber" style="min-height:42px;font-size:0.79rem;">
-            🔗 نسخ رابط الشبح (بدون دخول)
+            ${en ? '🔗 Copy Ghost Link (No Login)' : '🔗 نسخ رابط الشبح (بدون دخول)'}
           </button>
           <button type="button" id="btnLabExportGhostWebm" class="icon-btn" style="min-height:42px;justify-content:center;font-size:0.79rem;">
-            📹 تصدير فيديو محلي (WebM)
+            ${en ? '📹 Export Local Video (WebM)' : '📹 تصدير فيديو محلي (WebM)'}
           </button>
         </div>
       </div>
 
       <div class="item-box" style="margin:0;font-size:0.74rem;color:#a1a1aa;line-height:1.55;">
-        <strong style="color:#e4e4e7;">ماذا يمكنك فعله داخل مسرح الشبح؟</strong><br/>
-        • اسحب مدافعاً أزرق لاعتراض مسار الكرة وشاهد مؤشر <strong>زمن الاعتراض</strong> المباشر.<br/>
-        • فعّل <strong>أشعة X</strong> فوق حركة الشبح لكشف المساحات المفتوحة وظلال التغطية.<br/>
-        • شارك الرابط في واتساب ليعرضه الفريق فوراً بدون إنشاء حساب.
+        ${
+          en
+            ? `<strong style="color:#e4e4e7;">What can you do inside Ghost Theater?</strong><br/>
+               • Drag an opponent defender to cut the pass path and watch the live <strong>Time-to-Intercept</strong> readout.<br/>
+               • Toggle <strong>X-Ray</strong> over Ghost playback to expose open lanes and cover shadows.<br/>
+               • Share the link on WhatsApp so your team can play it instantly without creating an account.`
+            : `<strong style="color:#e4e4e7;">ماذا يمكنك فعله داخل مسرح الشبح؟</strong><br/>
+               • اسحب مدافعاً للخصم لاعتراض مسار الكرة وشاهد مؤشر <strong>زمن الاعتراض</strong> المباشر.<br/>
+               • فعّل <strong>أشعة X</strong> فوق حركة الشبح لكشف المساحات المفتوحة وظلال التغطية.<br/>
+               • شارك الرابط في واتساب ليعرضه الفريق فوراً بدون إنشاء حساب.`
+        }
       </div>
     `;
 
@@ -697,7 +830,12 @@ export function openTacticalLabModal(
         closeModal();
         opts.onOpenGhostTheater();
       } else {
-        toast?.('افتح مسرح الشبح من داخل استوديو التكتيك', true);
+        toast?.(
+          isEn()
+            ? 'Open Ghost Theater from inside Tactics Studio'
+            : 'افتح مسرح الشبح من داخل استوديو التكتيك',
+          true
+        );
       }
     });
     body.querySelector('#btnLabCopyGhostLink')?.addEventListener('click', () => {
@@ -710,13 +848,65 @@ export function openTacticalLabModal(
 
   const renderPitWallView = () => {
     if (!opts.pitWallController) {
-      body.innerHTML = `<div class="item-box" style="font-size:0.8rem;color:#d4d4d8;">غرفة الدكة متاحة من أدوات الكابتن داخل استوديو التكتيك.</div>`;
+      body.innerHTML = `<div class="item-box" style="font-size:0.8rem;color:#d4d4d8;">${
+        isEn()
+          ? 'Pit-Wall Rotation Room is available from Captain tools inside Tactics Studio.'
+          : 'غرفة الدكة متاحة من أدوات الكابتن داخل استوديو التكتيك.'
+      }</div>`;
       return;
     }
     body.innerHTML = `<div id="tacLabPitWallHost"></div>`;
     const host = body.querySelector('#tacLabPitWallHost') as HTMLElement | null;
     if (host) {
       opts.pitWallController.render(host);
+    }
+  };
+
+  const syncModalChrome = () => {
+    const en = isEn();
+    cardEl.setAttribute('dir', dirOf());
+    modal.setAttribute(
+      'aria-label',
+      en ? 'Tactical Intelligence Lab — MAYDAN 6v6' : 'مختبر الذكاء التكتيكي — ميدان 6v6'
+    );
+    kickerEl.textContent = en
+      ? '🧠 Tactical Intelligence Lab • 5 100% Local Engines'
+      : '🧠 مختبر الذكاء التكتيكي • 5 منظومات محلية 100%';
+    headingEl.innerHTML = en
+      ? '<bdi dir="ltr">MAYDAN 6v6</bdi> — Full Tactical Lab'
+      : 'ميدان <bdi dir="ltr">6v6</bdi> — المختبر التكتيكي الشامل';
+    tablistEl.setAttribute(
+      'aria-label',
+      en ? 'Tactical Intelligence Lab Tools' : 'أدوات مختبر الذكاء التكتيكي'
+    );
+    closeBtnEl.setAttribute('aria-label', en ? 'Close Lab' : 'إغلاق المختبر');
+
+    const tabLabels: Record<TacticalLabTab, string> = en
+      ? {
+          radar: '👁️ Blind-Side Radar',
+          ghost: '👻 Ghost Plays',
+          duel: '⚔️ 1v1 Duel',
+          pitwall: '⏱️ Pit-Wall',
+        }
+      : {
+          radar: '👁️ رادار العمياء',
+          ghost: '👻 خطط الشبح',
+          duel: '⚔️ مواجهة 1v1',
+          pitwall: '⏱️ غرفة الدكة',
+        };
+    modal.querySelectorAll<HTMLButtonElement>('[data-lab-tab]').forEach((b) => {
+      const id = b.dataset.labTab as TacticalLabTab;
+      if (tabLabels[id]) b.textContent = tabLabels[id];
+    });
+
+    const btnModalXray = modal.querySelector('#btnLabModalXray') as HTMLButtonElement | null;
+    if (btnModalXray) {
+      const nowOn = Boolean(opts.isXrayEnabled?.());
+      btnModalXray.classList.toggle('active', nowOn);
+      btnModalXray.setAttribute('aria-pressed', String(nowOn));
+      btnModalXray.textContent = en
+        ? `🔬 X-Ray: ${nowOn ? 'ON' : 'Enable'}`
+        : `🔬 أشعة X: ${nowOn ? 'مفعّلة' : 'تشغيل'}`;
     }
   };
 
@@ -746,15 +936,25 @@ export function openTacticalLabModal(
     const nowOn = Boolean(opts.isXrayEnabled?.());
     btnModalXray.classList.toggle('active', nowOn);
     btnModalXray.setAttribute('aria-pressed', String(nowOn));
-    btnModalXray.textContent = `🔬 أشعة X: ${nowOn ? 'مفعّلة' : 'تشغيل'}`;
+    btnModalXray.textContent = isEn()
+      ? `🔬 X-Ray: ${nowOn ? 'ON' : 'Enable'}`
+      : `🔬 أشعة X: ${nowOn ? 'مفعّلة' : 'تشغيل'}`;
   });
+
+  const onLangChange = () => {
+    if (!modal.isConnected) return;
+    syncModalChrome();
+    renderActiveTab();
+  };
+  window.addEventListener(LANG_CHANGED_EVENT, onLangChange);
 
   const closeModal = () => {
     clearRadarTimers();
+    window.removeEventListener(LANG_CHANGED_EVENT, onLangChange);
     modal.remove();
   };
 
-  modal.querySelector('#btnCloseTacticalLab')?.addEventListener('click', closeModal);
+  closeBtnEl.addEventListener('click', closeModal);
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeModal();
   });

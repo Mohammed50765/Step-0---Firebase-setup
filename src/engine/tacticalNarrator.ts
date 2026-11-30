@@ -13,6 +13,7 @@
  * - Zero audio resource leaks (`dispose()` detaches subscribers, stops narration, and releases AudioContext)
  */
 
+import { getLang } from '../i18n';
 import {
   prepareArabicNarrationText,
   type VoiceCandidate,
@@ -163,8 +164,8 @@ export class TacticalNeuralNarrator {
       fallbackReason: audioSnap.fallbackReason,
       selectedVoiceName:
         audioSnap.availableClipCount > 0
-          ? 'التعليق الصوتي العربي المسجّل'
-          : 'وضع الشرح النصي (بانتظار التسجيلات الصوتية)',
+          ? (getLang() === 'en' ? 'Recorded Arabic Voice Commentary' : 'التعليق الصوتي العربي المسجّل')
+          : (getLang() === 'en' ? 'Text Commentary Mode (awaiting audio clips)' : 'وضع الشرح النصي (بانتظار التسجيلات الصوتية)'),
     };
 
     this.narrationAudio.setVolume(this.state.volume);
@@ -184,9 +185,10 @@ export class TacticalNeuralNarrator {
     this.state.isPaused = audioState.isPaused && audioState.playbackMode === 'paused';
     this.state.currentClipId = audioState.currentClipId;
     this.state.fallbackReason = audioState.fallbackReason;
+    const isEn = getLang() === 'en';
     this.state.selectedVoiceName = this.state.hasAvailableAudioClips
-      ? 'التعليق الصوتي العربي المسجّل'
-      : 'وضع الشرح النصي (بانتظار التسجيلات الصوتية)';
+      ? (isEn ? 'Recorded Arabic Voice Commentary' : 'التعليق الصوتي العربي المسجّل')
+      : (isEn ? 'Text Commentary Mode (awaiting audio clips)' : 'وضع الشرح النصي (بانتظار التسجيلات الصوتية)');
     this.updateAmbientPadGain();
     this.emit();
   }

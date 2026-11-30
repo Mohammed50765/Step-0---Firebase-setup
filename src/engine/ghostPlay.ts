@@ -1,3 +1,4 @@
+import type { AppLang } from '../i18n';
 import type { PitchSizeId, TacticalArrow, TacticalKeyframe, TacticalSequence } from '../tacticsData';
 import {
   clampNumber,
@@ -84,14 +85,14 @@ function isPointLike(v: unknown): v is { x: number; y: number } {
 /**
  * Validates and clamps any untrusted GhostPlay payload (from URL hash or JSON import).
  */
-export function sanitizeGhostPlayPayload(input: unknown): GhostPlayV1 | null {
+export function sanitizeGhostPlayPayload(input: unknown, lang: AppLang = 'ar'): GhostPlayV1 | null {
   if (!input || typeof input !== 'object') return null;
   const obj = input as Record<string, unknown>;
   if (obj.v !== 1) return null;
 
   const size = VALID_SIZES.includes(obj.size as PitchSizeId) ? (obj.size as PitchSizeId) : '6v6';
   const formationId = sanitizeText(obj.formationId, 24) || '2-2-1';
-  const title = sanitizeText(obj.title, 60) || 'خطة شبح تكتيكية';
+  const title = sanitizeText(obj.title, 60) || (lang === 'en' ? 'Tactical Ghost Play' : 'خطة شبح تكتيكية');
 
   if (!Array.isArray(obj.frames) || obj.frames.length < 2) return null;
   const rawFrames = obj.frames.slice(0, MAX_GHOST_FRAMES);
@@ -165,13 +166,16 @@ function dequantizeCoord(b: number): number {
  * Encodes a GhostPlayV1 into a compact binary+base64url hash (`#ghost=v1.<payload>`).
  * Enforces MAX_GHOST_HASH_LENGTH and provides a safe JSON fallback when exceeded.
  */
-export function encodeGhostPlayToHash(playInput: GhostPlayV1): GhostEncodeResult {
-  const play = sanitizeGhostPlayPayload(playInput);
+export function encodeGhostPlayToHash(playInput: GhostPlayV1, lang: AppLang = 'ar'): GhostEncodeResult {
+  const isEn = lang === 'en';
+  const play = sanitizeGhostPlayPayload(playInput, lang);
   if (!play) {
     return {
       ok: false,
       fallbackJson: '',
-      reasonAr: 'بيانات الخطة غير صالحة (تحتاج لقطتين على الأقل).',
+      reasonAr: isEn
+        ? 'Invalid play data (at least 2 frames required).'
+        : 'بيانات الخطة غير صالحة (تحتاج لقطتين على الأقل).',
     };
   }
 
@@ -241,7 +245,9 @@ export function encodeGhostPlayToHash(playInput: GhostPlayV1): GhostEncodeResult
       tooLarge: true,
       length: hash.length,
       fallbackJson,
-      reasonAr: 'الخطة كبيرة جداً للرابط المختصر — استخدم خيار نسخ JSON المحلي.',
+      reasonAr: isEn
+        ? 'Play is too large for a short link — use the local JSON copy option.'
+        : 'الخطة كبيرة جداً للرابط المختصر — استخدم خيار نسخ JSON المحلي.',
     };
   }
 
@@ -270,24 +276,25 @@ export function extractGhostHashPayload(hashOrUrl: string): string | null {
 /**
  * Decodes and strictly validates a `#ghost=v1.<payload>` string or full URL.
  */
-export function decodeGhostPlayFromHash(hashOrUrl: string): GhostDecodeResult {
+export function decodeGhostPlayFromHash(hashOrUrl: string, lang: AppLang = 'ar'): GhostDecodeResult {
+  const isEn = lang === 'en';
   const token = extractGhostHashPayload(hashOrUrl);
   if (!token) {
-    return { ok: false, errorAr: 'رابط الشبح غير صالح أو غير مكتمل.' };
+    return { ok: false, errorAr: isEn ? 'Invalid or incomplete Ghost link.' : 'رابط الشبح غير صالح أو غير مكتمل.' };
   }
   const bytes = base64UrlToBytes(token);
   if (!bytes || bytes.length < 16) {
-    return { ok: false, errorAr: 'تعذّر قراءة بيانات رابط الشبح.' };
+    return { ok: false, errorAr: isEn ? 'Could not read Ghost link data.' : 'تعذّر قراءة بيانات رابط الشبح.' };
   }
 
   try {
     const dec = new TextDecoder();
     let p = 0;
     const version = bytes[p++];
-    if (version !== 1) return { ok: false, errorAr: 'إصدار رابط الشبح غير مدعوم.' };
+    if (version !== 1) return { ok: false, errorAr: isEn ? 'Unsupported Ghost link version.' : 'إصدار رابط الشبح غير مدعوم.' };
     const sizeCode = bytes[p++];
     const size = CODE_TO_SIZE[sizeCode];
-    if (!size) return { ok: false, errorAr: 'حجم الملعب في رابط الشبح غير صالح.' };
+    if (!size) return { ok: false, errorAr: isEn ? 'Invalid pitch size in Ghost link.' : 'حجم الملعب في رابط الشبح غير صالح.' };
 
     const frameCount = bytes[p++];
     const ourCount = bytes[p++];
@@ -300,23 +307,23 @@ export function decodeGhostPlayFromHash(hashOrUrl: string): GhostDecodeResult {
       oppCount < 4 ||
       oppCount > 11
     ) {
-      return { ok: false, errorAr: 'بنية لقطات رابط الشبح غير صالحة.' };
+      return { ok: false, errorAr: isEn ? 'Invalid frame structure in Ghost link.' : 'بنية لقطات رابط الشبح غير صالحة.' };
     }
 
     const titleLen = bytes[p++];
-    if (p + titleLen >= bytes.length) return { ok: false, errorAr: 'عنوان الخطة تالف.' };
+    if (p + titleLen >= bytes.length) return { ok: false, errorAr: isEn ? 'Corrupted play title.' : 'عنوان الخطة تالف.' };
     const title = dec.decode(bytes.subarray(p, p + titleLen));
     p += titleLen;
 
     const formLen = bytes[p++];
-    if (p + formLen >= bytes.length) return { ok: false, errorAr: 'معرّف التشكيلة تالف.' };
+    if (p + formLen >= bytes.length) return { ok: false, errorAr: isEn ? 'Corrupted formation ID.' : 'معرّف التشكيلة تالف.' };
     const formationId = dec.decode(bytes.subarray(p, p + formLen));
     p += formLen;
 
     const frames: GhostFrameV1[] = [];
     for (let i = 0; i < frameCount; i++) {
       if (p + 1 + (ourCount + oppCount + 1) * 2 + 1 > bytes.length) {
-        return { ok: false, errorAr: 'لقطات رابط الشبح مبتورة.' };
+        return { ok: false, errorAr: isEn ? 'Truncated frames in Ghost link.' : 'لقطات رابط الشبح مبتورة.' };
       }
       const durationMs = bytes[p++] * 100;
       const our: PitchPoint[] = [];
@@ -329,7 +336,7 @@ export function decodeGhostPlayFromHash(hashOrUrl: string): GhostDecodeResult {
       }
       const ball: PitchPoint = { x: dequantizeCoord(bytes[p++]), y: dequantizeCoord(bytes[p++]) };
       const noteLen = bytes[p++];
-      if (p + noteLen > bytes.length) return { ok: false, errorAr: 'ملاحظة اللقطة مبتورة.' };
+      if (p + noteLen > bytes.length) return { ok: false, errorAr: isEn ? 'Truncated frame note.' : 'ملاحظة اللقطة مبتورة.' };
       const note = noteLen > 0 ? dec.decode(bytes.subarray(p, p + noteLen)) : '';
       p += noteLen;
 
@@ -342,11 +349,11 @@ export function decodeGhostPlayFromHash(hashOrUrl: string): GhostDecodeResult {
       formationId,
       title,
       frames,
-    });
-    if (!sanitized) return { ok: false, errorAr: 'فشل التحقق من صحة بيانات الخطة.' };
+    }, lang);
+    if (!sanitized) return { ok: false, errorAr: isEn ? 'Failed to validate play data.' : 'فشل التحقق من صحة بيانات الخطة.' };
     return { ok: true, play: sanitized };
   } catch {
-    return { ok: false, errorAr: 'تعذّر فك ترميز رابط الشبح.' };
+    return { ok: false, errorAr: isEn ? 'Could not decode Ghost link.' : 'تعذّر فك ترميز رابط الشبح.' };
   }
 }
 
@@ -358,9 +365,13 @@ export function analyzeGhostPassIntercept(
   fromFrame: GhostFrameV1,
   toFrame: GhostFrameV1,
   size: PitchSizeId = '6v6',
-  overrideOpp?: PitchPoint[]
+  overrideOpp?: PitchPoint[],
+  lang: AppLang = 'ar'
 ): GhostPassInterceptAnalysis {
-  const disclaimerAr = 'تقدير هندسي مبسّط لمقارنة زمن الكرة مع زمن وصول أقرب مدافع.';
+  const isEn = lang === 'en';
+  const disclaimerAr = isEn
+    ? 'Simplified geometric estimate comparing ball travel time vs nearest defender arrival.'
+    : 'تقدير هندسي مبسّط لمقارنة زمن الكرة مع زمن وصول أقرب مدافع.';
   const passDistanceM = distanceMeters(fromFrame.ball, toFrame.ball, size);
 
   if (passDistanceM < 2.2) {
@@ -373,7 +384,9 @@ export function analyzeGhostPassIntercept(
       interceptorIdx: null,
       interceptPoint: null,
       verdict: 'dribble',
-      summaryAr: 'تحرك/تثبيت بالكرة — لا توجد تمريرة طويلة في هذه اللقطة',
+      summaryAr: isEn
+        ? 'Dribble / hold-up play — no long pass in this frame'
+        : 'تحرك/تثبيت بالكرة — لا توجد تمريرة طويلة في هذه اللقطة',
       disclaimerAr,
     };
   }
@@ -416,13 +429,19 @@ export function analyzeGhostPassIntercept(
   }
 
   let verdict: InterceptVerdict = 'safe';
-  let summaryAr = `تمريرة آمنة ✓ • زمن الكرة ${ballTimeSec.toFixed(2)}ث مقابل وصول المدافع ${bestDefTime.toFixed(2)}ث`;
+  let summaryAr = isEn
+    ? `Safe pass ✓ • Ball ${ballTimeSec.toFixed(2)}s vs Defender ${bestDefTime.toFixed(2)}s`
+    : `تمريرة آمنة ✓ • زمن الكرة ${ballTimeSec.toFixed(2)}ث مقابل وصول المدافع ${bestDefTime.toFixed(2)}ث`;
   if (worstMargin < 0.03) {
     verdict = 'intercepted';
-    summaryAr = `تم اعتراض التمريرة ✕ • المدافع #${(interceptorIdx ?? 0) + 1} يسبق الكرة بـ ${Math.abs(worstMargin).toFixed(2)}ث`;
+    summaryAr = isEn
+      ? `Pass intercepted ✕ • Defender #${(interceptorIdx ?? 0) + 1} arrives ${Math.abs(worstMargin).toFixed(2)}s earlier`
+      : `تم اعتراض التمريرة ✕ • المدافع #${(interceptorIdx ?? 0) + 1} يسبق الكرة بـ ${Math.abs(worstMargin).toFixed(2)}ث`;
   } else if (worstMargin < 0.28) {
     verdict = 'risky';
-    summaryAr = `تمريرة خطرة ⚠ • هامش الأمان ${worstMargin.toFixed(2)}ث فقط أمام المدافع #${(interceptorIdx ?? 0) + 1}`;
+    summaryAr = isEn
+      ? `Risky pass ⚠ • Only ${worstMargin.toFixed(2)}s margin vs Defender #${(interceptorIdx ?? 0) + 1}`
+      : `تمريرة خطرة ⚠ • هامش الأمان ${worstMargin.toFixed(2)}ث فقط أمام المدافع #${(interceptorIdx ?? 0) + 1}`;
   }
 
   return {
@@ -443,7 +462,8 @@ export function analyzeGhostPassIntercept(
  * Converts a GhostPlayV1 into the existing TacticalSequence contract so `src/tacticsEngine.ts`
  * animates it natively with zero duplicate animation engine!
  */
-export function ghostPlayToTacticalSequence(play: GhostPlayV1): TacticalSequence {
+export function ghostPlayToTacticalSequence(play: GhostPlayV1, lang: AppLang = 'ar'): TacticalSequence {
+  const isEn = lang === 'en';
   const frames: TacticalKeyframe[] = play.frames.map((f, idx) => {
     const next = play.frames[idx + 1];
     const arrows: TacticalArrow[] = [];
@@ -459,8 +479,8 @@ export function ghostPlayToTacticalSequence(play: GhostPlayV1): TacticalSequence
       });
     }
     return {
-      title: `اللقطة ${idx + 1}`,
-      narration: f.note || `المرحلة ${idx + 1} من خطة الشبح`,
+      title: isEn ? `Frame ${idx + 1}` : `اللقطة ${idx + 1}`,
+      narration: f.note || (isEn ? `Phase ${idx + 1} of Ghost Play` : `المرحلة ${idx + 1} من خطة الشبح`),
       durationMs: f.durationMs,
       ourPos: f.our.map((p) => ({ ...p })),
       oppPos: f.opp.map((p) => ({ ...p })),
@@ -473,7 +493,7 @@ export function ghostPlayToTacticalSequence(play: GhostPlayV1): TacticalSequence
   return {
     id: `ghost_${play.formationId}_${frames.length}`,
     title: play.title,
-    subtitle: `خطة شبح (${play.size}) • ${frames.length} لقطات`,
+    subtitle: isEn ? `Ghost Play (${play.size}) • ${frames.length} frames` : `خطة شبح (${play.size}) • ${frames.length} لقطات`,
     size: play.size,
     offsideEnabled: play.size === '11v11',
     frames,

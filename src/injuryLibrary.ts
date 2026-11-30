@@ -1,4 +1,11 @@
 import { escapeHtml } from './security';
+import {
+  getLang,
+  LANG_CHANGED_EVENT,
+  translatePlayerDisplayName,
+  translateSeverity,
+  type AppLang,
+} from './i18n';
 
 export interface InjuryGuide {
   id: string;
@@ -20,9 +27,14 @@ export interface InjuryGuide {
 export const INJURY_DISCLAIMER_AR =
   'هذا القسم للتوعية العامة والإسعاف الأولي الميداني فقط، وليس تشخيصاً طبياً ولا يغني عن الطبيب المختص، ولا يحتوي على أي أسماء أدوية أو جرعات.';
 
+export const INJURY_DISCLAIMER_EN =
+  'This section is for general awareness and field first-aid education only. It is not medical diagnosis, does not replace a licensed clinician, and lists no medications or dosages.';
+
 export const INJURY_REVIEW_DATE = '2026-11';
 export const INJURY_TRUSTED_SOURCE =
   'إرشادات التوعية والإسعاف الرياضي الميداني (NHS Sports Injuries & Mayo Clinic First Aid)';
+export const INJURY_TRUSTED_SOURCE_EN =
+  'Sports Awareness & Field First-Aid Guidelines (NHS Sports Injuries & Mayo Clinic First Aid)';
 
 export const INJURIES_LIBRARY_9: InjuryGuide[] = [
   {
@@ -407,17 +419,403 @@ export const INJURIES_LIBRARY_9: InjuryGuide[] = [
   },
 ];
 
+const INJURIES_EN_BY_ID: Record<
+  string,
+  Pick<
+    InjuryGuide,
+    | 'name'
+    | 'shortLocation'
+    | 'summary'
+    | 'causes6v6'
+    | 'warningSigns'
+    | 'safeFirstAid'
+    | 'avoidActions'
+    | 'seeDoctorNow'
+    | 'prevention'
+    | 'returnStages'
+  >
+> = {
+  ankle_sprain: {
+    name: 'Ankle Sprain',
+    shortLocation: 'Ankle',
+    summary:
+      'Sudden stretching or tearing of the ligaments supporting the ankle joint, typically when the foot rolls inward during running or landing.',
+    causes6v6:
+      'Quick stops and sharp direction cuts on artificial turf, side-on duels in tight spaces, or footwear lacking lateral grip for 6v6 surfaces.',
+    warningSigns: [
+      'Immediate pain along the outer or inner side of the ankle.',
+      'Gradual swelling or bruising around the joint within hours.',
+      'Difficulty bearing weight on the foot or feeling joint instability.',
+    ],
+    safeFirstAid: [
+      'Stop playing immediately — do not "test" the ankle by jogging.',
+      'Rest the foot and apply a cloth-wrapped cold pack for 15 minutes with breaks.',
+      'Elevate the leg above heart level while resting to limit swelling.',
+      'Apply a gentle elastic wrap for light support without cutting off circulation.',
+    ],
+    avoidActions: [
+      'Do not play through the pain or force weight onto the ankle.',
+      'Avoid hot packs or deep massage during the first 48 hours.',
+      'Do not wrap too tightly if toes feel numb, tingly, or cold.',
+    ],
+    seeDoctorNow: [
+      'Inability to bear weight or take 4 steps on the foot at all.',
+      'Hearing or feeling a loud pop at impact, or visible joint deformity.',
+      'Rapid severe swelling, tenderness directly over the ankle bone, or numbness.',
+    ],
+    prevention: [
+      'Wear 6v6 Turf (TF) shoes with solid lateral support instead of long studs.',
+      'Warm up the ankle with circles and single-leg balance before kickoff.',
+      'Strengthen lower-leg stabilizer muscles and avoid playing under heavy fatigue.',
+    ],
+    returnStages: [
+      'Stage 1 — Rest & Protection: Normal daily walking with zero limp and resolved swelling.',
+      'Stage 2 — Mobility & Balance: Pain-free ankle range-of-motion and single-leg stability.',
+      'Stage 3 — Jogging & Passing: Straight-line jogging, short passes, then gradual cuts.',
+      'Stage 4 — Return to 6v6: Limited friendly minutes before full-intensity matches.',
+    ],
+  },
+  hamstring_strain: {
+    name: 'Hamstring Strain',
+    shortLocation: 'Back of Thigh',
+    summary:
+      'Strain or overstretch of the muscles at the back of the thigh, commonly during explosive sprints or reaching suddenly for a ball.',
+    causes6v6:
+      'Repeated 15–20m sprints without proper warm-up, playing straight after long sitting, or accumulated fatigue across the week.',
+    warningSigns: [
+      'Sharp twinge or sudden pull in the back of the thigh while sprinting.',
+      'Stiffness and pain when bending the knee or straightening the leg forward.',
+      'Weakness pushing off the ground during brisk walking.',
+    ],
+    safeFirstAid: [
+      'Stop playing immediately and walk calmly off the pitch.',
+      'Apply a cloth-wrapped cold pack over the tender spot for 15 minutes.',
+      'Avoid aggressive stretching or hard massage in the first hours.',
+      'Rest the leg and avoid sprinting or shooting until pain subsides.',
+    ],
+    avoidActions: [
+      'Do not try to "stretch out" an acute strain forcefully the same day.',
+      'Do not rush back to full sprints just because mild pain settles briefly.',
+    ],
+    seeDoctorNow: [
+      'Audible or felt pop/snap at the back of the thigh at onset.',
+      'Widespread bruising or a palpable gap/dent in the muscle.',
+      'Severe pain preventing normal walking or no improvement after several days of rest.',
+    ],
+    prevention: [
+      'Gradual dynamic warm-up (light jog, high knees, leg swings) before any sprint.',
+      'Respect fatigue signals, prioritize sleep, and avoid back-to-back matches without recovery.',
+      'Stay well hydrated and train hamstring strength regularly.',
+    ],
+    returnStages: [
+      'Stage 1 — Pain Calming: Normal walking and sitting without pulling pain.',
+      'Stage 2 — Gentle Mobility: Pain-free knee flexion/extension without resistance.',
+      'Stage 3 — Progressive Running: Light jogging building speed gradually below max sprint.',
+      'Stage 4 — Full Return: Short controlled sprints and passing before match play.',
+    ],
+  },
+  groin_strain: {
+    name: 'Groin / Adductor Strain',
+    shortLocation: 'Inner Thigh (Groin)',
+    summary:
+      'Strain in the adductor muscles along the inner thigh, closely linked to side-foot passes, shooting, and wide lateral lunges.',
+    causes6v6:
+      'Hard shots on a tight 6v6 pitch without gradual warming up, or lunging wide to intercept a fast ground pass.',
+    warningSigns: [
+      'Pain in the inner thigh or near the pelvis when squeezing the legs together.',
+      'Noticeable discomfort during side-foot passing or lateral direction changes.',
+      'Morning stiffness the day after a match.',
+    ],
+    safeFirstAid: [
+      'Stop shooting and playing right away to avoid worsening the tear.',
+      'Apply a cloth-wrapped cold pack for 15 minutes over the tender area.',
+      'Rest the leg and avoid wide lateral steps or deep squats.',
+    ],
+    avoidActions: [
+      'Avoid long passes or hard side-foot shots before pain completely clears.',
+      'Avoid forcing wide splits/stretches while sharp pain is present.',
+    ],
+    seeDoctorNow: [
+      'Sharp persistent pain in the groin or lower abdomen.',
+      'Visible swelling, large bruising, or pain when coughing or moving lightly.',
+      'Pain lasting longer than a week despite rest.',
+    ],
+    prevention: [
+      'Warm up hips and inner thighs with light lateral steps before shooting.',
+      'Avoid blasting full-power shots in the opening 5 minutes.',
+      'Strengthen core and hip stabilizers consistently for better balance.',
+    ],
+    returnStages: [
+      'Stage 1 — Rest: Daily walking pain-free when bringing legs together.',
+      'Stage 2 — Light Lateral Motion: Slow side-steps without pulling.',
+      'Stage 3 — Short Passes: Easy inside-foot passes and gradual jogging.',
+      'Stage 4 — Progressive Shooting: Gradually increase pass/shot power before a full game.',
+    ],
+  },
+  knee_injury: {
+    name: 'Knee Sprain / Injury',
+    shortLocation: 'Knee',
+    summary:
+      'Stress or twist of the knee joint or supporting ligaments when the body rotates while the foot stays planted.',
+    causes6v6:
+      'Studs locking into synthetic turf during sharp turns on the ball, direct contact on the side of the knee, or awkward landings.',
+    warningSigns: [
+      'Pain inside or along the sides of the knee with swelling or warmth.',
+      'A sensation that the knee "gives way" or feels unstable when standing.',
+      'Difficulty fully bending or straightening the knee.',
+    ],
+    safeFirstAid: [
+      'Stop playing immediately and avoid excess weight on the knee.',
+      'Apply a cloth-wrapped cold pack for 15 minutes and elevate the leg.',
+      'Keep the knee in a comfortable position without forcing pops or bends.',
+    ],
+    avoidActions: [
+      'Do not twist or force the knee to bend/straighten to test it.',
+      'Do not keep playing if the joint feels unstable or visibly swollen.',
+    ],
+    seeDoctorNow: [
+      'Locked knee (unable to bend or extend fully) or clear instability.',
+      'Hearing an internal "pop" followed by rapid swelling within hours.',
+      'Inability to stand or bear weight on that leg.',
+    ],
+    prevention: [
+      'Avoid long blade/FG studs on artificial turf so your foot does not lock.',
+      'Strengthen quadriceps and hamstrings to protect the joint.',
+      'Land with slightly bent knees and avoid reckless side tackles.',
+    ],
+    returnStages: [
+      'Stage 1 — Protection & Stability: Swelling gone with comfortable full flexion/extension.',
+      'Stage 2 — Balance & Light Strength: Stable single-leg stance and comfortable brisk walking.',
+      'Stage 3 — Straight-Line Jogging: Light runs without sharp twists or contact.',
+      'Stage 4 — Gradual Return: Gentle cuts and non-contact scrimmage before full matches.',
+    ],
+  },
+  leg_cramp: {
+    name: 'Leg Muscle Cramp',
+    shortLocation: 'Calf / Foot',
+    summary:
+      'Temporary involuntary tightening of the calf or foot muscle, common late in high-tempo matches and warm weather.',
+    causes6v6:
+      'Relentless high pace in 6v6 with few pauses, insufficient hydration earlier in the day, or fatigue without electrolyte/fluid replacement.',
+    warningSigns: [
+      'Sudden painful hardening or knotting in the calf or arch of the foot.',
+      'Repeated heaviness or light twitching before a full cramp hits.',
+    ],
+    safeFirstAid: [
+      'Stop immediately and sit safely off the pitch touchline.',
+      'Gently and slowly stretch the muscle (pull toes softly toward you without jerking).',
+      'Sip cool water calmly and lightly massage the muscle until it relaxes.',
+      'Do not rush right back on if cramping repeats — take proper rest.',
+    ],
+    avoidActions: [
+      'Never yank the foot violently during a cramp (risks fiber tearing).',
+      'Avoid sprinting immediately after release without rest and hydration.',
+    ],
+    seeDoctorNow: [
+      'Severe pain, swelling, or redness remaining after the cramp resolves.',
+      'Frequent severe cramps despite hydration and adequate rest.',
+      'Dizziness, confusion, or signs of heat exhaustion.',
+    ],
+    prevention: [
+      'Hydrate steadily throughout the day before kickoff — not just 5 minutes prior.',
+      'Warm up properly and rotate fairly every 7–10 minutes in 6v6.',
+      'Avoid intense matches after severe sleep deprivation or heavy exhaustion.',
+    ],
+    returnStages: [
+      'Stage 1 — Release & Rehydrate: Complete muscle relaxation and fluid intake.',
+      'Stage 2 — Light Walk: Confirm zero lingering soreness the next day.',
+      'Stage 3 — Extended Warm-Up: Focus on dynamic calf/foot mobility pre-session.',
+      'Stage 4 — Normal Play: Balanced shifts with regular substitutions.',
+    ],
+  },
+  direct_bruise: {
+    name: 'Direct Contusion (Bruise)',
+    shortLocation: 'Thigh or Shin',
+    summary:
+      'Impact bruise from a collision with a knee, fast shot, or fall on the turf, causing localized soreness and occasional skin discoloration.',
+    causes6v6:
+      'Close-quarters 50/50 duels, blocking shots from point-blank range, or landing on rough artificial turf.',
+    warningSigns: [
+      'Clear localized pain when pressed and mild swelling at the impact site.',
+      'Gradual redness or purple/blue bruising over the next 24 hours.',
+      'Stiffness when trying to bend the impacted muscle.',
+    ],
+    safeFirstAid: [
+      'Rest the bruised area and evaluate pain levels off the pitch.',
+      'Apply a cloth-wrapped cold pack for 15 minutes to limit swelling.',
+      'Avoid hard massage or direct heat on a fresh impact bruise.',
+    ],
+    avoidActions: [
+      'Do not rub or aggressively knead a fresh contusion for the first 48 hours.',
+      'Avoid hot water/compresses on recent swelling.',
+    ],
+    seeDoctorNow: [
+      'Sharp focal bone pain raising suspicion of a fracture or crack.',
+      'Large, firm, rapidly expanding swelling or difficulty moving nearby joints.',
+      'Numbness/tingling in the limb or impacts near the eyes or ribs.',
+    ],
+    prevention: [
+      'Wear shin guards even during friendly 6v6 sessions.',
+      'Control entry speed into 50/50 challenges and play cleanly.',
+      'Keep balanced posture during challenges and landings.',
+    ],
+    returnStages: [
+      'Stage 1 — Cool & Rest: Swelling settled and daily walking pain-free.',
+      'Stage 2 — Range Recovery: Full comfortable bending and straightening of the muscle.',
+      'Stage 3 — Light Jog: Easy movement and passing without direct contact.',
+      'Stage 4 — Match Return: Wear protective gear and return fully once pain-free.',
+    ],
+  },
+  shin_splints: {
+    name: 'Shin Splints',
+    shortLocation: 'Front / Inner Shin',
+    summary:
+      'Ache and overload stress along the front or inner edge of the shin bone from repeated impact on firm pitches.',
+    causes6v6:
+      'Frequent games on hard turf or worn-out surfaces, thin-soled shoes, or a sudden jump in weekly matches.',
+    warningSigns: [
+      'Throbbing or nagging ache along the shin at the start or end of play.',
+      'Tenderness when pressing fingers along the inner edge of the shin bone.',
+    ],
+    safeFirstAid: [
+      'Cut back running volume and rest from hard surfaces for several days.',
+      'Apply a cloth-wrapped cold pack along the shin for 15 minutes post-activity.',
+      'Inspect shoe cushioning and insoles before returning to play.',
+    ],
+    avoidActions: [
+      'Do not ignore escalating shin pain across consecutive match days.',
+      'Avoid playing in worn-out thin soles on hard artificial courts.',
+    ],
+    seeDoctorNow: [
+      'Sharp pinpoint pain concentrated in one small spot directly on the bone.',
+      'Pain persisting during normal walking or even at rest / night.',
+      'Visible localized swelling over the shin bone.',
+    ],
+    prevention: [
+      'Use cushioned Turf (TF) footwear suited to the playing surface.',
+      'Build weekly match load gradually instead of jumping straight to 4 games/week.',
+      'Warm up calves and foot arches thoroughly before kickoff.',
+    ],
+    returnStages: [
+      'Stage 1 — Impact Rest: Completely pain-free everyday walking.',
+      'Stage 2 — Low-Impact Motion: Light mobility and balance without repeated jumping.',
+      'Stage 3 — Short Jog: Brief session on good turf, checking shin response afterward.',
+      'Stage 4 — Gradual Schedule: Start with fewer weekly matches and scale slowly.',
+    ],
+  },
+  gk_fingers: {
+    name: 'Goalkeeper Finger Sprain',
+    shortLocation: 'Fingers & Hand',
+    summary:
+      'Joint sprain or jam in the finger knuckles caused by a fast close-range shot striking the fingertips while parrying.',
+    causes6v6:
+      'Powerful shots from close 6v6 range or reaching with fully stiff fingertips without proper goalkeeper gloves.',
+    warningSigns: [
+      'Immediate pain and swelling around a finger joint.',
+      'Difficulty bending the finger or gripping the ball.',
+      'Redness or bruising around the knuckle.',
+    ],
+    safeFirstAid: [
+      'Stop shot-stopping immediately and gently remove glove, rings, or watch before swelling sets.',
+      'Apply a cloth-wrapped cold pack for 10–15 minutes and elevate the hand.',
+      'Never pull or yank the finger forcefully to "pop" it back.',
+    ],
+    avoidActions: [
+      'Never pull, twist, or try to realign a finger manually.',
+      'Avoid facing hard shots before swelling and pain have resolved.',
+    ],
+    seeDoctorNow: [
+      'Visible crooked deformity or total inability to move the finger.',
+      'Rapid severe swelling, intense pain, or color change at the fingertip.',
+      'An open cut over the joint or loss of sensation.',
+    ],
+    prevention: [
+      'Wear properly sized goalkeeper gloves (finger-save spines help if available).',
+      'Warm up wrists and fingers pre-match; parry shots with palms/forearms rather than fingertips.',
+      'Meet close shots with balanced body shape and tight angle closure.',
+    ],
+    returnStages: [
+      'Stage 1 — Protect & Rest: Swelling gone with pain-free full finger bend/extension.',
+      'Stage 2 — Gentle Motion: Soft open-and-close hand exercises without a ball.',
+      'Stage 3 — Light Handling: Catching slow passes wearing gloves.',
+      'Stage 4 — Return in Goal: Gradually progress from medium to full-power shots.',
+    ],
+  },
+  head_impact: {
+    name: 'Head Impact / Concussion Risk',
+    shortLocation: 'Head',
+    summary:
+      'Direct impact to the head from a hard shot, head-to-head clash, or fall onto the turf — requires high caution and immediate removal.',
+    causes6v6:
+      'Aerial 50/50 challenges in tight spaces, awkward falls, or close-range shots striking the head or face.',
+    warningSigns: [
+      'Dizziness, blurred vision, or feeling off-balance.',
+      'Sudden headache, slow reaction, or trouble concentrating.',
+      'Nausea or unusual sensitivity to light or noise.',
+    ],
+    safeFirstAid: [
+      'Remove the player immediately with no exceptions — "When in doubt, sit them out."',
+      'Seat them in a quiet spot and continuously monitor alertness, speech, and balance.',
+      'Never leave them alone and never allow same-day return to play.',
+    ],
+    avoidActions: [
+      'Never let a player return to the pitch the same day, even if they feel better briefly.',
+      'Never let an affected player leave alone or drive after a head impact.',
+    ],
+    seeDoctorNow: [
+      'Loss of consciousness even for one second, or memory gaps before/after impact.',
+      'Worsening severe headache, vomiting, confusion, slurred speech, or limb weakness.',
+      'Bleeding/fluid from nose or ears, or unusual drowsiness (seek emergency care immediately).',
+    ],
+    prevention: [
+      'Avoid reckless jumping with raised elbows or wild aerial clashes in 6v6.',
+      'Fast ground passing (the core of 6v6) reduces high aerial collisions.',
+      'Stop play immediately whenever any player goes down holding their head.',
+    ],
+    returnStages: [
+      'Stage 1 — Rest & Medical Clearance: Zero return until medically cleared and symptom-free.',
+      'Stage 2 — Calm Daily Activity: Light walking only with zero headache or dizziness.',
+      'Stage 3 — Light Solo Motion: Easy jogging with zero heading and zero contact.',
+      'Stage 4 — Safe Gradual Return: Medical sign-off followed by progressive re-entry.',
+    ],
+  },
+};
+
+export function localizeInjuryGuide(item: InjuryGuide, lang: AppLang = 'ar'): InjuryGuide {
+  if (lang !== 'en') return item;
+  const tr = INJURIES_EN_BY_ID[item.id];
+  if (!tr) return item;
+  return {
+    ...item,
+    ...tr,
+    sourceRef: INJURY_TRUSTED_SOURCE_EN,
+  };
+}
+
 export function getInjuryByIdOrName(query: string): InjuryGuide | undefined {
   const q = String(query || '').trim();
   if (!q) return undefined;
-  return INJURIES_LIBRARY_9.find(
-    (item) => item.id === q || item.name === q || item.name.includes(q) || q.includes(item.name)
-  );
+  const qLower = q.toLowerCase();
+  return INJURIES_LIBRARY_9.find((item) => {
+    const enItem = INJURIES_EN_BY_ID[item.id];
+    return (
+      item.id === q ||
+      item.name === q ||
+      item.name.includes(q) ||
+      q.includes(item.name) ||
+      (enItem && (enItem.name.toLowerCase() === qLower || enItem.name.toLowerCase().includes(qLower)))
+    );
+  });
 }
 
-export function renderInjuryDetailHtml(item: InjuryGuide): string {
+export function renderInjuryDetailHtml(item: InjuryGuide, lang: AppLang = getLang()): string {
+  const en = lang === 'en';
+  const base = INJURIES_LIBRARY_9.find((x) => x.id === item.id) || item;
+  const view = localizeInjuryGuide(item, lang);
+  const disclaimer = en ? INJURY_DISCLAIMER_EN : INJURY_DISCLAIMER_AR;
+
   const renderList = (rows: string[]) =>
-    `<ul style="margin:6px 0 0 0;padding-right:18px;display:flex;flex-direction:column;gap:4px;font-size:0.8rem;line-height:1.55;">${rows
+    `<ul style="margin:6px 0 0 0;padding-inline-start:18px;display:flex;flex-direction:column;gap:4px;font-size:0.8rem;line-height:1.55;">${rows
       .map((r) => `<li>${escapeHtml(r)}</li>`)
       .join('')}</ul>`;
 
@@ -425,65 +823,65 @@ export function renderInjuryDetailHtml(item: InjuryGuide): string {
     <div style="display:flex;flex-direction:column;gap:10px;">
       <div class="row between" style="align-items:center;border-bottom:1px solid var(--border);padding-bottom:8px;">
         <div class="row" style="gap:8px;align-items:center;">
-          <span style="font-size:1.5rem;" aria-hidden="true">${escapeHtml(item.icon)}</span>
+          <span style="font-size:1.5rem;" aria-hidden="true">${escapeHtml(view.icon)}</span>
           <div>
-            <h3 style="margin:0;color:var(--primary);font-size:1.05rem;">${escapeHtml(item.name)}</h3>
-            <div class="muted" style="font-size:0.74rem;">الموضع الشائع: ${escapeHtml(item.shortLocation)}</div>
+            <h3 style="margin:0;color:var(--primary);font-size:1.05rem;">${escapeHtml(view.name)}</h3>
+            <div class="muted" style="font-size:0.74rem;">${en ? 'Common area:' : 'الموضع الشائع:'} ${escapeHtml(view.shortLocation)}</div>
           </div>
         </div>
       </div>
 
       <div class="item-box" style="margin:0;">
-        <strong style="color:#fef9c3;">1. وصف مبسّط</strong>
-        <p style="margin-top:4px;font-size:0.8rem;line-height:1.6;color:#e4e4e7;">${escapeHtml(item.summary)}</p>
+        <strong style="color:#fef9c3;">${en ? '1. Simple Overview' : '1. وصف مبسّط'}</strong>
+        <p style="margin-top:4px;font-size:0.8rem;line-height:1.6;color:#e4e4e7;">${escapeHtml(view.summary)}</p>
       </div>
 
       <div class="item-box" style="margin:0;">
-        <strong style="color:#fef9c3;">2. الأسباب الشائعة في ملاعب السداسي (6v6)</strong>
-        <p style="margin-top:4px;font-size:0.8rem;line-height:1.6;color:#e4e4e7;">${escapeHtml(item.causes6v6)}</p>
+        <strong style="color:#fef9c3;">${en ? '2. Common 6v6 Causes' : '2. الأسباب الشائعة في ملاعب السداسي (6v6)'}</strong>
+        <p style="margin-top:4px;font-size:0.8rem;line-height:1.6;color:#e4e4e7;">${escapeHtml(view.causes6v6)}</p>
       </div>
 
       <div class="item-box" style="margin:0;">
-        <strong style="color:#fde68a;">3. الأعراض التحذيرية</strong>
-        ${renderList(item.warningSigns)}
+        <strong style="color:#fde68a;">${en ? '3. Warning Signs' : '3. الأعراض التحذيرية'}</strong>
+        ${renderList(view.warningSigns)}
       </div>
 
       <div class="item-box" style="margin:0;border-color:rgba(34,197,94,0.32);">
-        <strong style="color:#86efac;">4. الإسعاف الأولي الآمن (بدون أدوية أو جرعات)</strong>
-        ${renderList(item.safeFirstAid)}
+        <strong style="color:#86efac;">${en ? '4. Safe First Aid (No Medications/Dosages)' : '4. الإسعاف الأولي الآمن (بدون أدوية أو جرعات)'}</strong>
+        ${renderList(view.safeFirstAid)}
       </div>
 
       <div class="item-box" style="margin:0;border-color:rgba(245,158,11,0.38);background:rgba(245,158,11,0.06);">
-        <strong style="color:#fcd34d;">⛔ ما يجب تجنّبه ومتى تتوقف عن اللعب</strong>
-        ${renderList(item.avoidActions)}
+        <strong style="color:#fcd34d;">${en ? '⛔ What to Avoid & When to Stop Playing' : '⛔ ما يجب تجنّبه ومتى تتوقف عن اللعب'}</strong>
+        ${renderList(view.avoidActions)}
       </div>
 
       <div class="alert-danger" style="margin:0;border-width:1.5px;border-color:rgba(244,63,94,0.75);background:rgba(244,63,94,0.16);">
-        <strong style="color:#fda4af;font-size:0.88rem;">🚨 5. متى تراجع الطبيب فوراً</strong>
-        ${renderList(item.seeDoctorNow)}
+        <strong style="color:#fda4af;font-size:0.88rem;">${en ? '🚨 5. When to See a Doctor Immediately' : '🚨 5. متى تراجع الطبيب فوراً'}</strong>
+        ${renderList(view.seeDoctorNow)}
       </div>
 
       <div class="item-box" style="margin:0;">
-        <strong style="color:#93c5fd;">6. الوقاية قبل وأثناء المباراة</strong>
-        ${renderList(item.prevention)}
+        <strong style="color:#93c5fd;">${en ? '6. Pre-Match & In-Game Prevention' : '6. الوقاية قبل وأثناء المباراة'}</strong>
+        ${renderList(view.prevention)}
       </div>
 
       <div class="item-box" style="margin:0;border-color:rgba(250,204,21,0.3);">
-        <strong style="color:var(--primary);">7. مراحل العودة التدريجية للّعب</strong>
-        ${renderList(item.returnStages)}
+        <strong style="color:var(--primary);">${en ? '7. Gradual Return-to-Play Stages' : '7. مراحل العودة التدريجية للّعب'}</strong>
+        ${renderList(view.returnStages)}
       </div>
 
       <div class="item-box" style="margin:0;padding:8px 10px;font-size:0.71rem;color:#cbd5e1;">
-        <div><strong>📚 المرجع التوعوي:</strong> ${escapeHtml(item.sourceRef)}</div>
-        <div class="muted" style="font-size:0.69rem;margin-top:2px;">آخر مراجعة توعوية: ${escapeHtml(item.lastReviewed)}</div>
+        <div><strong>📚 ${en ? 'Reference:' : 'المرجع التوعوي:'}</strong> ${escapeHtml(view.sourceRef)}</div>
+        <div class="muted" style="font-size:0.69rem;margin-top:2px;">${en ? 'Last reviewed:' : 'آخر مراجعة توعوية:'} ${escapeHtml(view.lastReviewed)}</div>
       </div>
 
       <div class="muted" style="font-size:0.72rem;text-align:center;padding:4px 0;">
-        ${escapeHtml(INJURY_DISCLAIMER_AR)}
+        ${escapeHtml(disclaimer)}
       </div>
 
-      <button type="button" id="btnLogThisInjury" data-inj-name="${escapeHtml(item.name)}" data-inj-loc="${escapeHtml(item.shortLocation)}" class="btn-primary" style="width:100%;">
-        📝 سجّل هذه الإصابة في سجلي الخاص
+      <button type="button" id="btnLogThisInjury" data-inj-name="${escapeHtml(base.name)}" data-inj-loc="${escapeHtml(view.shortLocation)}" class="btn-primary" style="width:100%;">
+        📝 ${en ? 'Log This Injury to My Private Log' : 'سجّل هذه الإصابة في سجلي الخاص'}
       </button>
     </div>
   `;
@@ -510,6 +908,7 @@ export interface InjuryMountHooks {
 class MaydanInjuryLibraryUI {
   private hooks: InjuryMountHooks | null = null;
   private bound = false;
+  private activeGuideId: string | null = null;
 
   mount(hooks: InjuryMountHooks): void {
     this.hooks = hooks;
@@ -519,25 +918,42 @@ class MaydanInjuryLibraryUI {
       const closeBtn = document.getElementById('closeInjModal');
       if (closeBtn) {
         closeBtn.addEventListener('click', () => {
+          this.activeGuideId = null;
           document.getElementById('injModal')?.classList.add('hidden');
         });
       }
       const modalBg = document.getElementById('injModal');
       if (modalBg) {
         modalBg.addEventListener('click', (e) => {
-          if (e.target === modalBg) modalBg.classList.add('hidden');
+          if (e.target === modalBg) {
+            this.activeGuideId = null;
+            modalBg.classList.add('hidden');
+          }
+        });
+      }
+      if (typeof window !== 'undefined') {
+        window.addEventListener(LANG_CHANGED_EVENT, () => {
+          if (!this.hooks) return;
+          this.render();
+          const modalEl = document.getElementById('injModal');
+          if (this.activeGuideId && modalEl && !modalEl.classList.contains('hidden')) {
+            this.openGuide(this.activeGuideId);
+          }
         });
       }
     }
   }
 
   openGuide(idOrName: string): void {
-    const item = getInjuryByIdOrName(idOrName) || INJURIES_LIBRARY_9[0];
+    const lang = getLang();
+    const baseItem = getInjuryByIdOrName(idOrName) || INJURIES_LIBRARY_9[0];
+    const locItem = localizeInjuryGuide(baseItem, lang);
+    this.activeGuideId = baseItem.id;
     const contentEl = document.getElementById('injModalContent');
     const modalEl = document.getElementById('injModal');
     if (!contentEl || !modalEl) return;
 
-    contentEl.innerHTML = renderInjuryDetailHtml(item);
+    contentEl.innerHTML = renderInjuryDetailHtml(baseItem, lang);
     modalEl.classList.remove('hidden');
 
     const logBtn = document.getElementById('btnLogThisInjury');
@@ -546,9 +962,10 @@ class MaydanInjuryLibraryUI {
         const injTypeEl = document.getElementById('injType') as HTMLSelectElement | null;
         const injLocEl = document.getElementById('injLoc') as HTMLInputElement | null;
         const injDateEl = document.getElementById('injDate') as HTMLInputElement | null;
-        if (injTypeEl) injTypeEl.value = item.name;
-        if (injLocEl && !injLocEl.value.trim()) injLocEl.value = item.shortLocation;
+        if (injTypeEl) injTypeEl.value = baseItem.name;
+        if (injLocEl && !injLocEl.value.trim()) injLocEl.value = locItem.shortLocation;
         if (injDateEl && !injDateEl.value) injDateEl.value = new Date().toISOString().slice(0, 10);
+        this.activeGuideId = null;
         modalEl.classList.add('hidden');
         document.getElementById('injForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         injLocEl?.focus();
@@ -558,34 +975,38 @@ class MaydanInjuryLibraryUI {
 
   render(): void {
     if (!this.hooks) return;
+    const lang = getLang();
+    const en = lang === 'en';
     const user = this.hooks.getCurrentUser();
     const isCaptain = this.hooks.isCaptain();
     const players = this.hooks.getPlayers();
     const allInjuries = this.hooks.getInjuries();
 
     const typeSel = document.getElementById('injType') as HTMLSelectElement | null;
-    if (typeSel && typeSel.options.length !== INJURIES_LIBRARY_9.length) {
+    if (typeSel) {
       const prev = typeSel.value;
-      typeSel.innerHTML = INJURIES_LIBRARY_9.map(
-        (i) => `<option value="${escapeHtml(i.name)}">${escapeHtml(i.name)}</option>`
-      ).join('');
+      typeSel.innerHTML = INJURIES_LIBRARY_9.map((i) => {
+        const loc = localizeInjuryGuide(i, lang);
+        return `<option value="${escapeHtml(i.name)}">${escapeHtml(loc.name)}</option>`;
+      }).join('');
       if (prev) typeSel.value = prev;
     }
 
     const grid = document.getElementById('injLibGrid');
     if (grid) {
-      grid.innerHTML = INJURIES_LIBRARY_9.map(
-        (item) => `
-          <button type="button" data-inj-id="${escapeHtml(item.id)}" class="inj-item item-box" style="text-align:right;color:#fff;display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-height:84px;">
+      grid.innerHTML = INJURIES_LIBRARY_9.map((item) => {
+        const view = localizeInjuryGuide(item, lang);
+        return `
+          <button type="button" data-inj-id="${escapeHtml(item.id)}" class="inj-item item-box" style="text-align:start;color:#fff;display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-height:84px;">
             <div class="row between" style="width:100%;flex-wrap:nowrap;">
-              <strong style="font-size:0.86rem;">${escapeHtml(item.name)}</strong>
+              <strong style="font-size:0.86rem;">${escapeHtml(view.name)}</strong>
               <span aria-hidden="true">${escapeHtml(item.icon)}</span>
             </div>
-            <div class="muted" style="font-size:0.72rem;line-height:1.4;">${escapeHtml(item.shortLocation)} · 7 حقول توعوية</div>
-            <div style="color:var(--primary);font-size:0.73rem;font-weight:700;">عرض الدليل الكامل ←</div>
+            <div class="muted" style="font-size:0.72rem;line-height:1.4;">${escapeHtml(view.shortLocation)} · ${en ? '7 awareness fields' : '7 حقول توعوية'}</div>
+            <div style="color:var(--primary);font-size:0.73rem;font-weight:700;">${en ? 'View Full Guide →' : 'عرض الدليل الكامل ←'}</div>
           </button>
-        `
-      ).join('');
+        `;
+      }).join('');
 
       grid.querySelectorAll<HTMLButtonElement>('[data-inj-id]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -603,15 +1024,27 @@ class MaydanInjuryLibraryUI {
         <div class="item-box row between" style="margin-bottom:8px;border-color:${isUnavailable ? 'rgba(239,68,68,0.45)' : 'rgba(34,197,94,0.38)'};background:${isUnavailable ? 'rgba(239,68,68,0.08)' : 'rgba(34,197,94,0.07)'};gap:8px;">
           <div>
             <strong style="font-size:0.84rem;color:${isUnavailable ? '#fda4af' : '#86efac'};">
-              ${isUnavailable ? '⛔ حالتك الحالية: غير متاح (مصاب)' : '🟢 حالتك الحالية: متاح للعب'}
+              ${
+                isUnavailable
+                  ? en ? '⛔ Current Status: Unavailable (Injured)' : '⛔ حالتك الحالية: غير متاح (مصاب)'
+                  : en ? '🟢 Current Status: Available to Play' : '🟢 حالتك الحالية: متاح للعب'
+              }
             </strong>
             <div class="muted" style="font-size:0.72rem;">
-              ${isUnavailable ? 'عند تعافيك اضغط الزر لاستعادة جاهزيتك في القائمة والتشكيلة.' : 'تظهر لزملائك كـ «متاح للعب» بدون كشف أي تفاصيل طبية.'}
+              ${
+                isUnavailable
+                  ? en
+                    ? 'When recovered, tap the button to restore your squad & lineup availability.'
+                    : 'عند تعافيك اضغط الزر لاستعادة جاهزيتك في القائمة والتشكيلة.'
+                  : en
+                    ? 'Shown to teammates as "Available" without exposing any medical details.'
+                    : 'تظهر لزملائك كـ «متاح للعب» بدون كشف أي تفاصيل طبية.'
+              }
             </div>
           </div>
           ${
             isUnavailable
-              ? '<button type="button" id="btnRecoverAvailable" class="btn-emerald" style="font-size:0.78rem;padding:8px 12px;white-space:nowrap;">✅ تعافيت / متاح للعب</button>'
+              ? `<button type="button" id="btnRecoverAvailable" class="btn-emerald" style="font-size:0.78rem;padding:8px 12px;white-space:nowrap;">✅ ${en ? 'Recovered / Available' : 'تعافيت / متاح للعب'}</button>`
               : ''
           }
         </div>
@@ -625,12 +1058,19 @@ class MaydanInjuryLibraryUI {
       if (!visibleInj.length) {
         listEl.innerHTML =
           statusBannerHtml +
-          '<p class="muted" style="font-size:0.78rem;">لا توجد إصابات مسجّلة حالياً — نسأل الله السلامة للجميع.</p>';
+          `<p class="muted" style="font-size:0.78rem;">${
+            en ? 'No injuries logged right now — stay safe!' : 'لا توجد إصابات مسجّلة حالياً — نسأل الله السلامة للجميع.'
+          }</p>`;
       } else {
         const nameById = (pid?: string) => {
           if (!pid) return '';
           const found = players.find((p) => String(p.id) === pid || String(p.ownerUid) === pid);
-          return found ? String(found.name || '') : '';
+          return found
+            ? translatePlayerDisplayName(
+                { name: String(found.name || ''), nameEn: typeof found.nameEn === 'string' ? found.nameEn : undefined },
+                lang
+              )
+            : '';
         };
         listEl.innerHTML =
           statusBannerHtml +
@@ -645,18 +1085,21 @@ class MaydanInjuryLibraryUI {
                   : inj.severity === 'متوسطة'
                     ? '#fde68a'
                     : '#86efac';
+              const guideMatch = getInjuryByIdOrName(inj.type || '');
+              const typeDisplay = guideMatch ? localizeInjuryGuide(guideMatch, lang).name : String(inj.type || '');
+              const sevDisplay = translateSeverity(inj.severity || 'خفيفة', lang);
               return `
                 <div class="item-box row between" style="gap:8px;">
                   <div>
                     <div style="font-weight:800;font-size:0.84rem;">
-                      🔒 ${escapeHtml(pLabel)}${escapeHtml(inj.type || '')}
-                      <span style="color:${sevColor};font-size:0.75rem;margin-right:4px;">(${escapeHtml(inj.severity || 'خفيفة')})</span>
+                      🔒 ${escapeHtml(pLabel)}${escapeHtml(typeDisplay)}
+                      <span style="color:${sevColor};font-size:0.75rem;margin-inline-start:4px;">(${escapeHtml(sevDisplay)})</span>
                     </div>
                     <div class="muted" style="font-size:0.74rem;">
-                      الموضع: ${escapeHtml(inj.location || '—')} · عودة متوقعة: ${escapeHtml(inj.expectedReturn || '—')}
+                      ${en ? 'Area:' : 'الموضع:'} ${escapeHtml(inj.location || '—')} · ${en ? 'Expected return:' : 'عودة متوقعة:'} ${escapeHtml(inj.expectedReturn || '—')}
                     </div>
                   </div>
-                  <button type="button" data-open-guide="${escapeHtml(inj.type || '')}" class="icon-btn" style="font-size:0.72rem;white-space:nowrap;">📖 الدليل</button>
+                  <button type="button" data-open-guide="${escapeHtml(inj.type || '')}" class="icon-btn" style="font-size:0.72rem;white-space:nowrap;">📖 ${en ? 'Guide' : 'الدليل'}</button>
                 </div>
               `;
             })
@@ -687,7 +1130,9 @@ declare global {
       ui: MaydanInjuryLibraryUI;
       INJURIES_LIBRARY_9: InjuryGuide[];
       INJURY_DISCLAIMER_AR: string;
+      INJURY_DISCLAIMER_EN: string;
       getInjuryByIdOrName: typeof getInjuryByIdOrName;
+      localizeInjuryGuide: typeof localizeInjuryGuide;
     };
   }
 }
@@ -697,6 +1142,8 @@ if (typeof window !== 'undefined') {
     ui: injuryLibraryUI,
     INJURIES_LIBRARY_9,
     INJURY_DISCLAIMER_AR,
+    INJURY_DISCLAIMER_EN,
     getInjuryByIdOrName,
+    localizeInjuryGuide,
   };
 }

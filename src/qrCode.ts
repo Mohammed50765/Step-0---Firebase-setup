@@ -5,6 +5,8 @@
  * Alignment/Format/Version patterns, 8-mask ISO penalty evaluation, and crisp 4-module white Quiet Zone SVG.
  */
 
+import { getLang } from './i18n';
+
 export type QrEcLevel = 'L' | 'M';
 
 export interface QrMatrixResult {
@@ -562,7 +564,8 @@ export function renderQrSvg(text: string, opts: QrSvgOptions = {}): string {
   const sizePx = Math.max(120, Math.round(opts.sizePx ?? 168));
   const darkColor = opts.darkColor || '#000000';
   const lightColor = opts.lightColor || '#ffffff';
-  const ariaLabel = escapeXmlAttr(opts.title || 'رمز QR للانضمام إلى الفريق');
+  const defaultTitle = getLang() === 'en' ? 'Team Invite QR Code' : 'رمز QR للانضمام إلى الفريق';
+  const ariaLabel = escapeXmlAttr(opts.title || defaultTitle);
 
   const vb = qr.size + quiet * 2;
   const pathParts: string[] = [];

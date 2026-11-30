@@ -38,6 +38,7 @@ export interface Position6v6Info {
   labelAr: string;
   labelEn: string;
   shortDescAr: string;
+  shortDescEn?: string;
   legacyPosAr: LegacyPosAr;
   legacyRoleOverride: '' | PositionRole;
   defaultRoleId: string;
@@ -49,6 +50,7 @@ export const POSITIONS_6V6: Position6v6Info[] = [
     labelAr: 'حارس مرمى',
     labelEn: 'Goalkeeper',
     shortDescAr: 'خط الأمان الأول وبداية البناء الخلفي في 6v6',
+    shortDescEn: 'First line of security and backline build-up in 6v6',
     legacyPosAr: 'حارس مرمى',
     legacyRoleOverride: 'GK',
     defaultRoleId: 'gk_shot_stopper',
@@ -58,6 +60,7 @@ export const POSITIONS_6V6: Position6v6Info[] = [
     labelAr: 'مدافع',
     labelEn: 'Defender',
     shortDescAr: 'قراءة الهجمة وإغلاق الممرات وكسر خطوط الخصم',
+    shortDescEn: 'Reads attacks, shuts lanes, and breaks opponent press',
     legacyPosAr: 'مدافع',
     legacyRoleOverride: 'DEF_CB',
     defaultRoleId: 'def_ball_playing',
@@ -67,6 +70,7 @@ export const POSITIONS_6V6: Position6v6Info[] = [
     labelAr: 'محور ارتكاز',
     labelEn: 'Defensive Midfielder',
     shortDescAr: 'حماية العمق وضبط التحولات والربط من الخلف',
+    shortDescEn: 'Protects the core, controls transitions, and links play',
     legacyPosAr: 'لاعب وسط',
     legacyRoleOverride: 'CM',
     defaultRoleId: 'dm_anchor',
@@ -76,6 +80,7 @@ export const POSITIONS_6V6: Position6v6Info[] = [
     labelAr: 'وسط ميدان',
     labelEn: 'Central Midfielder',
     shortDescAr: 'محرك الإيقاع ذهاباً وإياباً بين الدفاع والهجوم',
+    shortDescEn: 'Box-to-box tempo engine linking defense and attack',
     legacyPosAr: 'لاعب وسط',
     legacyRoleOverride: 'CM',
     defaultRoleId: 'cm_box_to_box',
@@ -85,6 +90,7 @@ export const POSITIONS_6V6: Position6v6Info[] = [
     labelAr: 'صانع ألعاب',
     labelEn: 'Attacking Midfielder',
     shortDescAr: 'التمركز بين الخطوط وصناعة التمريرة الأخيرة',
+    shortDescEn: 'Operates between lines to deliver the final killer pass',
     legacyPosAr: 'لاعب وسط',
     legacyRoleOverride: 'CAM_WINGER',
     defaultRoleId: 'cam_free_10',
@@ -94,6 +100,7 @@ export const POSITIONS_6V6: Position6v6Info[] = [
     labelAr: 'جناح أيسر',
     labelEn: 'Left Winger',
     shortDescAr: 'توسيع الملعب أو الدخول للعمق بالقدم العكسية',
+    shortDescEn: 'Stretches the pitch wide or cuts inside onto strong foot',
     legacyPosAr: 'جناح',
     legacyRoleOverride: 'CAM_WINGER',
     defaultRoleId: 'wing_inverted',
@@ -103,6 +110,7 @@ export const POSITIONS_6V6: Position6v6Info[] = [
     labelAr: 'جناح أيمن',
     labelEn: 'Right Winger',
     shortDescAr: 'اختراق الطرف الأيمن وصناعة التفوق العددي 1v1',
+    shortDescEn: 'Beats markers wide right to create 1v1 overloads',
     legacyPosAr: 'جناح',
     legacyRoleOverride: 'CAM_WINGER',
     defaultRoleId: 'wing_wide_creator',
@@ -112,6 +120,7 @@ export const POSITIONS_6V6: Position6v6Info[] = [
     labelAr: 'مهاجم صريح',
     labelEn: 'Striker',
     shortDescAr: 'الإنهاء داخل الصندوق وقيادة الضغط العالي',
+    shortDescEn: 'Clinical box finishing and leading the high press',
     legacyPosAr: 'مهاجم',
     legacyRoleOverride: 'ST',
     defaultRoleId: 'st_poacher',
@@ -852,6 +861,573 @@ export function getArchetypeById(id?: string | null): PlayerArchetypeDef | null 
   return PLAYER_ARCHETYPES_12.find((a) => a.id === id) || null;
 }
 
+export const TACTICAL_ROLES_EN: Record<
+  string,
+  {
+    shortEn: string;
+    onBallEn: string;
+    offBallEn: string;
+    defensiveDutiesEn: string;
+    coreTraitsEn: string[];
+    idealPlayerEn: string;
+    weightSummaryEn: string;
+  }
+> = {
+  gk_shot_stopper: {
+    shortEn: 'Closes shooting angles and excels on close-range 6v6 saves.',
+    onBallEn: 'Safe, quick distribution to the nearest open defender or winger.',
+    offBallEn: 'Constantly adjusts goal-angle alignment with ball movement.',
+    defensiveDutiesEn: 'Saves 1v1s and organizes the backline vocally.',
+    coreTraitsEn: ['Lightning reflexes', 'Pinpoint angle positioning', 'Calm under fire'],
+    idealPlayerEn: 'The keeper who gives the squad confidence in clutch moments.',
+    weightSummaryEn: '70% (DEF Shot-Stopping + PHY Reflexes) + 30% (PAS + PAC)',
+  },
+  gk_sweeper_keeper: {
+    shortEn: 'Rushes out early to intercept balls behind a high defensive line.',
+    onBallEn: 'First-touch passing to beat the opponent first presser.',
+    offBallEn: 'Holds an advanced starting step outside the line to shrink space behind.',
+    defensiveDutiesEn: 'Shuts down breakaways early before the striker enters the box.',
+    coreTraitsEn: ['Bold sweeping timing', 'Deep space reading', 'Confidence on the ball'],
+    idealPlayerEn: 'A keeper built for squads that press high up the pitch.',
+    weightSummaryEn: '70% (DEF Positioning + PAC Sweeping + PHY) + 30% (PAS + DRI)',
+  },
+  gk_ball_distributor: {
+    shortEn: 'Turns every save into a counter-attack with pinpoint distribution.',
+    onBallEn: 'Line-breaking ground passes or fast throws to spark counters.',
+    offBallEn: 'Offers a clean back-pass angle when defenders face pressure.',
+    defensiveDutiesEn: 'Protects goal while keeping possession instead of blind clearances.',
+    coreTraitsEn: ['Full-pitch vision', 'Pinpoint foot & hand throws', 'Ice-cold composure'],
+    idealPlayerEn: 'A keeper who sees themselves as the first playmaker.',
+    weightSummaryEn: '70% (DEF Positioning + PAS Distribution + PHY) + 30% (DRI + PAC)',
+  },
+  def_stopper: {
+    shortEn: 'Smothers strikers before they turn and wins physical duels.',
+    onBallEn: 'Crisp, safe passes into the pivot without risky dribbles.',
+    offBallEn: 'Closes space immediately as the ball nears the central zone.',
+    defensiveDutiesEn: 'Wins ground 1v1s and intercepts passes before box entry.',
+    coreTraitsEn: ['Clean physical duels', 'Calculated challenges', 'Defensive grit'],
+    idealPlayerEn: 'A defender who imposes authority from minute one.',
+    weightSummaryEn: '70% (DEF + PHY Duels) + 30% (PAC + PAS + Remaining)',
+  },
+  def_cover: {
+    shortEn: 'Reads through balls early and covers space behind teammates calmly.',
+    onBallEn: 'Circulates possession smartly and switches play away from pressure.',
+    offBallEn: 'Maintains a smart safety cushion to track second balls and runners.',
+    defensiveDutiesEn: 'Sweeps balls behind advancing teammates and prevents 1v1s.',
+    coreTraitsEn: ['Early danger reading', 'Recovery pace', 'Clean positioning'],
+    idealPlayerEn: 'The composed defender who stops danger before it starts.',
+    weightSummaryEn: '70% (DEF + PAC Recovery + PHY) + 30% (PAS + DRI + SHO)',
+  },
+  def_ball_playing: {
+    shortEn: 'Breaks the opponent press with progressive passes or calm carries.',
+    onBallEn: 'Draws the presser in, then feeds the free midfielder cleanly.',
+    offBallEn: 'Opens passing angles continuously as an outlet for the keeper.',
+    defensiveDutiesEn: 'Defends angles smartly while keeping backline build-up calm.',
+    coreTraitsEn: ['Line-breaking passes', 'Press composure', 'High spatial awareness'],
+    idealPlayerEn: 'A defender who launches attacks from deep with surgical precision.',
+    weightSummaryEn: '70% (DEF + PAS + DRI Composure) + 30% (PHY + PAC + SHO)',
+  },
+  dm_anchor: {
+    shortEn: 'Guards the central core and stops counters with balanced positioning.',
+    onBallEn: 'Simple two-touch play to preserve team shape and rhythm.',
+    offBallEn: 'Plugs gaps ahead of defense and directs midfield partners.',
+    defensiveDutiesEn: 'Slows counter-attacks and shuts down vertical passing lanes.',
+    coreTraitsEn: ['Tactical discipline', 'Core protection', 'Steady under chaos'],
+    idealPlayerEn: 'The glue holding defense and midfield together.',
+    weightSummaryEn: '70% (DEF + PHY + PAS) + 30% (DRI + PAC + SHO)',
+  },
+  dm_ball_winner: {
+    shortEn: 'Hounds the ball carrier relentlessly to win possession back fast.',
+    onBallEn: 'Quick layoff to playmakers or instant transition trigger.',
+    offBallEn: 'Reads heavy touches and pounces at the exact moment.',
+    defensiveDutiesEn: 'Immediate 3-second counter-pressing and second-ball recovery.',
+    coreTraitsEn: ['Clean aggression', 'High stamina', 'Pinpoint tackle timing'],
+    idealPlayerEn: 'A destroyer who never gives opponents a second to think.',
+    weightSummaryEn: '70% (DEF + PHY + PAC Press) + 30% (PAS + DRI + SHO)',
+  },
+  dm_deep_playmaker: {
+    shortEn: 'Dictates play from deep with short and long passes that open the pitch.',
+    onBallEn: 'Receives under pressure and switches angles unexpectedly.',
+    offBallEn: 'Shifts into passing shadows to demand the ball and reset tempo.',
+    defensiveDutiesEn: 'Cuts smart passing lanes rather than diving into rash tackles.',
+    coreTraitsEn: ['360° vision', 'Press-breaking passes', 'Tempo command'],
+    idealPlayerEn: 'A deep architect reading the whole pitch like a chessboard.',
+    weightSummaryEn: '70% (PAS + DRI + DEF Positioning) + 30% (PHY + PAC + SHO)',
+  },
+  cm_box_to_box: {
+    shortEn: 'Covers every blade of turf, defends deep, and arrives late to shoot.',
+    onBallEn: 'Carries into open space and links fast passing triangles.',
+    offBallEn: 'Makes late surges from deep into the opponent box.',
+    defensiveDutiesEn: 'Tracks back rapidly on transitions to cover flanks or core.',
+    coreTraitsEn: ['Tireless lungs', 'Two-box presence', 'Attack-defense balance'],
+    idealPlayerEn: 'The complete midfielder showing up in every decisive moment.',
+    weightSummaryEn: '70% (PHY + PAS + DRI + DEF) + 30% (PAC + SHO)',
+  },
+  cm_tempo_controller: {
+    shortEn: 'Decides when to calm the game down and when to slice open an attack.',
+    onBallEn: 'Resists pressure with crisp short touches and smart shielding.',
+    offBallEn: 'Always stands in a clean triangle support angle.',
+    defensiveDutiesEn: 'Presses smartly to trap opponents toward touchline sides.',
+    coreTraitsEn: ['Tempo mastery', 'Low turnover rate', 'Tight-space IQ'],
+    idealPlayerEn: 'A midfielder controlling match rhythm without wasted sprints.',
+    weightSummaryEn: '70% (PAS + DRI + PHY) + 30% (DEF + PAC + SHO)',
+  },
+  cam_free_10: {
+    shortEn: 'Roams freely between lines to craft magical goalscoring chances.',
+    onBallEn: 'Disguised through balls, open first touches, and sudden tempo shifts.',
+    offBallEn: 'Hunts empty pockets behind the opponent midfield line.',
+    defensiveDutiesEn: 'Screens passes into the opposing pivot and sparks smart pressing.',
+    coreTraitsEn: ['Killer vision', 'Velvet first touch', 'Unpredictable decisions'],
+    idealPlayerEn: 'The creative spark turning half-chances into clear goals.',
+    weightSummaryEn: '70% (PAS + DRI Control) + 30% (SHO + PAC + PHY + DEF)',
+  },
+  cam_advanced_creator: {
+    shortEn: 'Combines chance creation with sharp 1v1 penetration near the box.',
+    onBallEn: 'Tight-space dribbling followed by a killer pass or strike.',
+    offBallEn: 'Attacks half-spaces to stretch and threaten the backline.',
+    defensiveDutiesEn: 'Counter-presses immediately on turnovers in the final third.',
+    coreTraitsEn: ['Final-third creativity', '1v1 edge', 'Key passes'],
+    idealPlayerEn: 'A creator who panics defenders the instant they touch the ball.',
+    weightSummaryEn: '70% (DRI + PAS + SHO) + 30% (PAC + PHY + DEF)',
+  },
+  cam_shadow_playmaker: {
+    shortEn: 'Slips in from deep to finish moves while markers watch the striker.',
+    onBallEn: 'Sharp 1-2 wall passes and one-touch finishes on goal.',
+    offBallEn: 'Times late runs into open box gaps at the exact moment.',
+    defensiveDutiesEn: 'Tracks opposing deep pivots to disrupt build-up comfort.',
+    coreTraitsEn: ['Lethal late timing', 'Goal threat from mid', 'Smart movement'],
+    idealPlayerEn: 'Blends a playmaker’s brain with a striker’s finishing instinct.',
+    weightSummaryEn: '70% (SHO + DRI + PAS) + 30% (PAC + PHY + DEF)',
+  },
+  wing_inverted: {
+    shortEn: 'Cuts inside from the flank to dribble and strike on the strong foot.',
+    onBallEn: 'Sharp diagonal drives inside for curled shots or reverse passes.',
+    offBallEn: 'Pins the defender wide before exploding into the half-space.',
+    defensiveDutiesEn: 'Narrows central lanes to block diagonal switches.',
+    coreTraitsEn: ['Dangerous cut-ins', '1v1 dribbling', 'Angled finishing'],
+    idealPlayerEn: 'A winger posing direct goal danger every time they receive.',
+    weightSummaryEn: '70% (DRI + SHO + PAC) + 30% (PAS + PHY + DEF)',
+  },
+  wing_touchline: {
+    shortEn: 'Stretches pitch width to the max and burns markers down the line.',
+    onBallEn: 'Direct acceleration followed by whipped low cutbacks into the box.',
+    offBallEn: 'Hugs the touchline to pull blocks apart for central teammates.',
+    defensiveDutiesEn: 'Tracks overlapping fullbacks and prevents wide overloads.',
+    coreTraitsEn: ['Explosive burst', 'Pitch stretching', 'Clinical low crosses'],
+    idealPlayerEn: 'A wide threat punishing defenses with speed and open space.',
+    weightSummaryEn: '70% (PAC + DRI + PAS) + 30% (SHO + PHY + DEF)',
+  },
+  wing_wide_creator: {
+    shortEn: 'Crafts chances from wide areas with sharp vision and diagonal passes.',
+    onBallEn: 'Slows defenders down wide before threading a line-breaking ball.',
+    offBallEn: 'Floats between touchline and half-space to sustain passing triangles.',
+    defensiveDutiesEn: 'Recovers smartly to close central-to-wide passing lanes.',
+    coreTraitsEn: ['Wide chance creation', 'Silky touch', 'Diagonal vision'],
+    idealPlayerEn: 'A winger who creates more goals than flashy solo tricks.',
+    weightSummaryEn: '70% (PAS + DRI Control) + 30% (PAC + SHO + PHY + DEF)',
+  },
+  wing_pressing: {
+    shortEn: 'Traps defenders wide and turns high steals into instant goals.',
+    onBallEn: 'Direct, vertical attacks straight toward goal after winning the ball.',
+    offBallEn: 'Curved pressing runs forcing mistakes into trapped zones.',
+    defensiveDutiesEn: 'Relentless counter-pressing and instant recovery runs.',
+    coreTraitsEn: ['High pressing motor', 'Turnover punisher', 'Team-first grit'],
+    idealPlayerEn: 'A winger who swings tight games through relentless workrate.',
+    weightSummaryEn: '70% (PAC + PHY + DRI) + 30% (DEF + SHO + PAS)',
+  },
+  st_poacher: {
+    shortEn: 'Lives inside the penalty box and finishes attacks with one lethal touch.',
+    onBallEn: 'Instant strikes from minimal angles without wasting a beat.',
+    offBallEn: 'Short double-movements escaping markers in the blindside.',
+    defensiveDutiesEn: 'Splits center-back passing lanes to block comfortable build-up.',
+    coreTraitsEn: ['Goalscorer instinct', 'Lethal first touch', 'Box movement'],
+    idealPlayerEn: 'A striker needing just one touch to change the scoreboard.',
+    weightSummaryEn: '70% (SHO + PAC + DRI) + 30% (PHY + PAS + DEF)',
+  },
+  st_false_9: {
+    shortEn: 'Drops into midfield to drag markers out and open lanes for wingers.',
+    onBallEn: 'Receives back-to-goal, turns, and threads passes to wide runners.',
+    offBallEn: 'Vacates the CB shadow to build midfield numerical superiority.',
+    defensiveDutiesEn: 'Harasses opposing pivots immediately upon turnover.',
+    coreTraitsEn: ['Link-up IQ', 'Marker dragging', 'Deep-dropping playmaking'],
+    idealPlayerEn: 'A clever #9 creating space for the entire attacking unit.',
+    weightSummaryEn: '70% (PAS + DRI + SHO) + 30% (PAC + PHY + DEF)',
+  },
+  st_mobile_forward: {
+    shortEn: 'Darts constantly behind the line and drifts wide to unsettle markers.',
+    onBallEn: 'Carries at pace into open channels and finishes with confidence.',
+    offBallEn: 'Continuous diagonal runs between center-back and wide defender.',
+    defensiveDutiesEn: 'Presses ball carriers relentlessly to close central outlets.',
+    coreTraitsEn: ['Runs in behind', 'Fluid movement', 'Counter-attack threat'],
+    idealPlayerEn: 'A forward no defender can track cleanly for 60 minutes.',
+    weightSummaryEn: '70% (PAC + SHO + DRI) + 30% (PHY + PAS + DEF)',
+  },
+  st_pressing_forward: {
+    shortEn: 'First defender on the pitch — creates chances straight from pressing.',
+    onBallEn: 'Direct vertical attacks and decisive shots right after stealing.',
+    offBallEn: 'Angles pressing runs to shut off the safest passing lane.',
+    defensiveDutiesEn: 'Rattles keepers and defenders to stop calm backline play.',
+    coreTraitsEn: ['Fierce high press', 'Attacking stamina', 'Team-first edge'],
+    idealPlayerEn: 'A striker fighting for every loose ball until the final whistle.',
+    weightSummaryEn: '70% (PHY + SHO + PAC) + 30% (DEF + DRI + PAS)',
+  },
+  st_linkup_striker: {
+    shortEn: 'Pins defenders, holds up play under pressure, and tees up runners.',
+    onBallEn: 'Shields with strength before crisp 1-2 wall passes to midfielders.',
+    offBallEn: 'Anchors the backline to establish a reliable forward focal point.',
+    defensiveDutiesEn: 'Wins first-contact aerial and loose duels after clearances.',
+    coreTraitsEn: ['Hold-up strength', 'Crisp wall passes', 'Physical presence'],
+    idealPlayerEn: 'A target forward who elevates everyone playing off them.',
+    weightSummaryEn: '70% (PHY Hold-Up + SHO + PAS Link) + 30% (DRI + PAC + DEF)',
+  },
+};
+
+export const PLAYER_ARCHETYPES_EN: Record<
+  string,
+  {
+    tacticalDefEn: string;
+    signatureTraitsEn: string[];
+    onBallEn: string;
+    offBallEn: string;
+    weaknessEn: string;
+    bestEnvironmentEn: string;
+    tacticalSignatureEn: string;
+  }
+> = {
+  space_breaker: {
+    tacticalDefEn: 'Shatters compact blocks with explosive bursts and sharp diagonal runs.',
+    signatureTraitsEn: ['Explosive open-space burst', 'Clinical 1v1 penetration', 'Blindside runs in behind'],
+    onBallEn: 'Attacks the defender’s standing foot and accelerates into any gap.',
+    offBallEn: 'Reads the passer’s head lift to burst half a step ahead.',
+    weaknessEn: 'Impact dips slightly against ultra-deep blocks with zero space behind.',
+    bestEnvironmentEn: 'Fast-transition sides or alongside a playmaker threading through balls.',
+    tacticalSignatureEn: 'Sharp diagonal breaks & line-splitting pace',
+  },
+  orbit_free_10: {
+    tacticalDefEn: 'Creative hub orbiting empty pockets between lines to unlock the killer pass.',
+    signatureTraitsEn: ['Open-body turns between lines', 'Pre-assist & killer passes', '360° awareness'],
+    onBallEn: 'Disguises touches to draw two markers before freeing a teammate.',
+    offBallEn: 'Floats in midfield shadows to stay permanently unmarked.',
+    weaknessEn: 'Needs defensive cover behind when orchestrating high up the pitch.',
+    bestEnvironmentEn: 'Squads with a disciplined pivot and runners attacking space.',
+    tacticalSignatureEn: 'Free roaming between lines & decisive creation',
+  },
+  blindside_ghost: {
+    tacticalDefEn: 'Creeps silently behind a defender’s shoulder and strikes inside the box unseen.',
+    signatureTraitsEn: ['Blindside box arrivals', 'Ice-cold finishing', 'Off-ball ghosting'],
+    onBallEn: 'Needs two touches max to turn half-chances into goals.',
+    offBallEn: 'Vanishes from the marker’s sightline before darting to the back post.',
+    weaknessEn: 'Less involved in deep build-up compared to final-third execution.',
+    bestEnvironmentEn: 'Teams whipping low cutbacks and back-post diagonals.',
+    tacticalSignatureEn: 'Silent runs & blindside box finishes',
+  },
+  tempo_architect: {
+    tacticalDefEn: 'Commands match rhythm: slows it down under pressure, speeds it up when lanes open.',
+    signatureTraitsEn: ['Pinpoint passing accuracy', 'Two-step foresight', 'Low squad turnovers'],
+    onBallEn: 'Angles passes to buy teammates time and steer play toward weak sides.',
+    offBallEn: 'Always anchors passing triangles to sustain clean possession.',
+    weaknessEn: 'Can favor safety occasionally when a bold final risk is needed.',
+    bestEnvironmentEn: 'Short-passing possession teams built on fluid 6v6 rotation.',
+    tacticalSignatureEn: 'Tempo mastery & press-breaking distribution',
+  },
+  press_resistant: {
+    tacticalDefEn: 'Receives with a marker on their back, shields cleanly, and escapes tight traps.',
+    signatureTraitsEn: ['Tight reception under double press', 'Agile body turns', 'Rare ball retention'],
+    onBallEn: 'Turns opponent pressure against them with crisp escapes into open space.',
+    offBallEn: 'Never hides from the ball — demands it even in crowded pockets.',
+    weaknessEn: 'May hold a half-second longer when a one-touch release is faster.',
+    bestEnvironmentEn: 'High-pressing battles and compact 6v6 arenas.',
+    tacticalSignatureEn: 'Press-resistant turns & tight-pocket control',
+  },
+  chaos_creator: {
+    tacticalDefEn: 'Breaks predictable patterns with fearless dribbles and sudden strikes to rattle blocks.',
+    signatureTraitsEn: ['Fearless 1v1 initiative', 'Sudden tempo shifts', 'Unlocks low blocks'],
+    onBallEn: 'Forces two defenders to step out, opening spaces for teammates.',
+    offBallEn: 'Seeks isolated 1v1 duels on the touchline or half-space.',
+    weaknessEn: 'Higher-risk take-ons require fast counter-pressing when dispossessed.',
+    bestEnvironmentEn: 'Organized defensive teams granting creative freedom up top.',
+    tacticalSignatureEn: 'Unlocks stalemates via bold dribbling & flair',
+  },
+  third_man_threader: {
+    tacticalDefEn: 'Connects triangles and threads passes to the surging third man while markers ball-watch.',
+    signatureTraitsEn: ['Third-man awareness', 'One-touch wall passes', 'Silky through balls'],
+    onBallEn: 'Combines crisp layoffs with tight passes between two defenders.',
+    offBallEn: 'Moves nonstop to complete attacking triangles and beat the press.',
+    weaknessEn: 'Threat fades if teammates stay static instead of running off the ball.',
+    bestEnvironmentEn: 'Coordinated, quick-passing teams thriving on synchronized runs.',
+    tacticalSignatureEn: 'Triangle combos & third-man killer passes',
+  },
+  silent_anchor: {
+    tacticalDefEn: 'Unsung guardian shutting down counters before they start to keep team balance.',
+    signatureTraitsEn: ['Preventive positioning', 'Vertical lane interception', 'Tactical calm'],
+    onBallEn: 'Clean, safe passes maintaining rhythm and preventing transition chaos.',
+    offBallEn: 'Covers dangerous transition zones while teammates push forward.',
+    weaknessEn: 'Rarely tops scoring charts due to disciplined deep positioning.',
+    bestEnvironmentEn: 'Attack-minded squads needing a reliable defensive safety net.',
+    tacticalSignatureEn: 'Core security & early counter-attack prevention',
+  },
+  last_man_reader: {
+    tacticalDefEn: 'Proactive defender reading the striker’s next move early to intercept cleanly.',
+    signatureTraitsEn: ['Passing-lane anticipation', '1v1 composure', 'Backline leadership'],
+    onBallEn: 'Lifts head immediately after winning possession to spark clean build-up.',
+    offBallEn: 'Controls depth cover and organizes teammates with decisive calls.',
+    weaknessEn: 'Tested by raw sprint speed in wide-open transition chases.',
+    bestEnvironmentEn: 'Structured defenses valuing anticipation and clean distribution.',
+    tacticalSignatureEn: 'Proactive reading & backline command',
+  },
+  box_predator: {
+    tacticalDefEn: 'Ice-cold finisher turning half-chances and rebounds into guaranteed goals.',
+    signatureTraitsEn: ['One-touch finishing', 'Rebound instincts', 'Penalty-box poise'],
+    onBallEn: 'Fierce, accurate strikes into tough corners with minimal touches.',
+    offBallEn: 'Separates from markers with razor-sharp short steps inside the box.',
+    weaknessEn: 'Stays high near goal, limiting deep defensive tracking.',
+    bestEnvironmentEn: 'Chance-creating squads needing a clinical finisher.',
+    tacticalSignatureEn: 'Lethal box instincts & clinical finishing',
+  },
+  linkup_engine: {
+    tacticalDefEn: 'Team focal point: receives under contact, links lines, and drives attacks nonstop.',
+    signatureTraitsEn: ['Crisp wall-pass play', 'Hold-up under pressure', 'Relentless transition motor'],
+    onBallEn: 'Sets the ball cleanly for runners and spins immediately into space.',
+    offBallEn: 'Bridges midfield and attack while sparking instant counter-presses.',
+    weaknessEn: 'Constant link play can reduce presence as the final box target.',
+    bestEnvironmentEn: 'Fluid 6v6 systems like 2-2-1 or 1-3-1 built on rotation.',
+    tacticalSignatureEn: 'Line-linking glue & nonstop wall-pass play',
+  },
+  sweeper_instinct: {
+    tacticalDefEn: 'Modern keeper combining clutch saves, proactive sweeping, and crisp foot distribution.',
+    signatureTraitsEn: ['Sweeps long balls early', 'Tight-angle stops', 'Counter-launching distribution'],
+    onBallEn: 'Breaks the first press with accurate passes turning defense into attack.',
+    offBallEn: 'Holds proactive starting positions to narrow angles and guide defenders.',
+    weaknessEn: 'Bold sweeping demands crisp timing to guard against long chips.',
+    bestEnvironmentEn: 'High-line squads needing a keeper active in build-up.',
+    tacticalSignatureEn: 'Clutch saves & attack-starting distribution',
+  },
+};
+
+export const SCOUT_QUESTIONS_EN: Record<
+  string,
+  {
+    promptEn: string;
+    contextEn: string;
+    options: Record<string, { labelEn: string; subEn: string }>;
+  }
+> = {
+  q_freeze_frame: {
+    promptEn: 'Final minute, tied score — you receive in midfield pressed by two opponents while your winger starts sprinting:',
+    contextEn: 'No single right answer — pick the decision that mirrors your true on-pitch instinct.',
+    options: {
+      ff_thread: { labelEn: 'First-time through ball straight into the winger’s stride', subEn: 'High pass risk for a potential 1v1 breakaway' },
+      ff_shield: { labelEn: 'Shield the ball, spin out of pressure, then find the open pocket', subEn: 'Calm control under pressure buying teammates an extra second' },
+      ff_drive: { labelEn: 'Beat the first marker with a sharp touch forward to create an overload', subEn: 'Direct solo initiative that cracks the pitch open' },
+      ff_reset: { labelEn: 'Play a safe one-touch reset back to draw them out and keep control', subEn: 'Protects possession and prevents a fatal last-minute counter' },
+    },
+  },
+  q_pick_poison: {
+    promptEn: 'In a fast, open 6v6 match, which tactical trade-off fits your game best?',
+    contextEn: 'Every football strength carries a cost — pick the identity that truly fits you.',
+    options: {
+      pp_control: { labelEn: 'Limit risky passes so I almost never lose the ball in dangerous zones', subEn: 'Discipline & balance over flashy individual stats' },
+      pp_impact: { labelEn: 'Attempt bold killer passes and dribbles even if some fail', subEn: 'Game-changing upside accepting higher risk' },
+      pp_workrate: { labelEn: 'Pour my energy into pressing and cover even with fewer flashy touches', subEn: 'Selfless workrate lifting the entire squad' },
+      pp_clinical: { labelEn: 'Save my bursts for decisive final-third moments to stay lethal', subEn: 'Laser focus on match-winning plays near goal' },
+    },
+  },
+  q_off_ball: {
+    promptEn: 'Your teammate has the ball under tight pressure 10 meters away — what is your first move?',
+    contextEn: '80% of football happens off the ball; your movement reveals your DNA.',
+    options: {
+      ob_pocket: { labelEn: 'Drift behind the marker’s shoulder into the pocket between midfield and defense', subEn: 'Opens a vertical line-breaking passing lane' },
+      ob_blindside: { labelEn: 'Feign coming short, then sprint into the defender’s blindside', subEn: 'Punishes markers watching the ball carrier' },
+      ob_triangle: { labelEn: 'Angle close to form a quick 1-2 passing triangle (third-man support)', subEn: 'Instant relief option under pressing' },
+      ob_balance: { labelEn: 'Track the nearest counter-attack threat and secure backline balance first', subEn: 'Proactive danger reading before turnovers' },
+    },
+  },
+  q_transition: {
+    promptEn: 'Your squad just lost possession in midfield — what is your reaction in the first 2 seconds?',
+    contextEn: 'In 6v6, the first 3 seconds of transition decide half the goals.',
+    options: {
+      tr_counterpress: { labelEn: 'Instant counter-press on the ball carrier before their head comes up', subEn: 'Smothers the counter at the source' },
+      tr_cut_lane: { labelEn: 'Cut off the vertical lane to their main striker to delay the break', subEn: 'Buys teammates crucial recovery seconds' },
+      tr_sprint_back: { labelEn: 'Sprint flat-out toward defense to plug the biggest open gap', subEn: 'Depth protection first with full commitment' },
+      tr_stay_high: { labelEn: 'Screen the nearby outlet and stay ready to punish any loose rebound', subEn: 'Keeps counter threat alive to pin defenders back' },
+    },
+  },
+  q_ego_trap: {
+    promptEn: 'You break through at a tight angle after a slick dribble, while your teammate stands wide open across goal:',
+    contextEn: 'Answer honestly — this tests decision mentality, not solo highlights.',
+    options: {
+      eg_square: { labelEn: 'Square an easy ground pass for a 95% tap-in', subEn: 'Squad win above personal spotlight' },
+      eg_feint_pass: { labelEn: 'Sell a shot feint to freeze the keeper, then roll it calmly across', subEn: 'Smart poise combining confidence and teamwork' },
+      eg_shoot_conf: { labelEn: 'Strike confidently into the far corner since I clearly see the gap', subEn: 'Striker instinct backing your own finish' },
+      eg_hero: { labelEn: 'Round the keeper too for the goal of the match', subEn: 'High flair carrying big miss risk' },
+    },
+  },
+  q_prediction: {
+    promptEn: 'An opposing defender receives head-down with their strong foot angled away — what happens next?',
+    contextEn: 'Sharp players read the next pass before it leaves the opponent’s boot.',
+    options: {
+      pr_backpass: { labelEn: 'They’ll be forced back to the keeper — I start pressing the keeper early', subEn: 'Reads pressing triggers and pounces on time' },
+      pr_inside: { labelEn: 'They’ll force a tight inside pass — I step into the central lane to intercept', subEn: 'Anticipates the lane to spark a fast counter' },
+      pr_long: { labelEn: 'They’ll clear long — I drop two steps to win the second ball', subEn: 'Controls second balls and prevents chaos' },
+      pr_hold: { labelEn: 'Hold my shape and react cleanly instead of gambling out of position', subEn: 'Spatial discipline without biting on fakes' },
+    },
+  },
+  q_ego_followup: {
+    promptEn: 'After a tough loss, what bothers you most about your own performance?',
+    contextEn: 'Helps calibrate your tactical identity honestly without inflation.',
+    options: {
+      ef_missed_pass: { labelEn: 'Missing an easy pass that would have put a teammate through', subEn: 'Team-first decision standard' },
+      ef_lost_ball: { labelEn: 'Losing the ball under pressure and triggering a counter against us', subEn: 'High care for retention and balance' },
+      ef_missed_chance: { labelEn: 'Wasting a clear scoring chance I should have buried', subEn: 'High finishing accountability' },
+      ef_not_enough_ball: { labelEn: 'Not getting enough touches to showcase my individual skill', subEn: 'Strong appetite for on-ball spotlight' },
+    },
+  },
+  q_physical_honesty: {
+    promptEn: 'Honestly on the pitch (tactics aside): what is your strongest physical/execution trait right now?',
+    contextEn: 'Note: Smart tactical answers never inflate Pace or Shooting — this calibrates your realistic 360-pt baseline.',
+    options: {
+      ph_speed: { labelEn: 'Explosive burst over the first 15 meters and quick agility', subEn: 'Realistic boost to Pace (PAC) over strength' },
+      ph_stamina: { labelEn: 'Endless engine and steady stamina from kickoff to final whistle', subEn: 'Realistic boost to Physical (PHY)' },
+      ph_strike: { labelEn: 'Clean ball-striking power and accuracy inside or outside the box', subEn: 'Realistic boost to Shooting (SHO) over raw pace' },
+      ph_balanced: { labelEn: 'Balanced physical profile — I rely more on IQ and clean touch', subEn: 'Even budget shifted toward technical & tactical craft' },
+    },
+  },
+};
+
+const POS_SIG_EN: Record<
+  Position6v6,
+  {
+    promptPrefix: string;
+    promptBody: string;
+    contextEn: string;
+    options: Record<string, { labelEn: string; subEn: string }>;
+  }
+> = {
+  GK: {
+    promptPrefix: 'As',
+    promptBody: 'a long ball drops behind your high defender with a striker sprinting onto it at the edge of the box:',
+    contextEn: 'Keeper timing in 6v6 separates a heroic save from an easy goal.',
+    options: {
+      gk_sweep: { labelEn: 'Charge out with calculated timing to clear before the striker arrives', subEn: 'Bold Sweeper Keeper instinct' },
+      gk_angle: { labelEn: 'Step out two paces to narrow the angle and set feet cleanly', subEn: 'Angle & reflex shot-stopper style' },
+      gk_launch: { labelEn: 'Secure it cleanly and immediately throw long to spark a counter', subEn: 'Distributor & launch style' },
+    },
+  },
+  DEF: {
+    promptPrefix: 'As',
+    promptBody: 'a rapid winger isolates you 1v1 while a second attacker darts toward the back post:',
+    contextEn: 'Smart defenders balance stopping the shot with guarding the back door.',
+    options: {
+      def_jockey: { labelEn: 'Hold balanced jockey distance, force them wide, and block the cutback lane', subEn: 'Proactive reading & last-man calm' },
+      def_step: { labelEn: 'Time their heavy touch and step in decisively to win the ball early', subEn: 'Stopper grit & authority' },
+      def_build: { labelEn: 'Win possession cleanly and break the first press with a crisp ground pass', subEn: 'Modern ball-playing defender' },
+    },
+  },
+  DM: {
+    promptPrefix: 'As',
+    promptBody: 'your team leads by 1 goal and opponents ramp up high pressure in the final 4 minutes:',
+    contextEn: 'Midfield decisions dictate how a tight match finishes.',
+    options: {
+      mid_calm: { labelEn: 'Keep showing for the ball and kill their momentum with short passes', subEn: 'Tempo control & press resistance' },
+      mid_shield: { labelEn: 'Anchor ahead of defense and shut down every vertical central lane', subEn: 'Silent Anchor discipline' },
+      mid_thirdman: { labelEn: 'Draw the presser in, then release the third man behind to seal the win', subEn: 'Third-man boldness & smart link' },
+    },
+  },
+  CM: {
+    promptPrefix: 'As',
+    promptBody: 'your team leads by 1 goal and opponents ramp up high pressure in the final 4 minutes:',
+    contextEn: 'Midfield decisions dictate how a tight match finishes.',
+    options: {
+      mid_calm: { labelEn: 'Keep showing for the ball and kill their momentum with short passes', subEn: 'Tempo control & press resistance' },
+      mid_shield: { labelEn: 'Anchor ahead of defense and shut down every vertical central lane', subEn: 'Silent Anchor discipline' },
+      mid_thirdman: { labelEn: 'Draw the presser in, then release the third man behind to seal the win', subEn: 'Third-man boldness & smart link' },
+    },
+  },
+  CAM: {
+    promptPrefix: 'As',
+    promptBody: 'opponents pack 4 defenders around their box with almost zero central space:',
+    contextEn: 'How do you unlock a stubborn low block in 6v6?',
+    options: {
+      cam_orbit: { labelEn: 'Drift into the half-space pocket and clip a pass behind the wide defender', subEn: 'Free #10 Orbit creativity' },
+      cam_wall: { labelEn: 'Trigger a rapid one-touch 1-2 wall pass with the striker through the core', subEn: 'Third-man thread & quick link' },
+      cam_chaos: { labelEn: 'Beat the first defender suddenly on the dribble to drag the second out', subEn: 'Chaos creator unlocking blocks' },
+    },
+  },
+  LW: {
+    promptPrefix: 'As',
+    promptBody: 'you receive wide facing one defender while your striker calls for service centrally:',
+    contextEn: 'Your flank choice splits Inverted, Wide Creator, and Space Breaker.',
+    options: {
+      wg_cutin: { labelEn: 'Cut diagonally inside with a quick feint to open a shot or killer pass', subEn: 'Inverted winger & space breaker' },
+      wg_create: { labelEn: 'Slow the defender down wide, then thread a soft diagonal ball to late runners', subEn: 'Wide playmaking vision' },
+      wg_blind: { labelEn: 'Lay it off inside and immediately sprint behind the fullback to the far post', subEn: 'Off-ball blindside ghosting' },
+    },
+  },
+  RW: {
+    promptPrefix: 'As',
+    promptBody: 'you receive wide facing one defender while your striker calls for service centrally:',
+    contextEn: 'Your flank choice splits Inverted, Wide Creator, and Space Breaker.',
+    options: {
+      wg_cutin: { labelEn: 'Cut diagonally inside with a quick feint to open a shot or killer pass', subEn: 'Inverted winger & space breaker' },
+      wg_create: { labelEn: 'Slow the defender down wide, then thread a soft diagonal ball to late runners', subEn: 'Wide playmaking vision' },
+      wg_blind: { labelEn: 'Lay it off inside and immediately sprint behind the fullback to the far post', subEn: 'Off-ball blindside ghosting' },
+    },
+  },
+  ST: {
+    promptPrefix: 'As',
+    promptBody: 'the opposing center-back tight-marks you all match trying to stop you turning:',
+    contextEn: 'How you handle tight marking reveals your striker DNA.',
+    options: {
+      st_drop: { labelEn: 'Drop two steps into midfield to drag them out for winger runs behind', subEn: 'False 9 & link-up IQ' },
+      st_pin: { labelEn: 'Pin them with strength, lay a crisp wall pass, then spin into the box', subEn: 'Target link-up striker power' },
+      st_ghost: { labelEn: 'Slip into their blindside before darting sharply across the near post', subEn: 'Box predator & ghost instinct' },
+    },
+  },
+};
+
+export function localizeTacticalRole(role: TacticalRoleDef, lang: 'ar' | 'en' = 'ar'): TacticalRoleDef {
+  if (lang !== 'en') return role;
+  const en = TACTICAL_ROLES_EN[role.id];
+  if (!en) return role;
+  return {
+    ...role,
+    nameAr: role.nameEn,
+    shortAr: en.shortEn,
+    onBallAr: en.onBallEn,
+    offBallAr: en.offBallEn,
+    defensiveDutiesAr: en.defensiveDutiesEn,
+    coreTraitsAr: en.coreTraitsEn,
+    idealPlayerAr: en.idealPlayerEn,
+    weightSummaryAr: en.weightSummaryEn,
+  };
+}
+
+export function localizeArchetype(arch: PlayerArchetypeDef, lang: 'ar' | 'en' = 'ar'): PlayerArchetypeDef {
+  if (lang !== 'en') return arch;
+  const en = PLAYER_ARCHETYPES_EN[arch.id];
+  if (!en) return arch;
+  return {
+    ...arch,
+    titleAr: arch.titleEn,
+    tacticalDefAr: en.tacticalDefEn,
+    signatureTraitsAr: en.signatureTraitsEn,
+    onBallAr: en.onBallEn,
+    offBallAr: en.offBallEn,
+    weaknessAr: en.weaknessEn,
+    bestEnvironmentAr: en.bestEnvironmentEn,
+    tacticalSignatureAr: en.tacticalSignatureEn,
+  };
+}
+
+export function localizePositionInfo(info: Position6v6Info, lang: 'ar' | 'en' = 'ar'): Position6v6Info {
+  if (lang !== 'en') return info;
+  return {
+    ...info,
+    labelAr: info.labelEn,
+    shortDescAr: info.shortDescEn || info.shortDescAr,
+  };
+}
+
 /**
  * Compute position-weighted OVR refined by Tactical Role (exact 70% primary / 30% secondary).
  */
@@ -872,8 +1448,10 @@ export function computeRoleWeightedOvr(stats6: Stats6, tacticalRoleId: string): 
  */
 export function buildScoutQuestionsForProfile(
   pos6v6: Position6v6,
-  tacticalRoleId?: string | null
+  tacticalRoleId?: string | null,
+  lang: 'ar' | 'en' = 'ar'
 ): ScoutQuestion[] {
+  const isEn = lang === 'en';
   const role = getTacticalRoleById(tacticalRoleId) || getRolesForPosition(pos6v6)[0] || TACTICAL_ROLES[0];
 
   const baseQuestions: ScoutQuestion[] = [
@@ -1168,7 +1746,36 @@ export function buildScoutQuestionsForProfile(
 
   // 9. Adaptive Position & Role Signature Scenario
   const posQuestion = buildPositionSignatureQuestion(pos6v6, role);
-  return [...baseQuestions, posQuestion];
+  const all = [...baseQuestions, posQuestion];
+  if (!isEn) return all;
+
+  return all.map((q) => {
+    if (q.id === 'q_pos_signature') {
+      const sigEn = POS_SIG_EN[pos6v6] || POS_SIG_EN.ST;
+      return {
+        ...q,
+        typeBadgeAr: q.typeBadgeEn,
+        promptAr: `${sigEn.promptPrefix} ${role.nameEn}: ${sigEn.promptBody}`,
+        contextAr: sigEn.contextEn,
+        options: q.options.map((o) => {
+          const oe = sigEn.options[o.id];
+          return oe ? { ...o, labelAr: oe.labelEn, subAr: oe.subEn } : o;
+        }),
+      };
+    }
+    const qEn = SCOUT_QUESTIONS_EN[q.id];
+    if (!qEn) return q;
+    return {
+      ...q,
+      typeBadgeAr: q.typeBadgeEn,
+      promptAr: qEn.promptEn,
+      contextAr: qEn.contextEn,
+      options: q.options.map((o) => {
+        const oe = qEn.options[o.id];
+        return oe ? { ...o, labelAr: oe.labelEn, subAr: oe.subEn } : o;
+      }),
+    };
+  });
 }
 
 function buildPositionSignatureQuestion(pos6v6: Position6v6, role: TacticalRoleDef): ScoutQuestion {
@@ -1433,13 +2040,17 @@ export function evaluateScoutTest(input: {
   secondaryPos6v6?: Position6v6 | '';
   tacticalRoleId: string;
   answers: ScoutAnswersMap;
+  lang?: 'ar' | 'en';
 }): ScoutEvaluationResult {
+  const lang = input.lang ?? 'ar';
+  const isEn = lang === 'en';
   const posInfo = getPosition6v6Info(input.position6v6);
-  const role =
+  const rawRole =
     getTacticalRoleById(input.tacticalRoleId) ||
     getTacticalRoleById(posInfo.defaultRoleId) ||
     TACTICAL_ROLES[0];
-  const questions = buildScoutQuestionsForProfile(posInfo.code, role.id);
+  const role = localizeTacticalRole(rawRole, lang);
+  const questions = buildScoutQuestionsForProfile(posInfo.code, rawRole.id, lang);
 
   // Neutral starting baseline (50)
   const raw = {
@@ -1503,15 +2114,20 @@ export function evaluateScoutTest(input: {
   const egoDiff =
     egoTrapVal !== null && egoFollowVal !== null ? Math.abs(egoTrapVal - egoFollowVal) : 0;
   const consistencyScore = clamp(100 - egoDiff * 14, 58, 100);
-  const consistencyNoteAr =
-    consistencyScore >= 86
+  const consistencyNoteAr = isEn
+    ? consistencyScore >= 86
+      ? 'High consistency between your on-pitch decisions and competitive mindset.'
+      : consistencyScore >= 72
+        ? 'Solid balance blending individual initiative with team-first decisions.'
+        : 'Slight gap between bold solo instincts and team-first choices — verified matches will sharpen this further.'
+    : consistencyScore >= 86
       ? 'اتساق عالٍ بين قراراتك داخل الملعب وعقليتك التنافسية.'
       : consistencyScore >= 72
         ? 'توازن جيد مع مزيج بين المبادرة الفردية وخدمة المجموعة.'
         : 'هناك تفاوت طفيف بين الجرأة الفردية والقرار الجماعي — ستتضح صورتك أكثر في المباريات الموثّقة.';
 
   // Start strictly from the role's fair 360-point preset
-  const base = { ...role.presetStats6 };
+  const base = { ...rawRole.presetStats6 };
 
   // Tactical choices ONLY shape PAS, DRI, DEF (mental/technical execution) within controlled ±6 bands.
   // They NEVER inflate PAC, SHO, or PHY!
@@ -1532,23 +2148,32 @@ export function evaluateScoutTest(input: {
   // Enforce exact 360-point creation budget & [40..85] bounds
   const draftedStats6 = normalizeStats6ToBudget(rawDraft, CREATION_BUDGET);
   const mappedLegacySkills10 = mapStats6ToLegacySkills(draftedStats6);
-  const roleWeightedOvr = computeRoleWeightedOvr(draftedStats6, role.id);
-  const primaryArchetype = resolvePrimaryArchetype(posInfo.code, role, decisionAxes);
+  const roleWeightedOvr = computeRoleWeightedOvr(draftedStats6, rawRole.id);
+  const primaryArchetype = localizeArchetype(
+    resolvePrimaryArchetype(posInfo.code, rawRole, decisionAxes),
+    lang
+  );
 
   // GK specialized traits (surfaced on DNA card while keeping 6 core stats intact)
   const gkTraitsAr =
     posInfo.code === 'GK'
-      ? [
-          role.id === 'gk_sweeper_keeper' ? 'توقيت خروج ليبرالي متقدم' : 'إغلاق الزوايا القريبة (Shot Stopping)',
-          role.id === 'gk_ball_distributor' ? 'بناء وتوزيع دقيق بالقدم واليد' : 'ردّة فعل سريعة في المسافات القصيرة',
-          'تنظيم وقيادة الخط الخلفي',
-        ]
+      ? isEn
+        ? [
+            rawRole.id === 'gk_sweeper_keeper' ? 'Advanced sweeping timing' : 'Tight near-angle shot stopping',
+            rawRole.id === 'gk_ball_distributor' ? 'Accurate foot & hand distribution' : 'Rapid close-range reflexes',
+            'Backline leadership & organization',
+          ]
+        : [
+            rawRole.id === 'gk_sweeper_keeper' ? 'توقيت خروج ليبرالي متقدم' : 'إغلاق الزوايا القريبة (Shot Stopping)',
+            rawRole.id === 'gk_ball_distributor' ? 'بناء وتوزيع دقيق بالقدم واليد' : 'ردّة فعل سريعة في المسافات القصيرة',
+            'تنظيم وقيادة الخط الخلفي',
+          ]
       : [];
 
   return {
     position6v6: posInfo.code,
     secondaryPos6v6: input.secondaryPos6v6 || '',
-    tacticalRoleId: role.id,
+    tacticalRoleId: rawRole.id,
     tacticalRole: role,
     legacyPosAr: posInfo.legacyPosAr,
     legacyRoleOverride: posInfo.legacyRoleOverride,
@@ -1585,31 +2210,55 @@ export function buildGuessMyDnaChallenge(input: {
   archetype: PlayerArchetypeDef;
   stats6: Stats6;
   ovr: number;
+  lang?: 'ar' | 'en';
 }): GuessMyDnaChallenge {
+  const lang = input.lang ?? 'ar';
+  const isEn = lang === 'en';
+  const posInfo = getPosition6v6Info(input.position6v6);
+  const role = localizeTacticalRole(input.tacticalRole, lang);
+  const arch = localizeArchetype(input.archetype, lang);
   const entries = (Object.entries(input.stats6) as [Stat6Key, number][]).sort((a, b) => b[1] - a[1]);
   const top2 = entries.slice(0, 2);
   const topStatsSummaryAr = top2.map(([k, v]) => `${k} ${v}`).join(' • ');
-  const cluesAr = [
-    `المركز في الملعب: ${getPosition6v6Info(input.position6v6).labelAr} (${input.position6v6})`,
-    `أقوى بصمة في الكرة: ${input.archetype.onBallAr}`,
-    `أبرز حركة بدون كرة: ${input.archetype.offBallAr}`,
-    `أعلى إحصائيتين: ${topStatsSummaryAr}`,
-  ];
-  const shareTextAr =
-    `🧬 تحدّي «خمّن حمضي الكروي» — MAYDAN 6v6\n` +
-    `اللاعب: ${input.playerName} (OVR ${input.ovr})\n` +
-    `• ${cluesAr[0]}\n` +
-    `• ${cluesAr[1]}\n` +
-    `• ${cluesAr[2]}\n` +
-    `• ${cluesAr[3]}\n` +
-    `❓ برأيك: ما هو دوري التكتيكي ولقبي الكروي (Archetype) داخل الملعب؟ اكتب تخمينك!`;
+  const cluesAr = isEn
+    ? [
+        `Pitch Position: ${posInfo.labelEn} (${input.position6v6})`,
+        `Signature On-Ball Trait: ${arch.onBallAr}`,
+        `Key Off-Ball Movement: ${arch.offBallAr}`,
+        `Top Two Attributes: ${topStatsSummaryAr}`,
+      ]
+    : [
+        `المركز في الملعب: ${posInfo.labelAr} (${input.position6v6})`,
+        `أقوى بصمة في الكرة: ${arch.onBallAr}`,
+        `أبرز حركة بدون كرة: ${arch.offBallAr}`,
+        `أعلى إحصائيتين: ${topStatsSummaryAr}`,
+      ];
+  const shareTextAr = isEn
+    ? `🧬 "Guess My Football DNA" Challenge — MAYDAN 6v6\n` +
+      `Player: ${input.playerName} (OVR ${input.ovr})\n` +
+      `• ${cluesAr[0]}\n` +
+      `• ${cluesAr[1]}\n` +
+      `• ${cluesAr[2]}\n` +
+      `• ${cluesAr[3]}\n` +
+      `❓ What is my Tactical Role and Archetype on the pitch? Drop your guess!`
+    : `🧬 تحدّي «خمّن حمضي الكروي» — MAYDAN 6v6\n` +
+      `اللاعب: ${input.playerName} (OVR ${input.ovr})\n` +
+      `• ${cluesAr[0]}\n` +
+      `• ${cluesAr[1]}\n` +
+      `• ${cluesAr[2]}\n` +
+      `• ${cluesAr[3]}\n` +
+      `❓ برأيك: ما هو دوري التكتيكي ولقبي الكروي (Archetype) داخل الملعب؟ اكتب تخمينك!`;
 
   return {
-    headlineAr: `🧬 خمّن حمض ${input.playerName} الكروي!`,
+    headlineAr: isEn
+      ? `🧬 Guess ${input.playerName}'s Football DNA!`
+      : `🧬 خمّن حمض ${input.playerName} الكروي!`,
     cluesAr,
     topStatsSummaryAr,
     shareTextAr,
-    answerHintAr: `${input.archetype.titleEn} (${input.archetype.titleAr}) — ${input.tacticalRole.nameAr}`,
+    answerHintAr: isEn
+      ? `${arch.titleEn} — ${role.nameEn}`
+      : `${arch.titleEn} (${arch.titleAr}) — ${role.nameAr}`,
   };
 }
 
@@ -1628,7 +2277,9 @@ export function computeSelfVsTeamDiff(input: {
   peerAvg10: number | null;
   captainScore10: number | null;
   verifiedMatches: number;
+  lang?: 'ar' | 'en';
 }): SelfVsTeamReport {
+  const isEn = input.lang === 'en';
   const scores10: number[] = [];
   if (input.peerAvg10 !== null && Number.isFinite(input.peerAvg10)) scores10.push(input.peerAvg10);
   if (input.captainScore10 !== null && Number.isFinite(input.captainScore10)) scores10.push(input.captainScore10);
@@ -1636,12 +2287,16 @@ export function computeSelfVsTeamDiff(input: {
   if (!scores10.length) {
     return {
       status: 'early_sample',
-      headlineAr: 'بانتظار صوت الفريق',
-      summaryAr: 'تقييمك الذاتي يمثل نقطة البداية فقط — بعد تقييم 3 زملاء أو الكابتن ستظهر مقارنة رؤيتك مقابل رؤية الفريق.',
+      headlineAr: isEn ? 'Awaiting Team Feedback' : 'بانتظار صوت الفريق',
+      summaryAr: isEn
+        ? 'Your self-rating is just a starting baseline — once 3 teammates or your captain rate you, your view vs squad perception will appear here.'
+        : 'تقييمك الذاتي يمثل نقطة البداية فقط — بعد تقييم 3 زملاء أو الكابتن ستظهر مقارنة رؤيتك مقابل رؤية الفريق.',
       selfOvr: input.selfOvr,
       teamPerceptionScore: null,
       verifiedMatches: input.verifiedMatches,
-      respectfulTipAr: 'شارك في المباراة القادمة واطلب تقييم زملائك لاكتشاف نقاط قوتك الحقيقية بعيون الفريق.',
+      respectfulTipAr: isEn
+        ? 'Play in the next match and ask teammates for feedback to see your strengths through their eyes.'
+        : 'شارك في المباراة القادمة واطلب تقييم زملائك لاكتشاف نقاط قوتك الحقيقية بعيون الفريق.',
     };
   }
 
@@ -1652,33 +2307,45 @@ export function computeSelfVsTeamDiff(input: {
   if (Math.abs(diff) <= 5) {
     return {
       status: 'aligned',
-      headlineAr: 'تطابق ممتاز بين رؤيتك ورؤية الفريق',
-      summaryAr: `تقييمك الذاتي (${input.selfOvr}) متقارب جداً مع انطباع الفريق (${teamPerceptionScore}) — لديك وعي ذاتي ناضج بمستواك.`,
+      headlineAr: isEn ? 'Strong Alignment Between You & Your Squad' : 'تطابق ممتاز بين رؤيتك ورؤية الفريق',
+      summaryAr: isEn
+        ? `Your self-rating (${input.selfOvr}) closely matches your squad’s impression (${teamPerceptionScore}) — great self-awareness.`
+        : `تقييمك الذاتي (${input.selfOvr}) متقارب جداً مع انطباع الفريق (${teamPerceptionScore}) — لديك وعي ذاتي ناضج بمستواك.`,
       selfOvr: input.selfOvr,
       teamPerceptionScore,
       verifiedMatches: input.verifiedMatches,
-      respectfulTipAr: 'حافظ على ثباتك الميداني، فأفضل طريقة لرفع تقييمك الآن هي الاستمرارية في المباريات الموثّقة.',
+      respectfulTipAr: isEn
+        ? 'Stay consistent on the pitch — verified match consistency is the best way to climb higher.'
+        : 'حافظ على ثباتك الميداني، فأفضل طريقة لرفع تقييمك الآن هي الاستمرارية في المباريات الموثّقة.',
     };
   }
   if (diff > 5) {
     return {
       status: 'team_sees_higher',
-      headlineAr: 'فريقك يقدّر أثرك أكثر مما تظن!',
-      summaryAr: `انطباع الفريق عن أدائك (${teamPerceptionScore}) أعلى من تقييمك الذاتي (${input.selfOvr}).`,
+      headlineAr: isEn ? 'Your Squad Rates Your Impact Higher!' : 'فريقك يقدّر أثرك أكثر مما تظن!',
+      summaryAr: isEn
+        ? `Your team’s impression (${teamPerceptionScore}) is higher than your self-rating (${input.selfOvr}).`
+        : `انطباع الفريق عن أدائك (${teamPerceptionScore}) أعلى من تقييمك الذاتي (${input.selfOvr}).`,
       selfOvr: input.selfOvr,
       teamPerceptionScore,
       verifiedMatches: input.verifiedMatches,
-      respectfulTipAr: 'تواضعك جميل — ثق أكثر بقراراتك داخل الملعب واطلب الكرة في اللحظات المهمة.',
+      respectfulTipAr: isEn
+        ? 'Humility suits you — trust your pitch decisions even more and demand the ball in key moments.'
+        : 'تواضعك جميل — ثق أكثر بقراراتك داخل الملعب واطلب الكرة في اللحظات المهمة.',
     };
   }
   return {
     status: 'self_higher',
-    headlineAr: 'فرصة لإثبات إمكانياتك في المباريات القادمة',
-    summaryAr: `بطاقتك الأولية (${input.selfOvr}) أعلى قليلاً من انطباع الفريق الحالي (${teamPerceptionScore}).`,
+    headlineAr: isEn ? 'Room to Showcase Your Full Potential' : 'فرصة لإثبات إمكانياتك في المباريات القادمة',
+    summaryAr: isEn
+      ? `Your initial card (${input.selfOvr}) sits slightly above the squad’s current impression (${teamPerceptionScore}).`
+      : `بطاقتك الأولية (${input.selfOvr}) أعلى قليلاً من انطباع الفريق الحالي (${teamPerceptionScore}).`,
     selfOvr: input.selfOvr,
     teamPerceptionScore,
     verifiedMatches: input.verifiedMatches,
-    respectfulTipAr: 'ركّز في المباراة القادمة على اللمسة البسيطة والتغطية في التحولات؛ فالفريق يلاحظ الانضباط سريعاً.',
+    respectfulTipAr: isEn
+      ? 'Focus next match on crisp simple touches and transition tracking — squads notice discipline quickly.'
+      : 'ركّز في المباراة القادمة على اللمسة البسيطة والتغطية في التحولات؛ فالفريق يلاحظ الانضباط سريعاً.',
   };
 }
 
@@ -1707,8 +2374,10 @@ export interface PlayerCompareInput {
 
 export function computeHeadToHead6v6(
   playerA: PlayerCompareInput,
-  playerB: PlayerCompareInput
+  playerB: PlayerCompareInput,
+  lang: 'ar' | 'en' = 'ar'
 ): HeadToHead6v6Result {
+  const isEn = lang === 'en';
   const scoreAxis = (p: PlayerCompareInput) => {
     const sk = p.skills || {};
     const s6 = p.stats6;
@@ -1749,9 +2418,14 @@ export function computeHeadToHead6v6(
   const topA = [...axes].sort((x, y) => (y.valA - y.valB) - (x.valA - x.valB))[0];
   const topB = [...axes].sort((x, y) => (y.valB - y.valA) - (x.valB - x.valA))[0];
 
-  const summaryAr = `يتفوّق ${playerA.name} في «${topA.labelAr}»، بينما يبرز ${playerB.name} في «${topB.labelAr}» — مقارنة تكتيكية لاختيار الدور الأنسب في التشكيلة.`;
-  const roleFitNoteAr =
-    playerA.position6v6 === playerB.position6v6
+  const summaryAr = isEn
+    ? `${playerA.name} edges "${topA.labelEn}", while ${playerB.name} stands out in "${topB.labelEn}" — a tactical view for picking the best role fit.`
+    : `يتفوّق ${playerA.name} في «${topA.labelAr}»، بينما يبرز ${playerB.name} في «${topB.labelAr}» — مقارنة تكتيكية لاختيار الدور الأنسب في التشكيلة.`;
+  const roleFitNoteAr = isEn
+    ? playerA.position6v6 === playerB.position6v6
+      ? `Both share the ${playerA.position6v6} position with distinct tactical styles and impact.`
+      : `Both fill complementary positions (${playerA.position6v6} & ${playerB.position6v6}), so each is judged by role fit.`
+    : playerA.position6v6 === playerB.position6v6
       ? `اللاعبان في نفس المركز (${playerA.position6v6}) مع اختلاف في الدور التكتيكي والتأثير.`
       : `اللاعبان يشغلان مركزين متكاملين (${playerA.position6v6} و ${playerB.position6v6})، لذا تقييم كل منهما يُقاس بملاءمته لدوره.`;
 
@@ -1769,8 +2443,10 @@ export interface DuoChemistryResult {
 
 export function computeDuoChemistry(
   playerA: PlayerCompareInput,
-  playerB: PlayerCompareInput
+  playerB: PlayerCompareInput,
+  lang: 'ar' | 'en' = 'ar'
 ): DuoChemistryResult {
+  const isEn = lang === 'en';
   const sA = playerA.stats6;
   const sB = playerB.stats6;
 
@@ -1807,8 +2483,12 @@ export function computeDuoChemistry(
       duoTitleEn: 'THE SAFE HANDS',
       duoTitleAr: 'الحارسان الأمينان',
       emoji: '🧤',
-      whyItWorksAr: 'كلاكما يشغل مركز الحراسة — تتشاركان قراءة الزوايا وتقودان الخط الخلفي عند التناوب.',
-      comboPlay6v6Ar: 'جملة 6v6 المقترحة: تناوب الحراسة بين الأشواط مع توزيع سريع نحو الأطراف المفتوحة.',
+      whyItWorksAr: isEn
+        ? 'Both guard the goal — shared angle reading and smooth half-time rotation.'
+        : 'كلاكما يشغل مركز الحراسة — تتشاركان قراءة الزوايا وتقودان الخط الخلفي عند التناوب.',
+      comboPlay6v6Ar: isEn
+        ? '6v6 Play: rotate between halves and launch quick throws to open flanks.'
+        : 'جملة 6v6 المقترحة: تناوب الحراسة بين الأشواط مع توزيع سريع نحو الأطراف المفتوحة.',
     };
   }
   if (hasGk) {
@@ -1821,8 +2501,12 @@ export function computeDuoChemistry(
         duoTitleEn: 'THE KEEPER & THE FORTRESS',
         duoTitleAr: 'الحارس والحصن',
         emoji: '🧱',
-        whyItWorksAr: 'تواصل مباشر بين الحارس والخط الخلفي لإغلاق زوايا التسديد وتنظيم الخروج الآمن بالكرة.',
-        comboPlay6v6Ar: 'جملة 6v6 المقترحة: تمريرة أرضية هادئة لكسر أول ضغط ثم تحويل اللعب للجهة الفارغة.',
+        whyItWorksAr: isEn
+          ? 'Direct communication between keeper and backline shuts shooting angles and ensures calm build-up.'
+          : 'تواصل مباشر بين الحارس والخط الخلفي لإغلاق زوايا التسديد وتنظيم الخروج الآمن بالكرة.',
+        comboPlay6v6Ar: isEn
+          ? '6v6 Play: calm ground pass to beat the first presser, then switch to the free side.'
+          : 'جملة 6v6 المقترحة: تمريرة أرضية هادئة لكسر أول ضغط ثم تحويل اللعب للجهة الفارغة.',
       };
     }
     return {
@@ -1830,8 +2514,12 @@ export function computeDuoChemistry(
       duoTitleEn: 'THE LAUNCHPAD & THE SPARK',
       duoTitleAr: 'منصّة الانطلاق والشرارة',
       emoji: '🚀',
-      whyItWorksAr: 'توزيع الحارس السريع يجد اللاعب الهجومي مباشرة في المساحة قبل ارتداد دفاع الخصم.',
-      comboPlay6v6Ar: 'جملة 6v6 المقترحة: بعد التصدي مباشرة، رمية أو تمريرة قطرية لكسر الخط الأوسط في ثانيتين.',
+      whyItWorksAr: isEn
+        ? 'Rapid keeper distribution finds the attacker in space before defenders recover.'
+        : 'توزيع الحارس السريع يجد اللاعب الهجومي مباشرة في المساحة قبل ارتداد دفاع الخصم.',
+      comboPlay6v6Ar: isEn
+        ? '6v6 Play: right after a save, fire a quick throw or diagonal pass into space in 2 seconds.'
+        : 'جملة 6v6 المقترحة: بعد التصدي مباشرة، رمية أو تمريرة قطرية لكسر الخط الأوسط في ثانيتين.',
     };
   }
 
@@ -1841,8 +2529,12 @@ export function computeDuoChemistry(
       duoTitleEn: 'THE KEY & THE LOCK',
       duoTitleAr: 'المفتاح والقفل',
       emoji: '🔑',
-      whyItWorksAr: 'صانع فرص برؤية عالية + منهي حاسم يترجم التمريرات البينية لأهداف فورية.',
-      comboPlay6v6Ar: 'جملة 6v6 المقترحة: سحب المدافع بتمويه في العمق ثم تمريرة قطرية خلف الظهير للإنهاء من لمسة.',
+      whyItWorksAr: isEn
+        ? 'High-vision creator paired with a clinical finisher turning through balls into goals.'
+        : 'صانع فرص برؤية عالية + منهي حاسم يترجم التمريرات البينية لأهداف فورية.',
+      comboPlay6v6Ar: isEn
+        ? '6v6 Play: draw a marker with a central feint, then slip a diagonal behind the fullback for a first-time finish.'
+        : 'جملة 6v6 المقترحة: سحب المدافع بتمويه في العمق ثم تمريرة قطرية خلف الظهير للإنهاء من لمسة.',
     };
   }
   if (isWallGhost) {
@@ -1851,8 +2543,12 @@ export function computeDuoChemistry(
       duoTitleEn: 'THE WALL & THE GHOST',
       duoTitleAr: 'الجدار والشبح',
       emoji: '🛡️',
-      whyItWorksAr: 'أمان دفاعي صلب يحمي الظهر ويحرّر اللاعب الهجومي للانطلاق خلف خطوط الخصم.',
-      comboPlay6v6Ar: 'جملة 6v6 المقترحة: قطع الكرة في الثلث الخلفي وإطلاق تمريرة عمودية سريعة للشبح في المساحة.',
+      whyItWorksAr: isEn
+        ? 'Rock-solid defensive cover frees the attacker to dart behind opponent lines.'
+        : 'أمان دفاعي صلب يحمي الظهر ويحرّر اللاعب الهجومي للانطلاق خلف خطوط الخصم.',
+      comboPlay6v6Ar: isEn
+        ? '6v6 Play: intercept in the back third and fire an immediate vertical pass to the ghost in space.'
+        : 'جملة 6v6 المقترحة: قطع الكرة في الثلث الخلفي وإطلاق تمريرة عمودية سريعة للشبح في المساحة.',
     };
   }
   if (isBrainRunner) {
@@ -1861,8 +2557,12 @@ export function computeDuoChemistry(
       duoTitleEn: 'THE BRAIN & THE RUNNER',
       duoTitleAr: 'العقل والعدّاء',
       emoji: '⚡',
-      whyItWorksAr: 'ضبط الإيقاع بالتمرير يتكامل تماماً مع انطلاقات السرعة التي تمزّق خط الدفاع.',
-      comboPlay6v6Ar: 'جملة 6v6 المقترحة: تثبيت الكرة ثانيتين لجذب الضغط ثم إرسالها في الفجوة للعدّاء.',
+      whyItWorksAr: isEn
+        ? 'Tempo-setting passing pairs seamlessly with blistering sprints that tear lines apart.'
+        : 'ضبط الإيقاع بالتمرير يتكامل تماماً مع انطلاقات السرعة التي تمزّق خط الدفاع.',
+      comboPlay6v6Ar: isEn
+        ? '6v6 Play: hold possession 2 seconds to bait the press, then release the runner into the gap.'
+        : 'جملة 6v6 المقترحة: تثبيت الكرة ثانيتين لجذب الضغط ثم إرسالها في الفجوة للعدّاء.',
     };
   }
   if (isPressPunisher) {
@@ -1871,8 +2571,12 @@ export function computeDuoChemistry(
       duoTitleEn: 'THE PRESS & THE PUNISHER',
       duoTitleAr: 'الضغط والمعاقب',
       emoji: '🔥',
-      whyItWorksAr: 'أحدكما يخنق الخصم ويخطف الكرة عالياً، والآخر يعاقب الدفاع فوراً بالتسديد.',
-      comboPlay6v6Ar: 'جملة 6v6 المقترحة: فخ ضغط على الطرف لاسترجاع الكرة وتمريرة فورية لمواجهة المرمى.',
+      whyItWorksAr: isEn
+        ? 'One squeezes high to win the ball back; the other punishes the defense immediately.'
+        : 'أحدكما يخنق الخصم ويخطف الكرة عالياً، والآخر يعاقب الدفاع فوراً بالتسديد.',
+      comboPlay6v6Ar: isEn
+        ? '6v6 Play: set a touchline press trap, steal high, and square immediately for a clear shot.'
+        : 'جملة 6v6 المقترحة: فخ ضغط على الطرف لاسترجاع الكرة وتمريرة فورية لمواجهة المرمى.',
     };
   }
 
@@ -1881,8 +2585,12 @@ export function computeDuoChemistry(
     duoTitleEn: 'THE TWIN ENGINES',
     duoTitleAr: 'محرّكا الإيقاع',
     emoji: '⚙️',
-    whyItWorksAr: 'تناغم متوازن يسمح بتبادل الأدوار بسلاسة وتدوير الكرة في المساحات الضيقة.',
-    comboPlay6v6Ar: 'جملة 6v6 المقترحة: تناوب مستمر في مثلثات قصيرة (1-2) لكسر ضغط الخصم.',
+    whyItWorksAr: isEn
+      ? 'Balanced chemistry allowing smooth role rotation and crisp tight-space passing.'
+      : 'تناغم متوازن يسمح بتبادل الأدوار بسلاسة وتدوير الكرة في المساحات الضيقة.',
+    comboPlay6v6Ar: isEn
+      ? '6v6 Play: continuous short 1-2 triangles to slice through any press.'
+      : 'جملة 6v6 المقترحة: تناوب مستمر في مثلثات قصيرة (1-2) لكسر ضغط الخصم.',
   };
 }
 
@@ -1893,6 +2601,9 @@ declare global {
       POSITIONS_6V6: typeof POSITIONS_6V6;
       TACTICAL_ROLES: typeof TACTICAL_ROLES;
       PLAYER_ARCHETYPES_12: typeof PLAYER_ARCHETYPES_12;
+      localizePositionInfo: typeof localizePositionInfo;
+      localizeTacticalRole: typeof localizeTacticalRole;
+      localizeArchetype: typeof localizeArchetype;
       getPosition6v6Info: typeof getPosition6v6Info;
       legacyPosToPosition6v6: typeof legacyPosToPosition6v6;
       position6v6ToLegacy: typeof position6v6ToLegacy;
@@ -1915,6 +2626,9 @@ if (typeof window !== 'undefined') {
     POSITIONS_6V6,
     TACTICAL_ROLES,
     PLAYER_ARCHETYPES_12,
+    localizePositionInfo,
+    localizeTacticalRole,
+    localizeArchetype,
     getPosition6v6Info,
     legacyPosToPosition6v6,
     position6v6ToLegacy,

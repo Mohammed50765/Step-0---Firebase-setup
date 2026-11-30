@@ -462,8 +462,10 @@ export function validateEvolutionAllocation(
   baseStats6: Stats6,
   proposedGrowth: Partial<Stats6> | null | undefined,
   xpEarned: number,
-  xpRevoked = 0
+  xpRevoked = 0,
+  lang: 'ar' | 'en' = 'ar'
 ): EvolutionAllocationValidation {
+  const isEn = lang === 'en';
   const errors: string[] = [];
   const availableAp = computeTotalEarnedAp(xpEarned, xpRevoked);
   const sanitizedGrowth = createZeroGrowthStats();
@@ -472,18 +474,30 @@ export function validateEvolutionAllocation(
     const rawVal = proposedGrowth ? proposedGrowth[key] : 0;
     const num = Number(rawVal ?? 0);
     if (!Number.isFinite(num) || !Number.isInteger(num)) {
-      errors.push(`قيمة التطوير في ${key} يجب أن تكون عدداً صحيحاً.`);
+      errors.push(
+        isEn
+          ? `Evolution upgrade in ${key} must be a whole number.`
+          : `قيمة التطوير في ${key} يجب أن تكون عدداً صحيحاً.`
+      );
       sanitizedGrowth[key] = 0;
       continue;
     }
     if (num < 0) {
-      errors.push(`لا يمكن تعيين قيمة تطوير سالبة في ${key}.`);
+      errors.push(
+        isEn
+          ? `Cannot set a negative upgrade value in ${key}.`
+          : `لا يمكن تعيين قيمة تطوير سالبة في ${key}.`
+      );
       sanitizedGrowth[key] = 0;
       continue;
     }
     const baseVal = Math.floor(clamp(safeNum(baseStats6[key], 60), STAT6_MIN, STAT6_MAX));
     if (baseVal + num > EVO_STAT_CAP) {
-      errors.push(`تجاوزت الحد الأقصى (${EVO_STAT_CAP}) في مهارة ${key}.`);
+      errors.push(
+        isEn
+          ? `Exceeded maximum cap (${EVO_STAT_CAP}) on ${key}.`
+          : `تجاوزت الحد الأقصى (${EVO_STAT_CAP}) في مهارة ${key}.`
+      );
       sanitizedGrowth[key] = Math.max(0, EVO_STAT_CAP - baseVal);
       continue;
     }
@@ -492,7 +506,11 @@ export function validateEvolutionAllocation(
 
   const requiredAp = computeGrowthApCost(baseStats6, sanitizedGrowth);
   if (requiredAp > availableAp) {
-    errors.push(`نقاط التطوير المطلوبة (${requiredAp} AP) تتجاوز رصيدك المتاح (${availableAp} AP).`);
+    errors.push(
+      isEn
+        ? `Required AP (${requiredAp} AP) exceeds your available balance (${availableAp} AP).`
+        : `نقاط التطوير المطلوبة (${requiredAp} AP) تتجاوز رصيدك المتاح (${availableAp} AP).`
+    );
   }
 
   const effectiveStats6 = applyGrowthToStats6(baseStats6, sanitizedGrowth);
@@ -509,8 +527,10 @@ export function validateEvolutionAllocation(
 
 export function canRespecEvolution(
   profile: EvolutionProfile,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  lang: 'ar' | 'en' = 'ar'
 ): { allowed: boolean; isFreeFirst: boolean; nextAllowedAtMs: number | null; reasonAr: string } {
+  const isEn = lang === 'en';
   const spentAp = Math.max(0, Math.floor(safeNum(profile.spentAp, 0)));
   const hasAnyGrowth = STAT6_KEYS.some((k) => safeNum(profile.growthStats?.[k], 0) > 0);
   if (spentAp === 0 && !hasAnyGrowth) {
@@ -518,7 +538,9 @@ export function canRespecEvolution(
       allowed: false,
       isFreeFirst: profile.respecCount === 0,
       nextAllowedAtMs: null,
-      reasonAr: 'لا توجد نقاط تطور مصروفة لإعادة توزيعها.',
+      reasonAr: isEn
+        ? 'No spent AP to respec yet.'
+        : 'لا توجد نقاط تطور مصروفة لإعادة توزيعها.',
     };
   }
   if (profile.respecCount === 0) {
@@ -526,7 +548,9 @@ export function canRespecEvolution(
       allowed: true,
       isFreeFirst: true,
       nextAllowedAtMs: null,
-      reasonAr: 'إعادة التوزيع الأولى مجانية وفورية بدون استرجاع نقاط زائدة.',
+      reasonAr: isEn
+        ? 'First respec is free and instant with full AP refund.'
+        : 'إعادة التوزيع الأولى مجانية وفورية بدون استرجاع نقاط زائدة.',
     };
   }
   const lastMs = profile.lastRespecAtMs ?? 0;
@@ -537,19 +561,27 @@ export function canRespecEvolution(
       allowed: false,
       isFreeFirst: false,
       nextAllowedAtMs,
-      reasonAr: `إعادة التوزيع متاحة بعد ${remainingDays} يوم (مهلة ${RESPEC_COOLDOWN_DAYS} أيام بين كل إعادة توزيع).`,
+      reasonAr: isEn
+        ? `Respec unlocks in ${remainingDays} day(s) (${RESPEC_COOLDOWN_DAYS}-day cooldown).`
+        : `إعادة التوزيع متاحة بعد ${remainingDays} يوم (مهلة ${RESPEC_COOLDOWN_DAYS} أيام بين كل إعادة توزيع).`,
     };
   }
   return {
     allowed: true,
     isFreeFirst: false,
     nextAllowedAtMs: null,
-    reasonAr: 'يمكنك إعادة توزيع جميع نقاطك المتاحة بأمان الآن.',
+    reasonAr: isEn
+      ? 'You can safely respec all your earned AP now.'
+      : 'يمكنك إعادة توزيع جميع نقاطك المتاحة بأمان الآن.',
   };
 }
 
-export function buildRespecProfile(profile: EvolutionProfile, nowMs = Date.now()): EvolutionProfile {
-  const check = canRespecEvolution(profile, nowMs);
+export function buildRespecProfile(
+  profile: EvolutionProfile,
+  nowMs = Date.now(),
+  lang: 'ar' | 'en' = 'ar'
+): EvolutionProfile {
+  const check = canRespecEvolution(profile, nowMs, lang);
   if (!check.allowed) {
     throw new Error(check.reasonAr);
   }
@@ -624,11 +656,13 @@ export interface ClaimableDiscoveryInput {
   claimedLedgerIds: Set<string> | string[];
   isDemoMode?: boolean;
   activeTeamId?: string | null;
+  lang?: 'ar' | 'en';
 }
 
 export function findClaimableVerifiedMatches(
   input: ClaimableDiscoveryInput
 ): ClaimableMatchCandidate[] {
+  const isEn = input.lang === 'en';
   // Strict Demo isolation: Demo Legends Showcase NEVER generates claimable Evolution XP
   if (input.isDemoMode) return [];
   const playerId = String(input.playerId || '').trim();
@@ -712,7 +746,7 @@ export function findClaimableVerifiedMatches(
       ledgerId: expectedId,
       matchSessionId: sid,
       reportId,
-      opponent: String(session.opponent || r.opponent || 'مباراة رسمية'),
+      opponent: String(session.opponent || r.opponent || (isEn ? 'Official Match' : 'مباراة رسمية')),
       date: String(session.date || ''),
       pitchMode: calc.pitchMode,
       matchResult: calc.matchResult,
@@ -731,8 +765,10 @@ export function findClaimableVerifiedMatches(
 export function buildEvolutionMigrationSummary(
   player: { id?: string; stats6?: Partial<Stats6> | null } | null | undefined,
   profile: EvolutionProfile | null | undefined,
-  reports: Array<Record<string, unknown>>
+  reports: Array<Record<string, unknown>>,
+  lang: 'ar' | 'en' = 'ar'
 ): EvolutionMigrationSummary {
+  const isEn = lang === 'en';
   const pid = String(player?.id || '');
   const hasLegacyCard = !player?.stats6 || typeof player.stats6 !== 'object';
   const playerReports = (reports || []).filter(
@@ -745,9 +781,13 @@ export function buildEvolutionMigrationSummary(
   const unlinkedLegacyReportsCount = Math.max(0, playerReports.length - linkedVerifiedReportsCount);
   const needsInitialization = !profile;
 
-  let noteAr = 'ملف التطور جاهز ويحتسب فقط المباريات الرسمية المرتبطة بسجل مباراة موثّق.';
+  let noteAr = isEn
+    ? 'Evolution profile is ready and counts only official verified match sessions.'
+    : 'ملف التطور جاهز ويحتسب فقط المباريات الرسمية المرتبطة بسجل مباراة موثّق.';
   if (unlinkedLegacyReportsCount > 0) {
-    noteAr = `تم الحفاظ على ${unlinkedLegacyReportsCount} تقرير قديم في سجل المسيرة والإحصائيات بأمان، بينما يبدأ كسب نقاط التطور (AP) فقط من المباريات الرسمية المربوطة بجلسة مباراة موثّقة منعاً للتضخم.`;
+    noteAr = isEn
+      ? `${unlinkedLegacyReportsCount} earlier report(s) are safely preserved in career history & stats; Evolution AP is earned strictly from verified match sessions to prevent inflation.`
+      : `تم الحفاظ على ${unlinkedLegacyReportsCount} تقرير قديم في سجل المسيرة والإحصائيات بأمان، بينما يبدأ كسب نقاط التطور (AP) فقط من المباريات الرسمية المربوطة بجلسة مباراة موثّقة منعاً للتضخم.`;
   }
 
   return {

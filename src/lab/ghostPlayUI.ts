@@ -1,4 +1,5 @@
 import { escapeHtml } from '../security';
+import { dirOf, getLang, isEn, LANG_CHANGED_EVENT, type AppLang } from '../i18n';
 import {
   buildTimelineMetrics,
   evalBallArc,
@@ -47,8 +48,10 @@ function downloadBlob(blob: Blob, fileName: string): void {
  */
 export async function exportGhostPlayLocalMedia(
   play: GhostPlayV1,
-  opts?: { withXRay?: boolean; onStatus?: (msg: string) => void }
+  opts?: { withXRay?: boolean; onStatus?: (msg: string) => void; lang?: AppLang }
 ): Promise<{ mode: 'webm' | 'json'; fileName: string; messageAr: string }> {
+  const lang = opts?.lang || getLang();
+  const en = lang === 'en';
   const safeBase = (play.title || 'maydan-ghost-play')
     .replace(/[^\u0600-\u06FFa-zA-Z0-9_-]+/g, '_')
     .slice(0, 32) || 'maydan_ghost';
@@ -72,11 +75,13 @@ export async function exportGhostPlayLocalMedia(
     return {
       mode: 'json',
       fileName,
-      messageAr: 'متصفحك لا يدعم تسجيل WebM محلياً — تم تصدير الخطة بصيغة JSON آمنة كبديل فوري ✓',
+      messageAr: en
+        ? 'Your browser does not support local WebM recording — exported safely as JSON instead ✓'
+        : 'متصفحك لا يدعم تسجيل WebM محلياً — تم تصدير الخطة بصيغة JSON آمنة كبديل فوري ✓',
     };
   }
 
-  opts?.onStatus?.('جاري تسجيل الخطة محلياً بصيغة WebM...');
+  opts?.onStatus?.(en ? 'Recording tactical play locally as WebM...' : 'جاري تسجيل الخطة محلياً بصيغة WebM...');
   const canvas = document.createElement('canvas');
   canvas.width = 720;
   canvas.height = 1040;
@@ -85,11 +90,17 @@ export async function exportGhostPlayLocalMedia(
     const jsonBlob = new Blob([JSON.stringify(play, null, 2)], { type: 'application/json' });
     const fileName = `${safeBase}.maydan-ghost.json`;
     downloadBlob(jsonBlob, fileName);
-    return { mode: 'json', fileName, messageAr: 'تعذّر تهيئة لوحة التسجيل — تم تصدير JSON كبديل.' };
+    return {
+      mode: 'json',
+      fileName,
+      messageAr: en
+        ? 'Could not initialize recording canvas — exported JSON fallback.'
+        : 'تعذّر تهيئة لوحة التسجيل — تم تصدير JSON كبديل.',
+    };
   }
 
   const xrayCanvas = document.createElement('canvas');
-  const seq = ghostPlayToTacticalSequence(play);
+  const seq = ghostPlayToTacticalSequence(play, lang);
   const metrics = buildTimelineMetrics(seq.frames);
   const totalMs = Math.min(14000, Math.max(2400, metrics.totalMs));
 
@@ -140,7 +151,7 @@ export async function exportGhostPlayLocalMedia(
 
     // Optional X-Ray overlay baked into WebM export
     if (opts?.withXRay) {
-      const snap = computeDominanceXRay({ size: play.size, our, opp, ball });
+      const snap = computeDominanceXRay({ size: play.size, our, opp, ball }, { lang });
       renderXRayCanvas(xrayCanvas, snap, 'portrait');
       ctx.drawImage(xrayCanvas, 0, 0, W, H);
     }
@@ -198,7 +209,7 @@ export async function exportGhostPlayLocalMedia(
     ctx.font = 'bold 10px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`ميدان 6v6 • ${play.title}`, W / 2, 11);
+    ctx.fillText(`${en ? 'MAYDAN 6v6' : 'ميدان 6v6'} • ${play.title}`, W / 2, 11);
     ctx.restore();
   };
 
@@ -225,7 +236,9 @@ export async function exportGhostPlayLocalMedia(
   return {
     mode: 'webm',
     fileName,
-    messageAr: `تم تصدير فيديو الخطة محلياً (${fileName}) بصيغة WebM ✓`,
+    messageAr: en
+      ? `Exported play video locally (${fileName}) as WebM ✓`
+      : `تم تصدير فيديو الخطة محلياً (${fileName}) بصيغة WebM ✓`,
   };
 }
 
@@ -233,7 +246,10 @@ export async function exportGhostPlayLocalMedia(
  * Builds a complete shareable Ghost Link URL (`origin + pathname + #ghost=v1...`)
  * without touching query params or existing `#join=` invite links.
  */
-export function buildShareableGhostLink(play: GhostPlayV1): {
+export function buildShareableGhostLink(
+  play: GhostPlayV1,
+  lang: AppLang = getLang()
+): {
   ok: boolean;
   url?: string;
   hash?: string;
@@ -241,7 +257,7 @@ export function buildShareableGhostLink(play: GhostPlayV1): {
   fallbackJson: string;
   reasonAr?: string;
 } {
-  const res = encodeGhostPlayToHash(play);
+  const res = encodeGhostPlayToHash(play, lang);
   if (!res.ok || !res.hash) {
     return {
       ok: false,
@@ -275,8 +291,9 @@ export function openGhostGuestViewer(
   const existing = document.getElementById('maydanGhostViewerModal');
   if (existing) existing.remove();
 
-  const seq = ghostPlayToTacticalSequence(play);
-  const metrics = buildTimelineMetrics(seq.frames);
+  let currentLang: AppLang = getLang();
+  let seq = ghostPlayToTacticalSequence(play, currentLang);
+  let metrics = buildTimelineMetrics(seq.frames);
 
   let isPlaying = false;
   let elapsedMs = 0;
@@ -294,16 +311,25 @@ export function openGhostGuestViewer(
   modal.style.zIndex = '9996';
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
-  modal.setAttribute('aria-label', `عرض خطة الشبح: ${play.title}`);
+
+  const enInit = isEn(currentLang);
+  modal.setAttribute(
+    'aria-label',
+    enInit ? `Ghost Play Theater: ${play.title}` : `عرض خطة الشبح: ${play.title}`
+  );
 
   modal.innerHTML = `
-    <div class="tac-lab-modal-card" dir="rtl" style="max-width:520px;">
+    <div id="ghostViewerCard" class="tac-lab-modal-card" dir="${dirOf(currentLang)}" style="max-width:520px;">
       <div class="tac-lab-modal-head">
         <div>
-          <div style="font-size:0.7rem;color:#facc15;font-weight:800;">👻 مسرح خطة الشبح (بدون تسجيل دخول • محلي 100%)</div>
+          <div id="ghostViewerKicker" style="font-size:0.7rem;color:#facc15;font-weight:800;">${
+            enInit
+              ? '👻 Ghost Play Theater (No Login • 100% Local)'
+              : '👻 مسرح خطة الشبح (بدون تسجيل دخول • محلي 100%)'
+          }</div>
           <h3 style="margin:2px 0 0;font-size:1.02rem;color:#fff;">${escapeHtml(play.title)}</h3>
         </div>
-        <button type="button" id="btnCloseGhostViewer" class="icon-btn" aria-label="إغلاق">✕</button>
+        <button type="button" id="btnCloseGhostViewer" class="icon-btn" aria-label="${enInit ? 'Close' : 'إغلاق'}">✕</button>
       </div>
 
       <div class="tac-lab-stage-wrap" style="position:relative;max-width:340px;margin:0 auto 10px;">
@@ -315,16 +341,16 @@ export function openGhostGuestViewer(
       <div id="ghostXrayHud" class="xray-hud-panel hidden" style="margin-bottom:8px;"></div>
 
       <div class="grid-3" style="gap:6px;margin-bottom:8px;">
-        <button type="button" id="btnGhostPlayToggle" class="btn-primary" style="min-height:38px;font-size:0.8rem;">▶ تشغيل</button>
-        <button type="button" id="btnGhostToggleXray" class="tac-tool-btn" style="min-height:38px;font-size:0.78rem;">🔬 أشعة X</button>
-        <button type="button" id="btnGhostChallenge" class="tac-tool-btn" style="min-height:38px;font-size:0.78rem;">🛡️ تحدّي الإيقاف</button>
+        <button type="button" id="btnGhostPlayToggle" class="btn-primary" style="min-height:38px;font-size:0.8rem;">${enInit ? '▶ Play' : '▶ تشغيل'}</button>
+        <button type="button" id="btnGhostToggleXray" class="tac-tool-btn" style="min-height:38px;font-size:0.78rem;">${enInit ? '🔬 X-Ray' : '🔬 أشعة X'}</button>
+        <button type="button" id="btnGhostChallenge" class="tac-tool-btn" style="min-height:38px;font-size:0.78rem;">${enInit ? '🛡️ Stop Play' : '🛡️ تحدّي الإيقاف'}</button>
       </div>
 
       <div class="row between" style="gap:6px;flex-wrap:wrap;">
-        <span id="ghostStepInfo" class="muted" style="font-size:0.74rem;">اللقطة 1 / ${play.frames.length}</span>
+        <span id="ghostStepInfo" class="muted" style="font-size:0.74rem;">${enInit ? `Frame 1 / ${play.frames.length}` : `اللقطة 1 / ${play.frames.length}`}</span>
         <div class="row" style="gap:6px;">
-          <button type="button" id="btnGhostExportWebm" class="icon-btn" style="min-height:34px;font-size:0.74rem;">🎬 تصدير WebM</button>
-          <button type="button" id="btnGhostCopyLink" class="icon-btn" style="min-height:34px;font-size:0.74rem;">🔗 نسخ الرابط</button>
+          <button type="button" id="btnGhostExportWebm" class="icon-btn" style="min-height:34px;font-size:0.74rem;">${enInit ? '🎬 Export WebM' : '🎬 تصدير WebM'}</button>
+          <button type="button" id="btnGhostCopyLink" class="icon-btn" style="min-height:34px;font-size:0.74rem;">${enInit ? '🔗 Copy Link' : '🔗 نسخ الرابط'}</button>
         </div>
       </div>
     </div>
@@ -332,6 +358,9 @@ export function openGhostGuestViewer(
 
   document.body.appendChild(modal);
 
+  const cardEl = modal.querySelector('#ghostViewerCard') as HTMLElement;
+  const kickerEl = modal.querySelector('#ghostViewerKicker') as HTMLElement;
+  const closeBtnEl = modal.querySelector('#btnCloseGhostViewer') as HTMLButtonElement;
   const svg = modal.querySelector('#ghostViewerSvg') as SVGSVGElement;
   const xrayCanvas = modal.querySelector('#ghostViewerXray') as HTMLCanvasElement;
   const xrayHud = modal.querySelector('#ghostXrayHud') as HTMLElement;
@@ -340,8 +369,30 @@ export function openGhostGuestViewer(
   const btnPlay = modal.querySelector('#btnGhostPlayToggle') as HTMLButtonElement;
   const btnXray = modal.querySelector('#btnGhostToggleXray') as HTMLButtonElement;
   const btnChallenge = modal.querySelector('#btnGhostChallenge') as HTMLButtonElement;
+  const btnExportWebm = modal.querySelector('#btnGhostExportWebm') as HTMLButtonElement;
+  const btnCopyLink = modal.querySelector('#btnGhostCopyLink') as HTMLButtonElement;
+
+  const syncStaticChrome = () => {
+    currentLang = getLang();
+    const en = isEn(currentLang);
+    seq = ghostPlayToTacticalSequence(play, currentLang);
+    metrics = buildTimelineMetrics(seq.frames);
+    cardEl.setAttribute('dir', dirOf(currentLang));
+    modal.setAttribute('aria-label', en ? `Ghost Play Theater: ${play.title}` : `عرض خطة الشبح: ${play.title}`);
+    kickerEl.textContent = en
+      ? '👻 Ghost Play Theater (No Login • 100% Local)'
+      : '👻 مسرح خطة الشبح (بدون تسجيل دخول • محلي 100%)';
+    closeBtnEl.setAttribute('aria-label', en ? 'Close' : 'إغلاق');
+    btnPlay.textContent = isPlaying ? (en ? '⏸ Pause' : '⏸ إيقاف') : (en ? '▶ Play' : '▶ تشغيل');
+    btnXray.textContent = en ? '🔬 X-Ray' : '🔬 أشعة X';
+    btnChallenge.textContent = en ? '🛡️ Stop Play' : '🛡️ تحدّي الإيقاف';
+    btnExportWebm.textContent = en ? '🎬 Export WebM' : '🎬 تصدير WebM';
+    btnCopyLink.textContent = en ? '🔗 Copy Link' : '🔗 نسخ الرابط';
+  };
 
   const renderState = () => {
+    currentLang = getLang();
+    const en = isEn(currentLang);
     const sample = sampleTimeline(metrics, elapsedMs);
     currentFrameIdx = sample.frameIdx;
     const prevIdx = Math.max(0, sample.frameIdx - 1);
@@ -361,7 +412,8 @@ export function openGhostGuestViewer(
       fromG,
       toG,
       play.size,
-      challengeMode ? challengeOpp : undefined
+      challengeMode ? challengeOpp : undefined,
+      currentLang
     );
 
     // Render SVG pitch
@@ -429,9 +481,9 @@ export function openGhostGuestViewer(
     if (xrayOn) {
       xrayCanvas.classList.remove('hidden');
       xrayHud.classList.remove('hidden');
-      const snap = computeDominanceXRay({ size: play.size, our, opp, ball });
+      const snap = computeDominanceXRay({ size: play.size, our, opp, ball }, { lang: currentLang });
       renderXRayCanvas(xrayCanvas, snap, 'portrait');
-      xrayHud.innerHTML = buildXRayHudHtml(snap);
+      xrayHud.innerHTML = buildXRayHudHtml(snap, currentLang);
     } else {
       xrayCanvas.classList.add('hidden');
       xrayHud.classList.add('hidden');
@@ -447,13 +499,19 @@ export function openGhostGuestViewer(
           : '#4ade80';
     interceptBanner.innerHTML = `
       <div style="font-weight:800;color:${verdictColor};margin-bottom:3px;">${
-        challengeMode ? '🛡️ وضع تحدّي إيقاف الخطة (اسحب أي مدافع أحمر لقطع التمريرة):' : '⏱️ تحليل زمن الاعتراض (Time-to-Intercept):'
+        challengeMode
+          ? en
+            ? '🛡️ Stop-Play Challenge (drag any red defender to cut the passing lane):'
+            : '🛡️ وضع تحدّي إيقاف الخطة (اسحب أي مدافع أحمر لقطع التمريرة):'
+          : en
+            ? '⏱️ Time-to-Intercept Analysis:'
+            : '⏱️ تحليل زمن الاعتراض (Time-to-Intercept):'
       }</div>
       <div style="color:#f4f4f5;line-height:1.45;">${escapeHtml(intercept.summaryAr)}</div>
       <div class="muted" style="font-size:0.68rem;margin-top:3px;">${escapeHtml(intercept.disclaimerAr)}</div>
     `;
 
-    stepInfo.textContent = `اللقطة ${currentFrameIdx + 1} / ${play.frames.length}${fromG.note ? ` • ${fromG.note}` : ''}`;
+    stepInfo.textContent = `${en ? 'Frame' : 'اللقطة'} ${currentFrameIdx + 1} / ${play.frames.length}${fromG.note ? ` • ${fromG.note}` : ''}`;
   };
 
   const stopLoop = () => {
@@ -462,13 +520,13 @@ export function openGhostGuestViewer(
       cancelAnimationFrame(rafId);
       rafId = null;
     }
-    btnPlay.textContent = '▶ تشغيل';
+    btnPlay.textContent = isEn() ? '▶ Play' : '▶ تشغيل';
   };
 
   const startLoop = () => {
     if (isPlaying) return;
     isPlaying = true;
-    btnPlay.textContent = '⏸ إيقاف';
+    btnPlay.textContent = isEn() ? '⏸ Pause' : '⏸ إيقاف';
     lastTs = performance.now();
     const tick = (now: number) => {
       if (!isPlaying) return;
@@ -521,42 +579,74 @@ export function openGhostGuestViewer(
     if (challengeMode) {
       stopLoop();
       challengeOpp = play.frames[currentFrameIdx].opp.map((p) => ({ ...p }));
-      opts?.toast?.('اسحب أي مدافع من الخصم لقطع مسار التمريرة وراقب زمن الاعتراض فوراً!');
+      opts?.toast?.(
+        isEn()
+          ? 'Drag any opponent defender to cut the pass lane and watch live Time-to-Intercept!'
+          : 'اسحب أي مدافع من الخصم لقطع مسار التمريرة وراقب زمن الاعتراض فوراً!'
+      );
     }
     renderState();
   });
 
-  modal.querySelector('#btnGhostExportWebm')?.addEventListener('click', async () => {
-    const res = await exportGhostPlayLocalMedia(play, { withXRay: xrayOn });
+  btnExportWebm.addEventListener('click', async () => {
+    const res = await exportGhostPlayLocalMedia(play, { withXRay: xrayOn, lang: getLang() });
     opts?.toast?.(res.messageAr);
   });
 
-  modal.querySelector('#btnGhostCopyLink')?.addEventListener('click', () => {
-    const link = buildShareableGhostLink(play);
+  btnCopyLink.addEventListener('click', () => {
+    const en = isEn();
+    const link = buildShareableGhostLink(play, getLang());
     if (link.ok && link.url && navigator.clipboard) {
       navigator.clipboard
         .writeText(link.url)
-        .then(() => opts?.toast?.('تم نسخ رابط الشبح — يفتح ويشغّل الخطة مباشرة بدون تسجيل دخول ✓'))
-        .catch(() => opts?.toast?.('تعذّر النسخ التلقائي — انسخ الرابط من شريط العنوان'));
+        .then(() =>
+          opts?.toast?.(
+            en
+              ? 'Ghost Link copied — opens and plays directly with zero login ✓'
+              : 'تم نسخ رابط الشبح — يفتح ويشغّل الخطة مباشرة بدون تسجيل دخول ✓'
+          )
+        )
+        .catch(() =>
+          opts?.toast?.(
+            en
+              ? 'Auto-copy blocked — copy the link from your address bar'
+              : 'تعذّر النسخ التلقائي — انسخ الرابط من شريط العنوان'
+          )
+        );
     } else if (navigator.clipboard && link.fallbackJson) {
       navigator.clipboard
         .writeText(link.fallbackJson)
-        .then(() => opts?.toast?.('الخطة كبيرة للرابط المختصر — تم نسخ بيانات JSON المحلية كبديل ✓'))
-        .catch(() => opts?.toast?.(link.reasonAr || 'تعذّر النسخ'));
+        .then(() =>
+          opts?.toast?.(
+            en
+              ? 'Play exceeds short URL limit — copied local JSON data instead ✓'
+              : 'الخطة كبيرة للرابط المختصر — تم نسخ بيانات JSON المحلية كبديل ✓'
+          )
+        )
+        .catch(() => opts?.toast?.(link.reasonAr || (en ? 'Copy failed' : 'تعذّر النسخ')));
     }
   });
 
+  const onLangChange = () => {
+    if (!modal.isConnected) return;
+    syncStaticChrome();
+    renderState();
+  };
+  window.addEventListener(LANG_CHANGED_EVENT, onLangChange);
+
   const closeModal = () => {
     stopLoop();
+    window.removeEventListener(LANG_CHANGED_EVENT, onLangChange);
     modal.remove();
     opts?.onClose?.();
   };
 
-  modal.querySelector('#btnCloseGhostViewer')?.addEventListener('click', closeModal);
+  closeBtnEl.addEventListener('click', closeModal);
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeModal();
   });
 
+  syncStaticChrome();
   renderState();
   startLoop();
 }
@@ -569,9 +659,10 @@ export function tryBootGhostViewerFromLocation(toast?: (msg: string, isErr?: boo
   if (typeof window === 'undefined' || !window.location) return false;
   const hash = window.location.hash || '';
   if (!hash.startsWith('#ghost=')) return false;
-  const decoded = decodeGhostPlayFromHash(hash);
+  const lang = getLang();
+  const decoded = decodeGhostPlayFromHash(hash, lang);
   if (!decoded.ok || !decoded.play) {
-    toast?.(decoded.errorAr || 'رابط الشبح غير صالح.', true);
+    toast?.(decoded.errorAr || (lang === 'en' ? 'Invalid Ghost Play link.' : 'رابط الشبح غير صالح.'), true);
     return false;
   }
   openGhostGuestViewer(decoded.play, { toast });

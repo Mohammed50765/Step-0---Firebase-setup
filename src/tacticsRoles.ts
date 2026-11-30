@@ -1,4 +1,6 @@
 import type { FormationDef, FormationSlotDef, PitchSizeId, RoleGroup } from './tacticsData';
+import type { AppLang } from './i18n';
+import { ROLE_BLUEPRINTS_EN, translateSlotLabel } from './tacticsRolesEn';
 
 /**
  * Explicit, stable tactical role identifiers across 5v5, 6v6, 7v7, and 11v11.
@@ -1073,12 +1075,49 @@ const ROLE_BLUEPRINTS: Record<TacticalRoleId, BaseRoleBlueprint> = {
 export function getRoleProfileForSlot(
   size: PitchSizeId,
   form: FormationDef,
-  slotIndex: number
+  slotIndex: number,
+  lang: AppLang = 'ar'
 ): TacticalRoleProfile {
   const idx = Math.max(0, Math.min(form.slots.length - 1, slotIndex));
   const slot = form.slots[idx];
   const roleId = getSlotRoleId(slot);
   const bp = ROLE_BLUEPRINTS[roleId] || ROLE_BLUEPRINTS.CM;
+
+  if (lang === 'en') {
+    const bpEn = ROLE_BLUEPRINTS_EN[roleId] || ROLE_BLUEPRINTS_EN.CM;
+    const fmtEn = bpEn.byFormat[size];
+    const slotLabelEn = translateSlotLabel(slot.label, 'en');
+    const startingPosition = fmtEn?.startingNote
+      ? `${bpEn.startingPosition} ${fmtEn.startingNote}`
+      : `${bpEn.startingPosition} (${form.name} — ${size})`;
+    const inPossession = fmtEn?.extraInPossession
+      ? [...bpEn.inPossession, fmtEn.extraInPossession]
+      : [...bpEn.inPossession];
+    const outOfPossession = fmtEn?.extraOutOfPossession
+      ? [...bpEn.outOfPossession, fmtEn.extraOutOfPossession]
+      : [...bpEn.outOfPossession];
+
+    return {
+      roleId,
+      roleGroup: slot.roleGroup,
+      titleAr: `${slotLabelEn} (${bp.shortCode})`,
+      shortCode: slot.short || bp.shortCode,
+      formatScope: size,
+      startingPosition,
+      offBallMovement: bpEn.offBallMovement,
+      inPossession,
+      outOfPossession,
+      defensiveTransition: bpEn.defensiveTransition,
+      attackingTransition: bpEn.attackingTransition,
+      commonMistakes: [...bpEn.commonMistakes],
+      coachingCorrection: bpEn.coachingCorrection,
+      positionalRelationships: bpEn.positionalRelationships,
+      goldenRule: fmtEn?.goldenOverride || bpEn.goldenRule,
+      zoneRx: bp.zoneRx,
+      zoneRy: bp.zoneRy,
+    };
+  }
+
   const fmt = bp.byFormat[size];
 
   const startingPosition = fmt?.startingNote
@@ -1119,7 +1158,8 @@ export function getRoleProfileForSlot(
  */
 export function getAllRoleProfilesForFormation(
   size: PitchSizeId,
-  form: FormationDef
+  form: FormationDef,
+  lang: AppLang = 'ar'
 ): TacticalRoleProfile[] {
-  return form.slots.map((_, idx) => getRoleProfileForSlot(size, form, idx));
+  return form.slots.map((_, idx) => getRoleProfileForSlot(size, form, idx, lang));
 }

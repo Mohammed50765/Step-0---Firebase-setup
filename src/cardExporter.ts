@@ -20,8 +20,10 @@ import {
   type Vec2,
 } from './royalCrystalShield';
 import type { CardGeometrySignature } from './playerDnaScout';
+import { getLang, type AppLang } from './i18n';
 
 export interface CardExportPayload {
+  lang?: AppLang;
   playerName: string;
   teamName: string;
   appName: string;
@@ -513,6 +515,8 @@ export async function renderFifaCardToCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D unavailable');
 
+  const lang: AppLang = payload.lang ?? getLang();
+  const isEn = lang === 'en';
   const mat = getRoyalShieldMaterial(payload.tierKey);
   const fontStack = '"Cairo", "Tajawal", "Segoe UI", Tahoma, sans-serif';
 
@@ -678,7 +682,7 @@ export async function renderFifaCardToCanvas(
   ctx.fillText(String(payload.ovr), rCx, railY + 96);
 
   // Separate Form Indicator
-  const formText = payload.formLabel || '▬ مستقر';
+  const formText = payload.formLabel || (isEn ? '▬ Steady' : '▬ مستقر');
   const formColor =
     payload.formArrow === 'up'
       ? '#86efac'
@@ -714,7 +718,7 @@ export async function renderFifaCardToCanvas(
   // Rarity label
   ctx.fillStyle = mat.subText;
   ctx.font = `800 15px ${fontStack}`;
-  ctx.fillText(payload.tierLabel || mat.materialNameAr, rCx, railY + 264);
+  ctx.fillText(payload.tierLabel || (isEn ? mat.materialNameEn : mat.materialNameAr), rCx, railY + 264);
   ctx.restore();
 
   // 7. Lower Identity Zone: Player Name, Primary Archetype, Tactical Role
@@ -723,22 +727,24 @@ export async function renderFifaCardToCanvas(
   ctx.textAlign = 'center';
 
   // Player Name
-  ctx.direction = 'rtl';
+  ctx.direction = isEn ? 'ltr' : 'rtl';
   ctx.fillStyle = '#FFFDF5';
   ctx.font = `900 44px ${fontStack}`;
-  ctx.fillText(payload.playerName || 'لاعب ميدان', cx, sy + 506);
+  ctx.fillText(payload.playerName || (isEn ? 'MAYDAN Player' : 'لاعب ميدان'), cx, sy + 506);
 
   // Primary Archetype (bidi-isolated EN signature + AR title so #10 never flips)
-  const archLine = payload.archetypeEn
-    ? `\u2066${payload.archetypeEn}\u2069  •  \u2067${payload.dnaTitle}\u2069`
-    : payload.dnaTitle || 'THE TEMPO ARCHITECT';
+  const archLine = isEn
+    ? (payload.archetypeEn || payload.dnaTitle || 'THE TEMPO ARCHITECT')
+    : payload.archetypeEn
+      ? `\u2066${payload.archetypeEn}\u2069  •  \u2067${payload.dnaTitle}\u2069`
+      : payload.dnaTitle || 'THE TEMPO ARCHITECT';
   ctx.direction = 'ltr';
   ctx.fillStyle = mat.accent;
   ctx.font = `800 20px ${fontStack}`;
   ctx.fillText(archLine, cx, sy + 542);
 
   // Tactical Role Subtitle
-  ctx.direction = 'rtl';
+  ctx.direction = isEn ? 'ltr' : 'rtl';
   const roleSubtitle = payload.tacticalRoleLabel
     ? `${payload.tacticalRoleLabel} • ${payload.levelText}`
     : payload.levelText;
@@ -782,17 +788,30 @@ export async function renderFifaCardToCanvas(
     const cellW = gridW / 2 - 52;
     const cellY = gridY + 42 + row * 48;
 
-    ctx.direction = 'ltr';
-    ctx.textAlign = 'left';
-    ctx.fillStyle = mat.accent;
-    ctx.font = `900 32px ${fontStack}`;
-    ctx.fillText(String(stats[i].val), cellX, cellY);
+    if (isEn) {
+      ctx.direction = 'ltr';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#E5E7EB';
+      ctx.font = `700 20px ${fontStack}`;
+      ctx.fillText(stats[i].lbl, cellX, cellY - 2);
 
-    ctx.direction = 'rtl';
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#E5E7EB';
-    ctx.font = `700 20px ${fontStack}`;
-    ctx.fillText(stats[i].lbl, cellX + cellW, cellY - 2);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = mat.accent;
+      ctx.font = `900 32px ${fontStack}`;
+      ctx.fillText(String(stats[i].val), cellX + cellW, cellY);
+    } else {
+      ctx.direction = 'ltr';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = mat.accent;
+      ctx.font = `900 32px ${fontStack}`;
+      ctx.fillText(String(stats[i].val), cellX, cellY);
+
+      ctx.direction = 'rtl';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#E5E7EB';
+      ctx.font = `700 20px ${fontStack}`;
+      ctx.fillText(stats[i].lbl, cellX + cellW, cellY - 2);
+    }
   }
   ctx.restore();
 
@@ -818,7 +837,7 @@ export async function renderFifaCardToCanvas(
       ctx.lineWidth = 1.3;
       ctx.stroke();
 
-      ctx.direction = 'rtl';
+      ctx.direction = isEn ? 'ltr' : 'rtl';
       ctx.textAlign = 'center';
       ctx.fillStyle = p.plus ? mat.subText : '#E5E7EB';
       ctx.fillText(`${p.icon} ${p.name}`, px + pw / 2, py + 23);
@@ -830,15 +849,15 @@ export async function renderFifaCardToCanvas(
   // 10. Footer Strip (Goals • Assists • Commitment)
   const footY = sy + 876;
   const cols = [
-    { lbl: 'أهداف', val: String(payload.goals) },
-    { lbl: 'تمريرات', val: String(payload.assists) },
-    { lbl: 'الالتزام', val: String(payload.commitment || '—') },
+    { lbl: isEn ? 'GOALS' : 'أهداف', val: String(payload.goals) },
+    { lbl: isEn ? 'ASSISTS' : 'تمريرات', val: String(payload.assists) },
+    { lbl: isEn ? 'COMMIT' : 'الالتزام', val: String(payload.commitment || '—') },
   ];
   ctx.save();
-  ctx.direction = 'rtl';
+  ctx.direction = isEn ? 'ltr' : 'rtl';
   ctx.textAlign = 'center';
   cols.forEach((c, i) => {
-    const fx = cx + (1 - i) * 142;
+    const fx = isEn ? cx + (i - 1) * 142 : cx + (1 - i) * 142;
     ctx.fillStyle = 'rgba(200, 200, 210, 0.72)';
     ctx.font = `700 17px ${fontStack}`;
     ctx.fillText(c.lbl, fx, footY);
@@ -879,11 +898,15 @@ export async function renderFifaCardToCanvas(
 
   // 12. Subtle Luxury Watermark Footer
   ctx.save();
-  ctx.direction = 'rtl';
+  ctx.direction = isEn ? 'ltr' : 'rtl';
   ctx.textAlign = 'center';
   ctx.fillStyle = mat.divider;
   ctx.font = `800 18px ${fontStack}`;
-  ctx.fillText(`MAYDAN ROYAL CRYSTAL SHIELD • ${payload.teamName || payload.appName || 'ميدان 6v6'}`, W / 2, H - 30);
+  ctx.fillText(
+    `MAYDAN ROYAL CRYSTAL SHIELD • ${payload.teamName || payload.appName || (isEn ? 'MAYDAN 6v6' : 'ميدان 6v6')}`,
+    W / 2,
+    H - 30
+  );
   ctx.restore();
 
   const dataUrl = canvas.toDataURL('image/png');

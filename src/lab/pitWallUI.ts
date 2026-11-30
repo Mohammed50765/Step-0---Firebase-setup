@@ -1,4 +1,5 @@
 import { escapeHtml } from '../security';
+import { LANG_CHANGED_EVENT, getLang, translatePos } from '../i18n';
 import { getSharedAudioContext } from '../ui/entryAudio';
 import type { MinimalPlayer, MinimalReadinessLog } from '../tacticsData';
 import {
@@ -54,6 +55,9 @@ interface WakeLockSentinelLike {
   addEventListener?: (type: string, cb: () => void) => void;
 }
 
+type WakeLockStatusKey = 'off' | 'unsupported' | 'active' | 'auto_released' | 'error';
+type SyncWarningKey = 'pruned_ensure' | 'pruned_sync';
+
 const SESSION_TIMER_STORAGE_KEY = 'maydan_dual_match_timer_v1';
 
 /**
@@ -77,9 +81,10 @@ export class PitWallRotationController {
   private vibrateEnabled = true;
   private wakeLockEnabled = false;
   private wakeLockSentinel: WakeLockSentinelLike | null = null;
-  private wakeLockStatusAr = 'غير مفعّل';
+  private wakeLockStatusKey: WakeLockStatusKey = 'off';
   private mountContainers = new Set<HTMLElement>();
   private readonly boundVisibilityHandler: () => void;
+  private readonly boundLangHandler: () => void;
 
   constructor(opts: PitWallControllerOptions) {
     this.opts = opts;
@@ -99,11 +104,20 @@ export class PitWallRotationController {
       }
     };
 
+    this.boundLangHandler = () => {
+      this.plan = null;
+      this.validationErrorAr = null;
+      if (this.mountContainers.size > 0) {
+        this.renderAllMounts();
+      }
+    };
+
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.boundVisibilityHandler);
     }
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', this.boundVisibilityHandler);
+      window.addEventListener(LANG_CHANGED_EVENT, this.boundLangHandler);
     }
 
     if (this.timerState.isRunning) {
@@ -260,7 +274,36 @@ export class PitWallRotationController {
     return map;
   }
 
-  private syncWarningAr: string | null = null;
+  private syncWarningKey: SyncWarningKey | null = null;
+
+  private getWakeLockStatusText(en: boolean): string {
+    switch (this.wakeLockStatusKey) {
+      case 'unsupported':
+        return en ? 'Not supported in this browser' : 'غير مدعوم في هذا المتصفح';
+      case 'active':
+        return en ? 'Active (screen stays awake)' : 'مفعّل (الشاشة تبقى مضاءة)';
+      case 'auto_released':
+        return en ? 'Released automatically' : 'تم إيقافه تلقائياً';
+      case 'error':
+        return en ? 'Could not enable (device limit)' : 'تعذّر التفعيل (قيود الجهاز)';
+      default:
+        return en ? 'Off' : 'غير مفعّل';
+    }
+  }
+
+  private getSyncWarningText(en: boolean): string | null {
+    if (this.syncWarningKey === 'pruned_ensure') {
+      return en
+        ? 'Substitution schedule re-validated; unavailable pairings were automatically updated to match the current lineup and bench.'
+        : 'تمت إعادة التحقق من جدول التبديلات وتحديث الأزواج غير المتاحة تلقائياً لتتوافق مع التشكيلة والدكة الحالية.';
+    }
+    if (this.syncWarningKey === 'pruned_sync') {
+      return en
+        ? 'Lineup and bench synced with Rotation Room; unavailable substitutions were automatically removed.'
+        : 'تمت مزامنة التشكيلة والدكة مع غرفة التدوير واستبعاد التبديلات غير المتاحة تلقائياً.';
+    }
+    return null;
+  }
 
   private pruneInvalidManualPairings(players: MinimalPlayer[]): boolean {
     const availIds = new Set(
@@ -282,6 +325,7 @@ export class PitWallRotationController {
   }
 
   private ensurePlan(forceRegenerate = false): PitWallRotationPlan {
+    const lang = getLang();
     const players = this.opts.getPlayers() || [];
     const startersCount = this.opts.getStartersCount();
     const matchMinutes = this.timerState.matchDurationMinutes;
@@ -289,8 +333,7 @@ export class PitWallRotationController {
     const activeLineup = this.opts.getActiveLineup ? this.opts.getActiveLineup() : null;
     const prunedInvalid = this.pruneInvalidManualPairings(players);
     if (prunedInvalid) {
-      this.syncWarningAr =
-        'تمت إعادة التحقق من جدول التبديلات وتحديث الأزواج غير المتاحة تلقائياً لتتوافق مع التشكيلة والدكة الحالية.';
+      this.syncWarningKey = 'pruned_ensure';
     }
 
     if (
@@ -308,6 +351,7 @@ export class PitWallRotationController {
         customScheduleMinutes: scheduleMinutes,
         explicitStarterIds: activeLineup?.starterIds,
         explicitBenchIds: activeLineup?.benchIds,
+        lang,
       });
       if (
         this.plan.fatigueTracks.length &&
@@ -339,12 +383,7 @@ export class PitWallRotationController {
   public syncRoster(): void {
     const players = this.opts.getPlayers() || [];
     const pruned = this.pruneInvalidManualPairings(players);
-    if (pruned) {
-      this.syncWarningAr =
-        'تمت مزامنة التشكيلة والدكة مع غرفة التدوير واستبعاد التبديلات غير المتاحة تلقائياً.';
-    } else {
-      this.syncWarningAr = null;
-    }
+    this.syncWarningKey = pruned ? 'pruned_sync' : null;
     this.plan = null;
     if (this.mountContainers.size > 0) {
       this.renderAllMounts();
@@ -358,6 +397,7 @@ export class PitWallRotationController {
     }
     if (typeof window !== 'undefined') {
       window.removeEventListener('focus', this.boundVisibilityHandler);
+      window.removeEventListener(LANG_CHANGED_EVENT, this.boundLangHandler);
     }
     void this.releaseWakeLock();
   }
@@ -414,20 +454,27 @@ export class PitWallRotationController {
     this.timerState = tick.state;
     this.saveSessionState();
 
+    const en = getLang() === 'en';
     for (const alert of tick.newlyTriggeredAlerts) {
       if (alert.type === 'substitution') {
         this.playAlertSoundAndHaptics('sub');
         const pairTxt = alert.slot.pairing
-          ? ` — دخول ${alert.slot.pairing.inPlayerName} ⇄ خروج ${alert.slot.pairing.outPlayerName}`
+          ? en
+            ? ` — IN ${alert.slot.pairing.inPlayerName} ⇄ OUT ${alert.slot.pairing.outPlayerName}`
+            : ` — دخول ${alert.slot.pairing.inPlayerName} ⇄ خروج ${alert.slot.pairing.outPlayerName}`
           : '';
         this.opts.toast(
-          `⏱️ حان موعد التبديل (الدقيقة ${alert.slot.effectiveMinute}')${pairTxt}`
+          en
+            ? `⏱️ Substitution due (${alert.slot.effectiveMinute}')${pairTxt}`
+            : `⏱️ حان موعد التبديل (الدقيقة ${alert.slot.effectiveMinute}')${pairTxt}`
         );
       } else if (alert.type === 'match_end') {
         this.clearIntervalLoop();
         this.playAlertSoundAndHaptics('match_end');
         this.opts.toast(
-          `🏁 انتهى وقت المباراة (${alert.matchDurationMinutes} دقيقة) ✓`
+          en
+            ? `🏁 Match time ended (${alert.matchDurationMinutes} min) ✓`
+            : `🏁 انتهى وقت المباراة (${alert.matchDurationMinutes} دقيقة) ✓`
         );
       }
     }
@@ -501,22 +548,22 @@ export class PitWallRotationController {
     };
     if (!nav.wakeLock || typeof nav.wakeLock.request !== 'function') {
       this.wakeLockEnabled = false;
-      this.wakeLockStatusAr = 'غير مدعوم في هذا المتصفح';
+      this.wakeLockStatusKey = 'unsupported';
       this.renderAllMounts();
       return;
     }
     try {
       this.wakeLockSentinel = await nav.wakeLock.request('screen');
       this.wakeLockEnabled = true;
-      this.wakeLockStatusAr = 'مفعّل (الشاشة تبقى مضاءة)';
+      this.wakeLockStatusKey = 'active';
       this.wakeLockSentinel.addEventListener?.('release', () => {
         this.wakeLockEnabled = false;
-        this.wakeLockStatusAr = 'تم إيقافه تلقائياً';
+        this.wakeLockStatusKey = 'auto_released';
         this.renderAllMounts();
       });
     } catch {
       this.wakeLockEnabled = false;
-      this.wakeLockStatusAr = 'تعذّر التفعيل (قيود الجهاز)';
+      this.wakeLockStatusKey = 'error';
     }
     this.renderAllMounts();
   }
@@ -531,7 +578,7 @@ export class PitWallRotationController {
     }
     this.wakeLockSentinel = null;
     this.wakeLockEnabled = false;
-    this.wakeLockStatusAr = 'غير مفعّل';
+    this.wakeLockStatusKey = 'off';
   }
 
   private pruneMounts(): void {
@@ -550,41 +597,64 @@ export class PitWallRotationController {
   }
 
   private buildNextSubInnerHtml(): string {
+    const en = getLang() === 'en';
     const totalSec = this.timerState.matchDurationMinutes * 60;
     const tick = tickDualMatchTimer(this.timerState, Date.now());
     if (this.timerState.matchEnded || tick.elapsedSec >= totalSec) {
-      return `<div style="font-size:0.78rem;color:#4ade80;font-weight:800;">🏁 انتهت المباراة (${this.timerState.matchDurationMinutes} دقيقة) — لا توجد تبديلات قادمة.</div>`;
+      return `<div style="font-size:0.78rem;color:#4ade80;font-weight:800;">${
+        en
+          ? `🏁 Match ended (${this.timerState.matchDurationMinutes} min) — no upcoming substitutions.`
+          : `🏁 انتهت المباراة (${this.timerState.matchDurationMinutes} دقيقة) — لا توجد تبديلات قادمة.`
+      }</div>`;
     }
 
     const next = getNextScheduledSub(this.timerState, Date.now());
     if (!next) {
       return `<div class="muted" style="font-size:0.76rem;">${
         this.timerState.slots.length
-          ? '✅ اكتملت جميع التبديلات المجدولة قبل نهاية المباراة.'
-          : 'ℹ️ لا توجد مواعيد تبديل مجدولة قبل نهاية المباراة.'
+          ? en
+            ? '✅ All scheduled substitutions completed before full time.'
+            : '✅ اكتملت جميع التبديلات المجدولة قبل نهاية المباراة.'
+          : en
+            ? 'ℹ️ No substitution slots scheduled before full time.'
+            : 'ℹ️ لا توجد مواعيد تبديل مجدولة قبل نهاية المباراة.'
       }</div>`;
     }
 
     const slot = next.slot;
     const postponedBadge = next.isPostponed
-      ? `<span class="pw-postponed-tag" data-testid="pw-next-postponed-badge">⏳ مؤجّل +${slot.totalSnoozeMinutes} د (الأصلي: د${slot.originalMinute})</span>`
+      ? `<span class="pw-postponed-tag" data-testid="pw-next-postponed-badge">${
+          en
+            ? `⏳ Snoozed +${slot.totalSnoozeMinutes}m (Orig: ${slot.originalMinute}')`
+            : `⏳ مؤجّل +${slot.totalSnoozeMinutes} د (الأصلي: د${slot.originalMinute})`
+        }</span>`
       : '';
 
     const pairingHtml = slot.pairing
       ? `<div style="font-size:0.8rem;margin-top:5px;">
-           🟢 دخول <strong style="color:#4ade80;">${escapeHtml(slot.pairing.inPlayerName)}</strong>
-           ⇄ 🔴 خروج <strong style="color:#fb7185;">${escapeHtml(slot.pairing.outPlayerName)}</strong>
+           ${en ? '🟢 IN' : '🟢 دخول'} <strong style="color:#4ade80;">${escapeHtml(slot.pairing.inPlayerName)}</strong>
+           ⇄ ${en ? '🔴 OUT' : '🔴 خروج'} <strong style="color:#fb7185;">${escapeHtml(slot.pairing.outPlayerName)}</strong>
          </div>`
       : '';
 
     return `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <span style="font-size:0.8rem;color:#fde047;font-weight:900;">🔔 التبديل القادم (د${slot.effectiveMinute}):</span>
+          <span style="font-size:0.8rem;color:#fde047;font-weight:900;">${
+            en ? `🔔 Next Sub (${slot.effectiveMinute}'):` : `🔔 التبديل القادم (د${slot.effectiveMinute}):`
+          }</span>
           ${postponedBadge}
         </div>
         <span dir="ltr" data-testid="pw-next-countdown" style="font-size:0.86rem;font-weight:900;color:#fff;font-variant-numeric:tabular-nums;">
-          ${next.isDueNow ? 'حان الآن!' : `بعد ${formatMatchClock(next.secondsUntil)}`}
+          ${
+            next.isDueNow
+              ? en
+                ? 'Due now!'
+                : 'حان الآن!'
+              : en
+                ? `in ${formatMatchClock(next.secondsUntil)}`
+                : `بعد ${formatMatchClock(next.secondsUntil)}`
+          }
         </span>
       </div>
       ${pairingHtml}
@@ -598,6 +668,7 @@ export class PitWallRotationController {
     progressPct?: number
   ): void {
     this.pruneMounts();
+    const en = getLang() === 'en';
     const tick =
       typeof elapsedSec === 'number' &&
       typeof remainingSec === 'number' &&
@@ -633,10 +704,16 @@ export class PitWallRotationController {
       const toggleBtn = container.querySelector<HTMLButtonElement>('#btnPitWallToggle');
       if (toggleBtn) {
         toggleBtn.textContent = this.timerState.isRunning
-          ? '⏸ إيقاف مؤقت'
+          ? en
+            ? '⏸ Pause'
+            : '⏸ إيقاف مؤقت'
           : this.timerState.isPaused
-            ? '▶ استئناف المباراة'
-            : '▶ بدء المباراة';
+            ? en
+              ? '▶ Resume Match'
+              : '▶ استئناف المباراة'
+            : en
+              ? '▶ Start Match'
+              : '▶ بدء المباراة';
       }
 
       const nextBox = container.querySelector('#pitWallNextSubBox');
@@ -647,15 +724,24 @@ export class PitWallRotationController {
   }
 
   private buildActiveAlertHtml(): string {
+    const en = getLang() === 'en';
     if (this.timerState.matchEnded && this.timerState.matchEndBannerOpen) {
       return `
         <div class="pw-smart-alert pw-smart-alert--ended" role="status" data-testid="pw-match-end-banner">
           <div class="row between" style="gap:8px;flex-wrap:wrap;">
             <div>
-              <div style="font-weight:900;font-size:0.88rem;color:#4ade80;">🏁 انتهى وقت المباراة (${this.timerState.matchDurationMinutes} دقيقة)</div>
-              <div class="muted" style="font-size:0.74rem;margin-top:2px;">تم إيقاف ساعة المباراة تلقائياً وإلغاء أي تنبيهات تبديل لاحقة.</div>
+              <div style="font-weight:900;font-size:0.88rem;color:#4ade80;">${
+                en
+                  ? `🏁 Full Time (${this.timerState.matchDurationMinutes} min)`
+                  : `🏁 انتهى وقت المباراة (${this.timerState.matchDurationMinutes} دقيقة)`
+              }</div>
+              <div class="muted" style="font-size:0.74rem;margin-top:2px;">${
+                en
+                  ? 'Match clock stopped automatically and remaining sub alerts were cancelled.'
+                  : 'تم إيقاف ساعة المباراة تلقائياً وإلغاء أي تنبيهات تبديل لاحقة.'
+              }</div>
             </div>
-            <button type="button" data-pw-dismiss-end="1" class="tac-pill" style="min-height:34px;padding:4px 12px;font-size:0.75rem;">إغلاق الإشعار ✕</button>
+            <button type="button" data-pw-dismiss-end="1" class="tac-pill" style="min-height:34px;padding:4px 12px;font-size:0.75rem;">${en ? 'Dismiss ✕' : 'إغلاق الإشعار ✕'}</button>
           </div>
         </div>
       `;
@@ -668,13 +754,17 @@ export class PitWallRotationController {
 
     const postponedNote =
       activeSlot.postponedCount > 0
-        ? `<span class="pw-postponed-tag">مؤجّل من الدقيقة ${activeSlot.originalMinute}' (+${activeSlot.totalSnoozeMinutes} د)</span>`
+        ? `<span class="pw-postponed-tag">${
+            en
+              ? `Snoozed from ${activeSlot.originalMinute}' (+${activeSlot.totalSnoozeMinutes}m)`
+              : `مؤجّل من الدقيقة ${activeSlot.originalMinute}' (+${activeSlot.totalSnoozeMinutes} د)`
+          }</span>`
         : '';
 
     const pairingHtml = activeSlot.pairing
       ? `<div style="font-size:0.82rem;margin-top:6px;padding:6px 8px;background:rgba(0,0,0,0.35);border-radius:8px;">
-           🟢 دخول <strong style="color:#4ade80;">${escapeHtml(activeSlot.pairing.inPlayerName)}</strong>
-           ⇄ 🔴 خروج <strong style="color:#fb7185;">${escapeHtml(activeSlot.pairing.outPlayerName)}</strong>
+           ${en ? '🟢 IN' : '🟢 دخول'} <strong style="color:#4ade80;">${escapeHtml(activeSlot.pairing.inPlayerName)}</strong>
+           ⇄ ${en ? '🔴 OUT' : '🔴 خروج'} <strong style="color:#fb7185;">${escapeHtml(activeSlot.pairing.outPlayerName)}</strong>
          </div>`
       : '';
 
@@ -682,20 +772,20 @@ export class PitWallRotationController {
       <div class="pw-smart-alert" role="alert" data-testid="pw-active-sub-alert" data-alert-minute="${activeSlot.effectiveMinute}" data-original-minute="${activeSlot.originalMinute}">
         <div class="row between" style="gap:6px;flex-wrap:wrap;">
           <div style="font-weight:900;font-size:0.9rem;color:#fde047;">
-            🔔 حان موعد التبديل الآن — الدقيقة <span dir="ltr">${activeSlot.effectiveMinute}'</span>
+            ${en ? '🔔 Substitution due now —' : '🔔 حان موعد التبديل الآن — الدقيقة'} <span dir="ltr">${activeSlot.effectiveMinute}'</span>
           </div>
           ${postponedNote}
         </div>
         ${pairingHtml}
         <div class="pw-alert-actions" style="margin-top:10px;">
           <button type="button" id="btnPwConfirmSub" data-pw-confirm-slot="${escapeHtml(activeSlot.id)}" class="btn-emerald pw-alert-confirm-btn">
-            ✓ تأكيد التبديل
+            ${en ? '✓ Confirm Sub' : '✓ تأكيد التبديل'}
           </button>
-          <div class="pw-snooze-group" role="group" aria-label="تأجيل التبديل">
-            <span class="pw-snooze-label">⏳ تأجيل:</span>
+          <div class="pw-snooze-group" role="group" aria-label="${en ? 'Snooze substitution' : 'تأجيل التبديل'}">
+            <span class="pw-snooze-label">${en ? '⏳ Snooze:' : '⏳ تأجيل:'}</span>
             ${SNOOZE_DELAY_OPTIONS.map(
               (d) =>
-                `<button type="button" data-pw-snooze="${d}" data-pw-snooze-slot="${escapeHtml(activeSlot.id)}" class="pw-snooze-btn">+${d} د</button>`
+                `<button type="button" data-pw-snooze="${d}" data-pw-snooze-slot="${escapeHtml(activeSlot.id)}" class="pw-snooze-btn">+${d} ${en ? 'm' : 'د'}</button>`
             ).join('')}
           </div>
         </div>
@@ -704,8 +794,13 @@ export class PitWallRotationController {
   }
 
   private buildFatigueSvg(plan: PitWallRotationPlan): string {
+    const en = getLang() === 'en';
     if (!plan.fatigueTracks.length) {
-      return '<div class="muted" style="font-size:0.75rem;">لا يوجد لاعبون متاحون لرسم منحنى الإجهاد التقديري.</div>';
+      return `<div class="muted" style="font-size:0.75rem;">${
+        en
+          ? 'No available players to plot estimated fatigue curve.'
+          : 'لا يوجد لاعبون متاحون لرسم منحنى الإجهاد التقديري.'
+      }</div>`;
     }
     const W = 320;
     const H = 128;
@@ -743,33 +838,35 @@ export class PitWallRotationController {
     const selTrack =
       plan.fatigueTracks.find((t) => t.playerId === this.selectedTrackPlayerId) ||
       plan.fatigueTracks[0];
+    const minUnit = en ? 'm' : 'د';
 
     return `
-      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;background:#090b10;border-radius:10px;border:1px solid rgba(250,204,21,0.18);" role="img" aria-label="منحنى الإجهاد التقديري">
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;background:#090b10;border-radius:10px;border:1px solid rgba(250,204,21,0.18);" role="img" aria-label="${en ? 'Estimated fatigue curve' : 'منحنى الإجهاد التقديري'}">
         ${gridLines}
         ${tracksSvg}
-        <text x="${padL}" y="${H - 6}" fill="#94a3b8" font-size="8.5">0 د</text>
-        <text x="${W / 2}" y="${H - 6}" text-anchor="middle" fill="#94a3b8" font-size="8.5">${Math.round(maxMin / 2)} د</text>
-        <text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="#94a3b8" font-size="8.5">${maxMin} د</text>
+        <text x="${padL}" y="${H - 6}" fill="#94a3b8" font-size="8.5">0 ${minUnit}</text>
+        <text x="${W / 2}" y="${H - 6}" text-anchor="middle" fill="#94a3b8" font-size="8.5">${Math.round(maxMin / 2)} ${minUnit}</text>
+        <text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="#94a3b8" font-size="8.5">${maxMin} ${minUnit}</text>
       </svg>
       <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">
         ${plan.fatigueTracks
           .map(
             (t) => `<button type="button" data-pw-track="${escapeHtml(t.playerId)}" class="tac-pill ${
               t.playerId === selTrack.playerId ? 'active' : ''
-            }" style="font-size:0.7rem;padding:3px 8px;">${escapeHtml(t.playerName)} (${t.plannedMinutes}د)</button>`
+            }" style="font-size:0.7rem;padding:3px 8px;">${escapeHtml(t.playerName)} (${t.plannedMinutes}${minUnit})</button>`
           )
           .join('')}
       </div>
       <div class="muted" style="font-size:0.72rem;margin-top:5px;">
-        اللاعب المحدّد: <strong style="color:#facc15;">${escapeHtml(selTrack.playerName)}</strong> •
-        دقائق مخططة: <strong>${selTrack.plannedMinutes} د</strong> •
-        ذروة الجهد التقديرية: <strong>${selTrack.peakFatiguePct}%</strong>
+        ${en ? 'Selected:' : 'اللاعب المحدّد:'} <strong style="color:#facc15;">${escapeHtml(selTrack.playerName)}</strong> •
+        ${en ? 'Planned minutes:' : 'دقائق مخططة:'} <strong>${selTrack.plannedMinutes} ${minUnit}</strong> •
+        ${en ? 'Est. peak exertion:' : 'ذروة الجهد التقديرية:'} <strong>${selTrack.peakFatiguePct}%</strong>
       </div>
     `;
   }
 
   private renderScheduleRowHtml(slot: ScheduledSubSlot, allRoster: Array<{ id: string; name: string }>): string {
+    const en = getLang() === 'en';
     const isEditing = this.editingSlotOriginalMin === slot.originalMinute;
     const maxMin = Math.max(1, this.timerState.matchDurationMinutes - 1);
 
@@ -785,48 +882,54 @@ export class PitWallRotationController {
       return `
         <div class="pw-slot-edit-card" data-testid="pw-slot-edit-box">
           <div style="font-size:0.75rem;font-weight:800;color:#fde047;margin-bottom:6px;">
-            ✏️ تعديل موعد التبديل (الدقيقة الأصلية: د${slot.originalMinute})
+            ${en ? `✏️ Edit Sub Slot (Original: ${slot.originalMinute}')` : `✏️ تعديل موعد التبديل (الدقيقة الأصلية: د${slot.originalMinute})`}
           </div>
           <div class="pw-slot-edit-grid">
             <div>
-              <label class="muted" style="font-size:0.68rem;display:block;margin-bottom:2px;">الدقيقة (1–${maxMin})</label>
+              <label class="muted" style="font-size:0.68rem;display:block;margin-bottom:2px;">${en ? `Minute (1–${maxMin})` : `الدقيقة (1–${maxMin})`}</label>
               <input type="number" id="pwEditSlotMinInput" min="1" max="${maxMin}" value="${slot.originalMinute}" style="padding:6px 8px;font-size:0.8rem;" />
             </div>
             ${
               allRoster.length >= 2
                 ? `<div>
-                     <label class="muted" style="font-size:0.68rem;display:block;margin-bottom:2px;">🟢 دخول</label>
+                     <label class="muted" style="font-size:0.68rem;display:block;margin-bottom:2px;">${en ? '🟢 IN' : '🟢 دخول'}</label>
                      <select id="pwEditIn" style="padding:6px;font-size:0.76rem;">${playerOptionsHtml(slot.pairing?.inPlayerId)}</select>
                    </div>
                    <div>
-                     <label class="muted" style="font-size:0.68rem;display:block;margin-bottom:2px;">🔴 خروج</label>
+                     <label class="muted" style="font-size:0.68rem;display:block;margin-bottom:2px;">${en ? '🔴 OUT' : '🔴 خروج'}</label>
                      <select id="pwEditOut" style="padding:6px;font-size:0.76rem;">${playerOptionsHtml(slot.pairing?.outPlayerId)}</select>
                    </div>`
                 : ''
             }
           </div>
           <div class="row" style="gap:6px;margin-top:8px;">
-            <button type="button" data-pw-save-slot="${slot.originalMinute}" class="btn-primary" style="min-height:34px;padding:4px 12px;font-size:0.76rem;">✓ حفظ التعديل</button>
-            <button type="button" id="btnPwCancelSlotEdit" style="min-height:34px;padding:4px 12px;font-size:0.76rem;">إلغاء</button>
+            <button type="button" data-pw-save-slot="${slot.originalMinute}" class="btn-primary" style="min-height:34px;padding:4px 12px;font-size:0.76rem;">${en ? '✓ Save Change' : '✓ حفظ التعديل'}</button>
+            <button type="button" id="btnPwCancelSlotEdit" style="min-height:34px;padding:4px 12px;font-size:0.76rem;">${en ? 'Cancel' : 'إلغاء'}</button>
           </div>
         </div>
       `;
     }
 
-    let statusBadge = `<span class="pw-slot-status pw-slot-status--pending">⏱️ بالانتظار</span>`;
+    let statusBadge = `<span class="pw-slot-status pw-slot-status--pending">${en ? '⏱️ Pending' : '⏱️ بالانتظار'}</span>`;
     if (slot.status === 'confirmed') {
-      statusBadge = `<span class="pw-slot-status pw-slot-status--confirmed">✅ تم التنفيذ</span>`;
+      statusBadge = `<span class="pw-slot-status pw-slot-status--confirmed">${en ? '✅ Done' : '✅ تم التنفيذ'}</span>`;
     } else if (slot.status === 'active_alert') {
-      statusBadge = `<span class="pw-slot-status pw-slot-status--active">🔔 حان الآن</span>`;
+      statusBadge = `<span class="pw-slot-status pw-slot-status--active">${en ? '🔔 Due Now' : '🔔 حان الآن'}</span>`;
     } else if (slot.status === 'snoozed') {
-      statusBadge = `<span class="pw-slot-status pw-slot-status--snoozed">⏳ مؤجّل (+${slot.totalSnoozeMinutes} د)</span>`;
+      statusBadge = `<span class="pw-slot-status pw-slot-status--snoozed">${
+        en ? `⏳ Snoozed (+${slot.totalSnoozeMinutes}m)` : `⏳ مؤجّل (+${slot.totalSnoozeMinutes} د)`
+      }</span>`;
     }
 
     const timeLabelHtml =
       slot.postponedCount > 0
-        ? `<span style="color:var(--primary);font-weight:900;">د${slot.effectiveMinute}</span>
-           <span class="pw-postponed-inline" data-testid="pw-slot-postponed-label">(الأصل د${slot.originalMinute} • تأجيل +${slot.totalSnoozeMinutes}د)</span>`
-        : `<span style="color:var(--primary);font-weight:900;">د${slot.originalMinute}</span>`;
+        ? `<span style="color:var(--primary);font-weight:900;">${en ? `${slot.effectiveMinute}'` : `د${slot.effectiveMinute}`}</span>
+           <span class="pw-postponed-inline" data-testid="pw-slot-postponed-label">${
+             en
+               ? `(Orig ${slot.originalMinute}' • +${slot.totalSnoozeMinutes}m)`
+               : `(الأصل د${slot.originalMinute} • تأجيل +${slot.totalSnoozeMinutes}د)`
+           }</span>`
+        : `<span style="color:var(--primary);font-weight:900;">${en ? `${slot.originalMinute}'` : `د${slot.originalMinute}`}</span>`;
 
     const pairingHtml = slot.pairing
       ? `<span style="font-size:0.76rem;"> • 🟢 ${escapeHtml(slot.pairing.inPlayerName)} ⇄ 🔴 ${escapeHtml(slot.pairing.outPlayerName)}</span>`
@@ -844,13 +947,13 @@ export class PitWallRotationController {
         <div class="pw-schedule-row-actions">
           ${
             slot.status !== 'confirmed'
-              ? `<button type="button" data-pw-confirm-slot="${escapeHtml(slot.id)}" class="icon-btn" style="min-height:30px;padding:2px 8px;font-size:0.72rem;color:#4ade80;border-color:rgba(74,222,128,0.3);" title="تأكيد تنفيذ هذا التبديل">✓</button>`
+              ? `<button type="button" data-pw-confirm-slot="${escapeHtml(slot.id)}" class="icon-btn" style="min-height:30px;padding:2px 8px;font-size:0.72rem;color:#4ade80;border-color:rgba(74,222,128,0.3);" title="${en ? 'Confirm substitution' : 'تأكيد تنفيذ هذا التبديل'}">✓</button>`
               : ''
           }
-          <button type="button" data-pw-edit-slot="${slot.originalMinute}" class="icon-btn" style="min-height:30px;padding:2px 8px;font-size:0.72rem;" title="تعديل الدقيقة أو اللاعبين">✏️</button>
+          <button type="button" data-pw-edit-slot="${slot.originalMinute}" class="icon-btn" style="min-height:30px;padding:2px 8px;font-size:0.72rem;" title="${en ? 'Edit minute or players' : 'تعديل الدقيقة أو اللاعبين'}">✏️</button>
           ${
             this.timerState.scheduleMode === 'manual'
-              ? `<button type="button" data-pw-del-slot="${slot.originalMinute}" class="icon-btn" style="min-height:30px;padding:2px 8px;font-size:0.72rem;color:#fda4af;border-color:rgba(244,63,94,0.3);" title="حذف موعد التبديل">🗑️</button>`
+              ? `<button type="button" data-pw-del-slot="${slot.originalMinute}" class="icon-btn" style="min-height:30px;padding:2px 8px;font-size:0.72rem;color:#fda4af;border-color:rgba(244,63,94,0.3);" title="${en ? 'Delete sub slot' : 'حذف موعد التبديل'}">🗑️</button>`
               : ''
           }
         </div>
@@ -864,6 +967,7 @@ export class PitWallRotationController {
   }
 
   private renderIntoContainer(container: HTMLElement): void {
+    const en = getLang() === 'en';
     const plan = this.ensurePlan();
     const allRoster = [...plan.starters, ...plan.bench];
     const tick = tickDualMatchTimer(this.timerState, Date.now());
@@ -873,16 +977,16 @@ export class PitWallRotationController {
       this.timerState.intervalMinutes
     );
 
-    let statusBadgeText = 'جاهز للبدء';
+    let statusBadgeText = en ? 'Ready' : 'جاهز للبدء';
     let statusBadgeColor = 'rgba(242, 214, 117, 0.9)';
     if (this.timerState.matchEnded) {
-      statusBadgeText = '🏁 انتهت المباراة';
+      statusBadgeText = en ? '🏁 Match Ended' : '🏁 انتهت المباراة';
       statusBadgeColor = '#4ade80';
     } else if (this.timerState.isRunning) {
-      statusBadgeText = '🟢 المباراة جارية';
+      statusBadgeText = en ? '🟢 Match Live' : '🟢 المباراة جارية';
       statusBadgeColor = '#4ade80';
     } else if (this.timerState.isPaused) {
-      statusBadgeText = '⏸ متوقفة مؤقتاً';
+      statusBadgeText = en ? '⏸ Paused' : '⏸ متوقفة مؤقتاً';
       statusBadgeColor = '#fde047';
     }
 
@@ -898,17 +1002,20 @@ export class PitWallRotationController {
               : s.status === 'snoozed'
                 ? 'is-snoozed'
                 : '';
-        return `<span class="pw-timeline-marker ${cls}" style="inset-inline-start:${pct.toFixed(1)}%;" title="تبديل د${s.effectiveMinute}"></span>`;
+        return `<span class="pw-timeline-marker ${cls}" style="inset-inline-start:${pct.toFixed(1)}%;" title="${en ? `Sub ${s.effectiveMinute}'` : `تبديل د${s.effectiveMinute}`}"></span>`;
       })
       .join('');
+
+    const syncWarnText = this.getSyncWarningText(en);
+    const minUnit = en ? 'm' : 'د';
 
     container.innerHTML = `
       <!-- 1) UNIFIED MATCH CLOCK & CONTROLS -->
       <div class="item-box pw-clock-card" style="border-color:rgba(212,175,55,0.45);margin-bottom:10px;">
         <div class="row between" style="margin-bottom:8px;gap:8px;flex-wrap:wrap;">
           <div>
-            <div style="font-weight:900;color:var(--primary);font-size:0.9rem;">⏱️ ساعة المباراة ونظام التبديلات المزدوج</div>
-            <div class="muted" style="font-size:0.71rem;">ساعة موحّدة عالية الدقة — تعمل بدون انحراف حتى مع قفل الشاشة</div>
+            <div style="font-weight:900;color:var(--primary);font-size:0.9rem;">${en ? '⏱️ Match Clock & Dual Sub System' : '⏱️ ساعة المباراة ونظام التبديلات المزدوج'}</div>
+            <div class="muted" style="font-size:0.71rem;">${en ? 'High-precision unified clock — stays drift-free even when screen is locked' : 'ساعة موحّدة عالية الدقة — تعمل بدون انحراف حتى مع قفل الشاشة'}</div>
           </div>
           <span id="pitWallStatusBadge" class="badge" style="color:${statusBadgeColor};font-size:0.73rem;">${statusBadgeText}</span>
         </div>
@@ -916,15 +1023,15 @@ export class PitWallRotationController {
         <!-- 3-Metric Clock Readout: Elapsed / Remaining / Duration -->
         <div class="pw-clock-metrics-grid">
           <div class="pw-clock-metric-cell">
-            <span class="pw-clock-metric-lbl">الوقت المنقضي</span>
+            <span class="pw-clock-metric-lbl">${en ? 'Elapsed' : 'الوقت المنقضي'}</span>
             <strong id="pitWallElapsedDisplay" data-pw-elapsed dir="ltr" class="pw-clock-metric-val">${formatMatchClock(tick.elapsedSec)}</strong>
           </div>
           <div class="pw-clock-metric-cell pw-clock-metric-cell--primary">
-            <span class="pw-clock-metric-lbl">الوقت المتبقي</span>
+            <span class="pw-clock-metric-lbl">${en ? 'Remaining' : 'الوقت المتبقي'}</span>
             <strong id="pitWallRemainingDisplay" data-pw-remaining dir="ltr" class="pw-clock-metric-val pw-clock-metric-val--gold">${formatMatchClock(tick.remainingSec)}</strong>
           </div>
           <div class="pw-clock-metric-cell">
-            <span class="pw-clock-metric-lbl">مدة المباراة (${durMin} د)</span>
+            <span class="pw-clock-metric-lbl">${en ? `Duration (${durMin}m)` : `مدة المباراة (${durMin} د)`}</span>
             <strong id="pitWallDurationDisplay" data-pw-duration dir="ltr" class="pw-clock-metric-val">${formatMatchClock(tick.totalDurationSec)}</strong>
           </div>
         </div>
@@ -932,7 +1039,7 @@ export class PitWallRotationController {
         <div id="pitWallClockDisplay" class="hidden" dir="ltr">${formatMatchClock(tick.elapsedSec)} / ${formatMatchClock(tick.totalDurationSec)}</div>
 
         <!-- Timeline Progress Bar with Substitution Markers -->
-        <div class="pw-timeline-track" dir="ltr" aria-label="شريط تقدم المباراة ومواقع التبديلات">
+        <div class="pw-timeline-track" dir="ltr" aria-label="${en ? 'Match progress and substitution markers' : 'شريط تقدم المباراة ومواقع التبديلات'}">
           <div class="pw-timeline-fill" data-pw-progress-fill style="width:${tick.progressPct.toFixed(1)}%;"></div>
           ${timelineMarkersHtml}
         </div>
@@ -947,21 +1054,27 @@ export class PitWallRotationController {
         <div class="grid-2" style="gap:8px;margin-bottom:8px;">
           <button type="button" id="btnPitWallToggle" class="btn-primary" style="min-height:44px;font-size:0.84rem;font-weight:900;">${
             this.timerState.isRunning
-              ? '⏸ إيقاف مؤقت'
+              ? en
+                ? '⏸ Pause'
+                : '⏸ إيقاف مؤقت'
               : this.timerState.isPaused
-                ? '▶ استئناف المباراة'
-                : '▶ بدء المباراة'
+                ? en
+                  ? '▶ Resume Match'
+                  : '▶ استئناف المباراة'
+                : en
+                  ? '▶ Start Match'
+                  : '▶ بدء المباراة'
           }</button>
-          <button type="button" id="btnPitWallReset" style="min-height:44px;font-size:0.82rem;font-weight:800;">↻ تصفير المؤقّت</button>
+          <button type="button" id="btnPitWallReset" style="min-height:44px;font-size:0.82rem;font-weight:800;">${en ? '↻ Reset Timer' : '↻ تصفير المؤقّت'}</button>
         </div>
 
         <div class="row between" style="gap:8px;flex-wrap:wrap;font-size:0.74rem;align-items:center;">
           <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;">
             <input type="checkbox" id="chkPitWallVibrate" style="width:auto;margin:0;accent-color:#facc15;" ${this.vibrateEnabled ? 'checked' : ''} />
-            <span>اهتزاز وصوت عند التبديل</span>
+            <span>${en ? 'Vibrate & chime on sub' : 'اهتزاز وصوت عند التبديل'}</span>
           </label>
           <button type="button" id="btnPitWallWakeLock" class="tac-pill ${this.wakeLockEnabled ? 'active' : ''}" style="font-size:0.72rem;white-space:nowrap;">
-            ☀️ إبقاء الشاشة مضاءة (<span id="pitWallWakeStatus">${escapeHtml(this.wakeLockStatusAr)}</span>)
+            ${en ? '☀️ Keep Screen Awake' : '☀️ إبقاء الشاشة مضاءة'} (<span id="pitWallWakeStatus">${escapeHtml(this.getWakeLockStatusText(en))}</span>)
           </button>
         </div>
       </div>
@@ -975,13 +1088,13 @@ export class PitWallRotationController {
       <!-- 2) INDEPENDENT MATCH DURATION CONTROLS -->
       <div class="item-box" style="margin-bottom:10px;">
         <div class="row between" style="margin-bottom:6px;gap:6px;flex-wrap:wrap;">
-          <strong style="font-size:0.84rem;color:#f8fafc;">⏳ 1. مدة المباراة المستقلة</strong>
-          <span class="badge" style="font-size:0.72rem;">الحالية: ${durMin} دقيقة</span>
+          <strong style="font-size:0.84rem;color:#f8fafc;">${en ? '⏳ 1. Independent Match Duration' : '⏳ 1. مدة المباراة المستقلة'}</strong>
+          <span class="badge" style="font-size:0.72rem;">${en ? `Current: ${durMin} min` : `الحالية: ${durMin} دقيقة`}</span>
         </div>
         <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px;">
           ${MATCH_DURATION_PRESETS.map(
             (m) =>
-              `<button type="button" data-pw-min="${m}" class="tac-pill ${durMin === m ? 'active' : ''}" style="min-height:36px;padding:6px 12px;">${m} د</button>`
+              `<button type="button" data-pw-min="${m}" class="tac-pill ${durMin === m ? 'active' : ''}" style="min-height:36px;padding:6px 12px;">${m} ${minUnit}</button>`
           ).join('')}
         </div>
         <div class="pw-custom-input-row">
@@ -991,11 +1104,11 @@ export class PitWallRotationController {
             min="1"
             max="240"
             value="${isCustomDuration ? durMin : ''}"
-            placeholder="مدة مخصصة بالدقائق (مثلاً 47)"
-            aria-label="مدة المباراة المخصصة بالدقائق"
+            placeholder="${en ? 'Custom duration in minutes (e.g. 47)' : 'مدة مخصصة بالدقائق (مثلاً 47)'}"
+            aria-label="${en ? 'Custom match duration in minutes' : 'مدة المباراة المخصصة بالدقائق'}"
           />
           <button type="button" id="btnPwApplyCustomDuration" class="tac-pill active" style="min-height:38px;padding:6px 14px;white-space:nowrap;">
-            تطبيق المدة
+            ${en ? 'Apply Duration' : 'تطبيق المدة'}
           </button>
         </div>
       </div>
@@ -1003,12 +1116,12 @@ export class PitWallRotationController {
       <!-- 3) INDEPENDENT SUBSTITUTION SCHEDULING SYSTEM -->
       <div class="item-box" style="margin-bottom:10px;">
         <div class="row between" style="margin-bottom:8px;gap:6px;flex-wrap:wrap;">
-          <strong style="font-size:0.84rem;color:#f8fafc;">🔄 2. نظام جدولة التبديلات المستقل</strong>
-          <span class="badge" style="font-size:0.72rem;">${this.timerState.slots.length} تبديلات مجدولة</span>
+          <strong style="font-size:0.84rem;color:#f8fafc;">${en ? '🔄 2. Independent Substitution Scheduler' : '🔄 2. نظام جدولة التبديلات المستقل'}</strong>
+          <span class="badge" style="font-size:0.72rem;">${en ? `${this.timerState.slots.length} scheduled subs` : `${this.timerState.slots.length} تبديلات مجدولة`}</span>
         </div>
 
         <!-- Mode Switcher: Repeating Interval vs Manual Schedule -->
-        <div class="pw-mode-seg" role="tablist" aria-label="نمط جدولة التبديلات">
+        <div class="pw-mode-seg" role="tablist" aria-label="${en ? 'Substitution scheduling mode' : 'نمط جدولة التبديلات'}">
           <button
             type="button"
             role="tab"
@@ -1016,7 +1129,7 @@ export class PitWallRotationController {
             data-pw-sched-mode="interval"
             class="pw-mode-seg-btn ${this.timerState.scheduleMode === 'interval' ? 'active' : ''}"
           >
-            🔁 تكرار دوري (كل X دقائق)
+            ${en ? '🔁 Repeating Interval (Every X min)' : '🔁 تكرار دوري (كل X دقائق)'}
           </button>
           <button
             type="button"
@@ -1025,7 +1138,7 @@ export class PitWallRotationController {
             data-pw-sched-mode="manual"
             class="pw-mode-seg-btn ${this.timerState.scheduleMode === 'manual' ? 'active' : ''}"
           >
-            📝 جدول يدوي مخصص
+            ${en ? '📝 Custom Manual Schedule' : '📝 جدول يدوي مخصص'}
           </button>
         </div>
 
@@ -1033,13 +1146,17 @@ export class PitWallRotationController {
           this.timerState.scheduleMode === 'interval'
             ? `
               <div data-testid="pw-interval-panel" style="margin-top:10px;">
-                <div class="muted" style="font-size:0.73rem;margin-bottom:6px;">اختر فترة التبديل الدوري (تُحسب المواعيد تلقائياً من بداية المباراة):</div>
+                <div class="muted" style="font-size:0.73rem;margin-bottom:6px;">${
+                  en
+                    ? 'Select repeating substitution interval (slots calculated automatically from kickoff):'
+                    : 'اختر فترة التبديل الدوري (تُحسب المواعيد تلقائياً من بداية المباراة):'
+                }</div>
                 <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px;">
                   ${SUB_INTERVAL_PRESETS.map(
                     (iv) =>
                       `<button type="button" data-pw-interval="${iv}" class="tac-pill ${
                         this.timerState.intervalMinutes === iv ? 'active' : ''
-                      }" style="min-height:36px;padding:6px 11px;">كل ${iv} د</button>`
+                      }" style="min-height:36px;padding:6px 11px;">${en ? `Every ${iv}m` : `كل ${iv} د`}</button>`
                   ).join('')}
                 </div>
                 <div class="pw-custom-input-row">
@@ -1049,29 +1166,33 @@ export class PitWallRotationController {
                     min="1"
                     max="120"
                     value="${isCustomInterval ? this.timerState.intervalMinutes : ''}"
-                    placeholder="فترة مخصصة بالدقائق (مثلاً 7)"
-                    aria-label="فترة التبديل المخصصة بالدقائق"
+                    placeholder="${en ? 'Custom interval in minutes (e.g. 7)' : 'فترة مخصصة بالدقائق (مثلاً 7)'}"
+                    aria-label="${en ? 'Custom substitution interval in minutes' : 'فترة التبديل المخصصة بالدقائق'}"
                   />
                   <button type="button" id="btnPwApplyCustomInterval" class="tac-pill active" style="min-height:38px;padding:6px 14px;white-space:nowrap;">
-                    تطبيق الفترة
+                    ${en ? 'Apply Interval' : 'تطبيق الفترة'}
                   </button>
                 </div>
               </div>
             `
             : `
               <div data-testid="pw-manual-panel" style="margin-top:10px;">
-                <div class="muted" style="font-size:0.73rem;margin-bottom:6px;">أضف أو عدّل أو احذف دقائق التبديل يدوياً (مثلاً: 12، 25، 38، 50):</div>
+                <div class="muted" style="font-size:0.73rem;margin-bottom:6px;">${
+                  en
+                    ? 'Add, edit, or delete substitution minutes manually (e.g., 12, 25, 38, 50):'
+                    : 'أضف أو عدّل أو احذف دقائق التبديل يدوياً (مثلاً: 12، 25، 38، 50):'
+                }</div>
                 <div class="pw-custom-input-row">
                   <input
                     type="number"
                     id="pwManualMinuteInput"
                     min="1"
                     max="${Math.max(1, durMin - 1)}"
-                    placeholder="أدخل دقيقة التبديل (1 – ${Math.max(1, durMin - 1)})"
-                    aria-label="إضافة دقيقة تبديل يدوية"
+                    placeholder="${en ? `Enter sub minute (1 – ${Math.max(1, durMin - 1)})` : `أدخل دقيقة التبديل (1 – ${Math.max(1, durMin - 1)})`}"
+                    aria-label="${en ? 'Add manual substitution minute' : 'إضافة دقيقة تبديل يدوية'}"
                   />
                   <button type="button" id="btnPwAddManualMinute" class="btn-primary" style="min-height:38px;padding:6px 14px;font-size:0.78rem;white-space:nowrap;">
-                    ＋ إضافة موعد
+                    ${en ? '+ Add Slot' : '＋ إضافة موعد'}
                   </button>
                 </div>
               </div>
@@ -1080,13 +1201,21 @@ export class PitWallRotationController {
 
         <!-- Active Schedule List -->
         <div style="font-weight:800;font-size:0.8rem;margin:12px 0 6px;color:#fde047;display:flex;justify-content:space-between;align-items:center;">
-          <span>📋 جدول مواعيد التبديل (${this.timerState.scheduleMode === 'interval' ? `تكرار كل ${this.timerState.intervalMinutes} د` : 'يدوي مخصص'}):</span>
+          <span>${
+            en
+              ? `📋 Substitution Schedule (${this.timerState.scheduleMode === 'interval' ? `every ${this.timerState.intervalMinutes}m` : 'custom manual'}):`
+              : `📋 جدول مواعيد التبديل (${this.timerState.scheduleMode === 'interval' ? `تكرار كل ${this.timerState.intervalMinutes} د` : 'يدوي مخصص'}):`
+          }</span>
         </div>
         <div class="pw-schedule-list" data-testid="pw-schedule-list">
           ${
             this.timerState.slots.length
               ? this.timerState.slots.map((slot) => this.renderScheduleRowHtml(slot, allRoster)).join('')
-              : `<div class="muted" style="font-size:0.75rem;padding:8px 0;">لا توجد مواعيد تبديل قبل الدقيقة ${durMin}. أضف موعداً أقل من مدة المباراة.</div>`
+              : `<div class="muted" style="font-size:0.75rem;padding:8px 0;">${
+                  en
+                    ? `No substitution slots before minute ${durMin}. Add a slot earlier than the match duration.`
+                    : `لا توجد مواعيد تبديل قبل الدقيقة ${durMin}. أضف موعداً أقل من مدة المباراة.`
+                }</div>`
           }
         </div>
       </div>
@@ -1094,35 +1223,43 @@ export class PitWallRotationController {
       <!-- 4) TACTICAL PLAY STYLE & ESTIMATED FATIGUE CURVE -->
       <div class="item-box">
         <div class="row between" style="margin-bottom:6px;flex-wrap:wrap;gap:6px;">
-          <strong style="font-size:0.82rem;color:var(--primary);">📉 3. تدوير اللاعبين ومنحنى الإجهاد (${plan.starters.length} أساسي • ${plan.bench.length} احتياط)</strong>
-          <span class="badge" style="font-size:0.7rem;">فارق الدقائق: ${plan.fairnessSpreadMin} د</span>
+          <strong style="font-size:0.82rem;color:var(--primary);">${
+            en
+              ? `📉 3. Player Rotation & Fatigue Curve (${plan.starters.length} starters • ${plan.bench.length} bench)`
+              : `📉 3. تدوير اللاعبين ومنحنى الإجهاد (${plan.starters.length} أساسي • ${plan.bench.length} احتياط)`
+          }</strong>
+          <span class="badge" style="font-size:0.7rem;">${en ? `Minutes spread: ${plan.fairnessSpreadMin}m` : `فارق الدقائق: ${plan.fairnessSpreadMin} د`}</span>
         </div>
         <div style="margin-bottom:8px;">
-          <div class="muted" style="font-size:0.72rem;margin-bottom:4px;">أسلوب اللعب (يحدّد منحنى الجهد والتعافي):</div>
+          <div class="muted" style="font-size:0.72rem;margin-bottom:4px;">${en ? 'Play Style (sets exertion & recovery curve):' : 'أسلوب اللعب (يحدّد منحنى الجهد والتعافي):'}</div>
           <div class="row" style="gap:5px;flex-wrap:wrap;">
             ${(['high_press', 'balanced', 'counter'] as TacticalPlayStyle[])
               .map(
                 (st) =>
-                  `<button type="button" data-pw-style="${st}" class="tac-pill ${this.style === st ? 'active' : ''}">${escapeHtml(STYLE_META[st].labelAr)}</button>`
+                  `<button type="button" data-pw-style="${st}" class="tac-pill ${this.style === st ? 'active' : ''}">${escapeHtml(en ? STYLE_META[st].labelEn : STYLE_META[st].labelAr)}</button>`
               )
               .join('')}
           </div>
         </div>
         ${
           plan.excluded.length
-            ? `<div class="muted" style="font-size:0.72rem;color:#fda4af;margin-bottom:6px;">⛔ استُبعد تلقائياً لعدم التوفر: ${plan.excluded
-                .map((e) => escapeHtml(e.name))
-                .join('، ')}</div>`
+            ? `<div class="muted" style="font-size:0.72rem;color:#fda4af;margin-bottom:6px;">${
+                en ? '⛔ Auto-excluded (unavailable): ' : '⛔ استُبعد تلقائياً لعدم التوفر: '
+              }${plan.excluded.map((e) => escapeHtml(e.name)).join(en ? ', ' : '، ')}</div>`
             : ''
         }
         ${
-          this.syncWarningAr
-            ? `<div class="muted" style="font-size:0.72rem;color:#fde68a;margin-bottom:6px;padding:6px 8px;border-radius:8px;background:rgba(250,204,21,0.08);border:1px solid rgba(250,204,21,0.24);">🔄 ${escapeHtml(this.syncWarningAr)}</div>`
+          syncWarnText
+            ? `<div class="muted" style="font-size:0.72rem;color:#fde68a;margin-bottom:6px;padding:6px 8px;border-radius:8px;background:rgba(250,204,21,0.08);border:1px solid rgba(250,204,21,0.24);">🔄 ${escapeHtml(syncWarnText)}</div>`
             : ''
         }
         ${this.buildFatigueSvg(plan)}
         <div class="muted" style="font-size:0.69rem;margin-top:6px;line-height:1.45;">ℹ️ ${escapeHtml(plan.disclaimerAr)}</div>
-        <div class="muted" style="font-size:0.68rem;margin-top:4px;line-height:1.45;color:#cbd5e1;">📋 تنبيهات التدوير في Pit-Wall مخصّصة لتنظيم التبديلات أثناء المباراة فقط ولا تُعدّل سجل المسيرة أو التقارير الرسمية المعتمدة للاعبين.</div>
+        <div class="muted" style="font-size:0.68rem;margin-top:4px;line-height:1.45;color:#cbd5e1;">${
+          en
+            ? '📋 Pit-Wall rotation alerts organize live match substitutions only and never alter official player career logs or verified reports.'
+            : '📋 تنبيهات التدوير في Pit-Wall مخصّصة لتنظيم التبديلات أثناء المباراة فقط ولا تُعدّل سجل المسيرة أو التقارير الرسمية المعتمدة للاعبين.'
+        }</div>
       </div>
     `;
 
@@ -1130,7 +1267,7 @@ export class PitWallRotationController {
   }
 
   private applyNewMatchDuration(rawVal: unknown): void {
-    const check = validateMatchDurationMinutes(rawVal);
+    const check = validateMatchDurationMinutes(rawVal, getLang());
     if (!check.ok) {
       this.validationErrorAr = check.errorAr;
       this.opts.toast(check.errorAr, true);
@@ -1147,7 +1284,7 @@ export class PitWallRotationController {
   }
 
   private applyNewSubInterval(rawVal: unknown): void {
-    const check = validateSubIntervalMinutes(rawVal);
+    const check = validateSubIntervalMinutes(rawVal, getLang());
     if (!check.ok) {
       this.validationErrorAr = check.errorAr;
       this.opts.toast(check.errorAr, true);
@@ -1240,8 +1377,10 @@ export class PitWallRotationController {
 
     // Add Manual Substitution Minute
     const handleAddManual = () => {
+      const lang = getLang();
+      const en = lang === 'en';
       const inp = container.querySelector<HTMLInputElement>('#pwManualMinuteInput');
-      const res = addManualSubMinute(this.timerState, inp?.value);
+      const res = addManualSubMinute(this.timerState, inp?.value, undefined, lang);
       if (!res.ok) {
         this.validationErrorAr = res.errorAr;
         this.opts.toast(res.errorAr, true);
@@ -1253,7 +1392,7 @@ export class PitWallRotationController {
       this.plan = null;
       this.ensurePlan(true);
       this.saveSessionState();
-      this.opts.toast('تمت إضافة موعد التبديل إلى الجدول ✓');
+      this.opts.toast(en ? 'Substitution slot added to schedule ✓' : 'تمت إضافة موعد التبديل إلى الجدول ✓');
       this.renderAllMounts();
     };
 
@@ -1268,10 +1407,11 @@ export class PitWallRotationController {
     // Confirm Substitution Action (from Active Alert Banner or Schedule Row)
     container.querySelectorAll<HTMLButtonElement>('[data-pw-confirm-slot]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const en = getLang() === 'en';
         const slotId = btn.dataset.pwConfirmSlot;
         this.timerState = confirmSubstitutionSlot(this.timerState, slotId, Date.now());
         this.saveSessionState();
-        this.opts.toast('تم تأكيد تنفيذ التبديل ✓');
+        this.opts.toast(en ? 'Substitution confirmed ✓' : 'تم تأكيد تنفيذ التبديل ✓');
         this.renderAllMounts();
       });
     });
@@ -1279,11 +1419,16 @@ export class PitWallRotationController {
     // Snooze / Delay Substitution Action (+1m, +2m, +5m)
     container.querySelectorAll<HTMLButtonElement>('[data-pw-snooze]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const en = getLang() === 'en';
         const delayMin = Number(btn.dataset.pwSnooze || '2');
         const slotId = btn.dataset.pwSnoozeSlot || this.timerState.activeAlertSlotId;
         this.timerState = snoozeSubstitutionSlot(this.timerState, delayMin, slotId, Date.now());
         this.saveSessionState();
-        this.opts.toast(`تم تأجيل التبديل بمقدار +${delayMin} د مع الحفاظ على الجدول الأصلي ⏳`);
+        this.opts.toast(
+          en
+            ? `Substitution snoozed +${delayMin}m while preserving original schedule ⏳`
+            : `تم تأجيل التبديل بمقدار +${delayMin} د مع الحفاظ على الجدول الأصلي ⏳`
+        );
         this.renderAllMounts();
       });
     });
@@ -1314,6 +1459,8 @@ export class PitWallRotationController {
 
     container.querySelectorAll<HTMLButtonElement>('[data-pw-save-slot]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const lang = getLang();
+        const en = lang === 'en';
         const origMin = Number(btn.dataset.pwSaveSlot);
         const newMinRaw = container.querySelector<HTMLInputElement>('#pwEditSlotMinInput')?.value;
         const inId = container.querySelector<HTMLSelectElement>('#pwEditIn')?.value;
@@ -1329,7 +1476,7 @@ export class PitWallRotationController {
           };
         }
 
-        const editRes = editManualSubMinute(this.timerState, origMin, newMinRaw);
+        const editRes = editManualSubMinute(this.timerState, origMin, newMinRaw, undefined, lang);
         if (!editRes.ok) {
           this.validationErrorAr = editRes.errorAr;
           this.opts.toast(editRes.errorAr, true);
@@ -1342,7 +1489,9 @@ export class PitWallRotationController {
 
         // Guard against self-substitution (in === out)
         if (inId && outId && inId === outId) {
-          this.validationErrorAr = 'لا يمكن اختيار نفس اللاعب للدخول والخروج في نفس التبديل.';
+          this.validationErrorAr = en
+            ? 'Cannot select the same player as both IN and OUT.'
+            : 'لا يمكن اختيار نفس اللاعب للدخول والخروج في نفس التبديل.';
           this.opts.toast(this.validationErrorAr, true);
           this.renderAllMounts();
           return;
@@ -1360,16 +1509,21 @@ export class PitWallRotationController {
               inPlayerName: inP.name,
               outPlayerId: outP.id,
               outPlayerName: outP.name,
-              roleLabel: outP.primaryPos || 'ميدان',
-              reasonAr: 'تعديل يدوي من الكابتن',
+              roleLabel: translatePos(outP.primaryPos || 'ميدان', lang),
+              reasonAr: en ? 'Captain manual edit' : 'تعديل يدوي من الكابتن',
             });
             const matchingEv = this.plan.events.find((e) => e.minute === origMin || e.minute === updatedMinute);
             if (matchingEv) {
-              this.plan = applyManualRotationEdit(this.plan, matchingEv.id, {
-                minute: updatedMinute,
-                inPlayerId: inId,
-                outPlayerId: outId,
-              });
+              this.plan = applyManualRotationEdit(
+                this.plan,
+                matchingEv.id,
+                {
+                  minute: updatedMinute,
+                  inPlayerId: inId,
+                  outPlayerId: outId,
+                },
+                lang
+              );
             }
           }
         }
@@ -1379,13 +1533,18 @@ export class PitWallRotationController {
         this.plan = null;
         this.ensurePlan(true);
         this.saveSessionState();
-        this.opts.toast('تم تحديث موعد التبديل وإعادة حساب الجدول ✓');
+        this.opts.toast(
+          en
+            ? 'Substitution slot updated and schedule recalculated ✓'
+            : 'تم تحديث موعد التبديل وإعادة حساب الجدول ✓'
+        );
         this.renderAllMounts();
       });
     });
 
     container.querySelectorAll<HTMLButtonElement>('[data-pw-del-slot]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const en = getLang() === 'en';
         const minToDel = Number(btn.dataset.pwDelSlot);
         this.customManualPairings.delete(minToDel);
         this.timerState = deleteManualSubMinute(this.timerState, minToDel);
@@ -1394,7 +1553,11 @@ export class PitWallRotationController {
         this.plan = null;
         this.ensurePlan(true);
         this.saveSessionState();
-        this.opts.toast(`تم حذف موعد الدقيقة ${minToDel}' من الجدول ✓`);
+        this.opts.toast(
+          en
+            ? `Removed minute ${minToDel}' slot from schedule ✓`
+            : `تم حذف موعد الدقيقة ${minToDel}' من الجدول ✓`
+        );
         this.renderAllMounts();
       });
     });

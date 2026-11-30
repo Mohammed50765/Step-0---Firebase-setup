@@ -3669,6 +3669,116 @@
       flex-shrink: 0;
       cursor: pointer;
     }
+    .auth-remember-status {
+      margin-top: 6px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      font-size: 0.72rem;
+      line-height: 1.45;
+      border: 1px solid rgba(250, 204, 21, 0.24);
+      background: rgba(250, 204, 21, 0.07);
+      color: #fef08a;
+      text-align: start;
+    }
+    .auth-remember-status.is-warn {
+      border-color: rgba(244, 63, 94, 0.42);
+      background: rgba(244, 63, 94, 0.1);
+      color: #fecdd3;
+    }
+    .auth-remember-status.is-safe {
+      border-color: rgba(148, 163, 184, 0.25);
+      background: rgba(15, 17, 25, 0.75);
+      color: #cbd5e1;
+    }
+    .cmd-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.67rem;
+      font-weight: 800;
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      background: rgba(250, 204, 21, 0.12);
+      color: #fef08a;
+      white-space: nowrap;
+    }
+    .cmd-status-pill.is-waiting {
+      border-color: rgba(96, 165, 250, 0.38);
+      background: rgba(59, 130, 246, 0.14);
+      color: #bfdbfe;
+    }
+    .cmd-status-pill.is-done {
+      border-color: rgba(34, 197, 94, 0.4);
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+    }
+    .cmd-status-pill.is-info {
+      border-color: rgba(161, 161, 170, 0.32);
+      background: rgba(255, 255, 255, 0.05);
+      color: #d4d4d8;
+    }
+    .cmd-secondary-list {
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .cmd-secondary-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.71rem;
+      color: var(--ink-muted, #a1a1aa);
+      font-weight: 700;
+    }
+    .cmd-secondary-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      flex-wrap: wrap;
+    }
+    .cmd-secondary-row.is-action {
+      border-color: rgba(250, 204, 21, 0.24);
+      background: rgba(250, 204, 21, 0.045);
+    }
+    .cmd-secondary-copy {
+      flex: 1 1 180px;
+      min-width: 0;
+    }
+    .cmd-secondary-title {
+      font-size: 0.79rem;
+      font-weight: 800;
+      color: #f4f4f5;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .cmd-secondary-desc {
+      font-size: 0.71rem;
+      color: #a1a1aa;
+      margin-top: 2px;
+      line-height: 1.4;
+    }
+    @keyframes maydanActionPulse {
+      0% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.7); border-color: rgba(250, 204, 21, 0.95); }
+      60% { box-shadow: 0 0 0 8px rgba(250, 204, 21, 0.08); border-color: rgba(250, 204, 21, 0.85); }
+      100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0); }
+    }
+    .action-focus-highlight {
+      animation: maydanActionPulse 1.6s ease-out 1;
+      outline: 2px solid rgba(250, 204, 21, 0.82);
+      outline-offset: 2px;
+    }
     .cmd-match-banner {
       display: flex;
       align-items: center;
@@ -7601,6 +7711,7 @@
                   <span class="muted auth-remember-desc">الوضع الافتراضي ينهي الجلسة عند إغلاق المتصفح لحماية خصوصيتك على الأجهزة المشتركة.</span>
                 </span>
               </label>
+              <div id="authRememberStatusNote" class="auth-remember-status hidden" role="status" aria-live="polite"></div>
               <button id="btnOpenJoinModal" type="button" class="btn-amber hidden" style="width:100%;min-height:48px;">
                 🤝 الانضمام لفريق بكود دعوة
               </button>
@@ -7778,22 +7889,28 @@
           </div>
         </div>
 
-        <!-- Level 4: Unified Smart Action Card (Single Focal Priority via computeNextActionState) -->
+        <!-- Level 4: Unified Smart Action Card (Single Focal Priority + Bounded Secondary Queue via computeHomeActionPlan) -->
         <div id="nextActionCard" class="card cmd-primary-action">
-          <div class="row between" style="gap:10px;">
+          <div class="row between" style="gap:10px;align-items:flex-start;">
             <div style="flex:1;min-width:180px;">
-              <div class="row" style="gap:6px;margin-bottom:3px;">
+              <div class="row" style="gap:6px;margin-bottom:4px;flex-wrap:wrap;">
                 <span class="cmd-action-kicker">
                   <span data-hex-icon="readiness" data-hex-size="sm"></span>
                   <span>شو المطلوب منك الآن؟</span>
                 </span>
+                <span id="nextActionStatusPill" class="cmd-status-pill">مطلوب منك</span>
                 <span id="nextActionTag" class="muted" style="font-size:0.7rem;">خطوة واحدة سريعة</span>
+                <span id="nextActionProgress" class="badge hidden tabular-nums" style="font-size:0.68rem;"></span>
               </div>
               <strong id="nextActionTitle" style="display:block;font-size:0.94rem;color:var(--ink-primary);">أكّد حضورك للمباراة القادمة</strong>
-              <p id="nextActionDesc" class="muted" style="font-size:0.76rem;margin-top:2px;">حدد موقفك بلمسة واحدة حتى تكتمل تشكيلة السداسي.</p>
+              <p id="nextActionDesc" class="muted" style="font-size:0.76rem;margin-top:2px;line-height:1.45;">حدد موقفك بلمسة واحدة حتى تكتمل تشكيلة السداسي.</p>
             </div>
-            <button id="btnNextActionCta" type="button" class="btn-primary" style="width:auto;min-height:42px;white-space:nowrap;padding:8px 14px;font-size:0.78rem;">سجّل حضورك</button>
+            <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+              <button id="btnNextActionCta" type="button" class="btn-primary" style="width:auto;min-height:42px;white-space:nowrap;padding:8px 14px;font-size:0.78rem;">سجّل حضورك</button>
+              <a id="btnNextActionWa" href="#" target="_blank" rel="noopener noreferrer" class="btn-emerald hidden" style="width:auto;min-height:42px;white-space:nowrap;padding:8px 12px;font-size:0.75rem;display:inline-flex;align-items:center;gap:5px;text-decoration:none;">💬 واتساب</a>
+            </div>
           </div>
+          <div id="nextActionSecondaryList" class="cmd-secondary-list hidden" aria-label="المهام التالية"></div>
         </div>
 
         <!-- Level 5: Quick Command Shortcuts (HEX-6 Instrument Icons) -->
@@ -9574,8 +9691,8 @@
         </div>
       </div>
 
-      <!-- Daily Quota Summary Card (Local Estimate + 70% Alert) -->
-      <div id="tsQuotaCardWrap" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border-subtle);">
+      <!-- Daily Quota Summary Card (Local Estimate + 70% Alert; dev-only in Team Settings) -->
+      <div id="tsQuotaCardWrap" class="hidden" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border-subtle);">
         <strong style="font-size:0.84rem;color:#FEF08A;display:block;margin-bottom:6px;">📊 عداد القراءات اليومي (Spark مجاني)</strong>
         <div id="tsQuotaBody"></div>
       </div>
@@ -11340,8 +11457,10 @@
         if (db && user) {
           renderTeamCareerLeaderboard();
           renderActivePlayerCareerSummary();
+          renderNextActionCard();
           if (window.MaydanCareerUi) window.MaydanCareerUi.refreshPlayerCareerModal(loginLang === 'en' ? 'en' : 'ar');
         }
+        if (typeof syncLoginRememberDeviceUi === 'function') syncLoginRememberDeviceUi();
       }
 
       function setLoginAuthTab(tab) {
@@ -11394,6 +11513,7 @@
         }
 
         syncLoginCopy();
+        if (typeof syncLoginRememberDeviceUi === 'function') syncLoginRememberDeviceUi();
         if (window.MaydanDesign && window.MaydanDesign.tunnelEntrance) {
           window.MaydanDesign.tunnelEntrance.onLoginVisible();
         }
@@ -12204,8 +12324,11 @@
           const deleteBtn = (isCapOrFounder && !isActiveDemoShowcasePlayer(user))
             ? `<button type="button" data-delete-report="${esc(repId)}" aria-label="حذف تقرير ${esc(liveName)}" class="btn-rose" style="min-height:30px;padding:3px 9px;font-size:0.71rem;">${pendingDeleteReportId === repId ? 'تأكيد الحذف وسحب XP؟' : '🗑️ حذف'}</button>`
             : '';
+          const ownerWaitHint = (!isVerified && isOwn)
+            ? `<div class="muted" style="font-size:0.7rem;margin-top:4px;color:#fde68a;">⏳ بانتظار تأكيد زميل واحد ليُحتسب في التقييم والتطور (لا يمكنك توثيق تقريرك بنفسك).</div>`
+            : '';
           return `
-            <div class="report-feed-item">
+            <div class="report-feed-item" data-report-id="${esc(repId)}">
               <div class="row between" style="gap:8px;margin-bottom:5px;flex-wrap:wrap;">
                 <div class="row" style="gap:6px;flex-wrap:wrap;">
                   <strong style="font-size:0.85rem;color:#FEF08A;">${esc(liveName)}</strong>
@@ -12224,16 +12347,21 @@
                 👟 تمريرات: <strong style="color:#fff;">${Number(r.assists || 0)}</strong> •
                 ⭐ تقييم: <strong style="color:var(--primary);">${Number(r.rating || 0)}/10</strong>
               </div>
+              ${ownerWaitHint}
             </div>
           `;
         }).join('');
 
         el.querySelectorAll('[data-confirm-report]').forEach(btn => {
           btn.addEventListener('click', async () => {
+            if (btn.disabled) return;
             const reportId = btn.dataset.confirmReport;
             if (!reportId || !db) return;
             const targetRep = (db.reports || []).find(x => x && x.id === reportId);
-            if (!targetRep) return;
+            if (!targetRep) {
+              toast('لم يعد هذا التقرير موجوداً.', true);
+              return;
+            }
             const myUidCur = getCurrentUid();
             if (window.MaydanMultiplayer && typeof window.MaydanMultiplayer.applyReportConfirmation === 'function') {
               const prevList = Array.isArray(targetRep.confirmedByUids)
@@ -12247,19 +12375,40 @@
                 toast(check.errorAr || 'لا يمكنك توثيق هذا التقرير', true);
                 return;
               }
-              if (isFirebaseMode) {
-                const res = await persistActionChecked('confirmReport', { reportId });
-                if (res.ok) toast('تم توثيق تقرير زميلك بنجاح ✓');
-              } else {
-                targetRep.confirmedByUids = check.confirmedByUids;
-                targetRep.confirmedBy = check.confirmedByUids;
-                targetRep.verified = check.verified;
-                saveLocal(db);
-                renderTeamReportsFeed();
-                renderTeamCareerLeaderboard();
-                renderFifaAndProfile();
-                renderStatsAndCompare();
-                toast('تم توثيق تقرير زميلك بنجاح ✓');
+              btn.disabled = true;
+              const prevLabel = btn.textContent;
+              btn.textContent = 'جاري التوثيق...';
+              try {
+                if (isFirebaseMode) {
+                  const res = await persistActionChecked('confirmReport', { reportId });
+                  if (res.ok) {
+                    toast('تم توثيق تقرير زميلك بنجاح ✓');
+                    renderTeamReportsFeed();
+                    renderTeamHub();
+                    renderPreMatch();
+                    renderTeamCareerLeaderboard();
+                    renderFifaAndProfile();
+                    renderStatsAndCompare();
+                  } else {
+                    btn.disabled = false;
+                    btn.textContent = prevLabel;
+                  }
+                } else {
+                  targetRep.confirmedByUids = check.confirmedByUids;
+                  targetRep.confirmedBy = check.confirmedByUids;
+                  targetRep.verified = check.verified;
+                  saveLocal(db);
+                  renderTeamReportsFeed();
+                  renderTeamHub();
+                  renderPreMatch();
+                  renderTeamCareerLeaderboard();
+                  renderFifaAndProfile();
+                  renderStatsAndCompare();
+                  toast('تم توثيق تقرير زميلك بنجاح ✓');
+                }
+              } catch (_) {
+                btn.disabled = false;
+                btn.textContent = prevLabel;
               }
             }
           });
@@ -12267,6 +12416,7 @@
 
         el.querySelectorAll('[data-delete-report]').forEach(btn => {
           btn.addEventListener('click', async () => {
+            if (btn.disabled) return;
             const reportId = btn.dataset.deleteReport;
             if (!reportId || !db) return;
             if (pendingDeleteReportId !== reportId) {
@@ -12276,35 +12426,44 @@
             }
             pendingDeleteReportId = '';
             const targetRep = (db.reports || []).find(x => x && x.id === reportId);
-            if (isFirebaseMode) {
-              const res = await persistActionChecked('deleteReport', { reportId });
-              if (res.ok) {
-                toast('تم حذف التقرير وسحب أي XP مرتبط به ذرياً ✓');
-                renderTeamReportsFeed();
-                renderFifaAndProfile();
-                renderStatsAndCompare();
-              }
-            } else {
-              if (targetRep && targetRep.matchSessionId && window.MaydanEvolution) {
-                const lid = window.MaydanEvolution.buildEvolutionLedgerId(targetRep.matchSessionId, targetRep.playerId);
-                const led = (db.evolutionLedger || []).find(e => e && e.id === lid && e.status === 'active');
-                if (led) {
-                  led.status = 'revoked';
-                  const prof = (db.evolutionProfiles || {})[targetRep.playerId];
-                  const pl = (db.players || []).find(x => x && x.id === targetRep.playerId);
-                  if (prof && pl) {
-                    const base6 = pl.stats6 || (window.MaydanRating ? window.MaydanRating.normalizeStats6ToBudget(window.MaydanRating.deriveStats6FromLegacySkills(pl.skills || {})) : { PAC: 60, SHO: 60, PAS: 60, DRI: 60, DEF: 60, PHY: 60 });
-                    db.evolutionProfiles[targetRep.playerId] = window.MaydanEvolution.applyRevocationToProfile(prof, base6, Number(led.xpAwarded || 0), Date.now()).nextProfile;
+            btn.disabled = true;
+            try {
+              if (isFirebaseMode) {
+                const res = await persistActionChecked('deleteReport', { reportId });
+                if (res.ok) {
+                  toast('تم حذف التقرير وسحب أي XP مرتبط به ذرياً ✓');
+                  renderTeamReportsFeed();
+                  renderTeamHub();
+                  renderPreMatch();
+                  renderFifaAndProfile();
+                  renderStatsAndCompare();
+                }
+              } else {
+                if (targetRep && targetRep.matchSessionId && window.MaydanEvolution) {
+                  const lid = window.MaydanEvolution.buildEvolutionLedgerId(targetRep.matchSessionId, targetRep.playerId);
+                  const led = (db.evolutionLedger || []).find(e => e && e.id === lid && e.status === 'active');
+                  if (led) {
+                    led.status = 'revoked';
+                    const prof = (db.evolutionProfiles || {})[targetRep.playerId];
+                    const pl = (db.players || []).find(x => x && x.id === targetRep.playerId);
+                    if (prof && pl) {
+                      const base6 = pl.stats6 || (window.MaydanRating ? window.MaydanRating.normalizeStats6ToBudget(window.MaydanRating.deriveStats6FromLegacySkills(pl.skills || {})) : { PAC: 60, SHO: 60, PAS: 60, DRI: 60, DEF: 60, PHY: 60 });
+                      db.evolutionProfiles[targetRep.playerId] = window.MaydanEvolution.applyRevocationToProfile(prof, base6, Number(led.xpAwarded || 0), Date.now()).nextProfile;
+                    }
                   }
                 }
+                db.reports = (db.reports || []).filter(x => x && x.id !== reportId);
+                saveLocal(db);
+                renderTeamReportsFeed();
+                renderTeamHub();
+                renderPreMatch();
+                renderTeamCareerLeaderboard();
+                renderFifaAndProfile();
+                renderStatsAndCompare();
+                toast('تم حذف التقرير محلياً وتحديث رصيد التطور ✓');
               }
-              db.reports = (db.reports || []).filter(x => x && x.id !== reportId);
-              saveLocal(db);
-              renderTeamReportsFeed();
-              renderTeamCareerLeaderboard();
-              renderFifaAndProfile();
-              renderStatsAndCompare();
-              toast('تم حذف التقرير محلياً وتحديث رصيد التطور ✓');
+            } finally {
+              btn.disabled = false;
             }
           });
         });
@@ -12643,22 +12802,165 @@
         });
       }
 
+      function waitForElement(selector, timeoutMs) {
+        const limit = typeof timeoutMs === 'number' ? timeoutMs : 1600;
+        const foundNow = selector ? document.querySelector(selector) : null;
+        if (foundNow) return Promise.resolve(foundNow);
+        if (!selector || typeof MutationObserver === 'undefined') return Promise.resolve(null);
+        return new Promise(resolve => {
+          let settled = false;
+          let timerId = null;
+          let observer = null;
+          const done = (el) => {
+            if (settled) return;
+            settled = true;
+            if (timerId) clearTimeout(timerId);
+            if (observer) observer.disconnect();
+            resolve(el || null);
+          };
+          observer = new MutationObserver(() => {
+            const el = document.querySelector(selector);
+            if (el) done(el);
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+          timerId = setTimeout(() => done(document.querySelector(selector)), limit);
+          requestAnimationFrame(() => {
+            const el = document.querySelector(selector);
+            if (el) done(el);
+          });
+        });
+      }
+
+      function highlightActionTarget(el) {
+        if (!el) return;
+        const behavior = document.body.classList.contains('data-saver') ? 'auto' : 'smooth';
+        try {
+          el.scrollIntoView({ behavior, block: 'center' });
+        } catch (_) {}
+        el.classList.remove('action-focus-highlight');
+        void el.offsetWidth;
+        el.classList.add('action-focus-highlight');
+        setTimeout(() => el.classList.remove('action-focus-highlight'), 1800);
+        if (typeof el.focus === 'function' && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) {
+          try { el.focus(); } catch (_) {}
+        }
+      }
+
+      function cssEscapeAttr(val) {
+        const s = String(val || '');
+        if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(s);
+        return s.replace(/["\\]/g, '\\$&');
+      }
+
+      async function navigateToActionTarget(target) {
+        if (!target || typeof target !== 'object') return;
+        const en = loginLang === 'en';
+        const targetTab = target.targetTab || 'team';
+        switchTab(targetTab);
+
+        if (isFirebaseMode && window.MaydanBackend && typeof window.MaydanBackend.ensureTabDataLoaded === 'function') {
+          try {
+            await window.MaydanBackend.ensureTabDataLoaded(targetTab, 2200);
+          } catch (_) {}
+        }
+
+        if (targetTab === 'live') {
+          renderLiveSelectors();
+          renderTeamReportsFeed();
+          await renderVotingHubs('live');
+        } else if (targetTab === 'ready') {
+          renderPreMatch();
+        } else if (targetTab === 'team') {
+          renderTeamHub();
+        } else if (targetTab === 'fifa') {
+          renderFifaAndProfile();
+        }
+
+        // Wait one animation frame for DOM layout after tab activation
+        await new Promise(r => requestAnimationFrame(() => r()));
+
+        // 1. Pre-select verified match session inside report form if requested
+        if (target.selectMatchSessionId) {
+          const sel = document.getElementById('rpMatchSession');
+          if (sel) {
+            const optExists = Array.from(sel.options).some(o => o.value === target.selectMatchSessionId);
+            if (optExists) {
+              sel.value = target.selectMatchSessionId;
+              sel.dispatchEvent(new Event('change'));
+            }
+          }
+          const formEl = document.getElementById('reportForm') || document.getElementById('rpOpponent');
+          if (formEl) {
+            highlightActionTarget(formEl);
+            return;
+          }
+        }
+
+        // 2. Match session direct focus (confirm x/3 or open 20s secret ballot directly)
+        if (target.recordType === 'matchSession' && target.recordId) {
+          const ve = await loadVotingEngine();
+          if (ve && ve.ui && typeof ve.ui.focusSession === 'function') {
+            const focused = ve.ui.focusSession(target.recordId, { openVote: Boolean(target.openVote) });
+            const sessCard = await waitForElement(`[data-session-id="${cssEscapeAttr(target.recordId)}"]`, 1200);
+            if (sessCard) {
+              highlightActionTarget(sessCard);
+            } else if (!focused.found) {
+              return;
+            }
+            return;
+          }
+        }
+
+        // 3. Specific teammate/own report direct jump
+        if (target.recordType === 'report' && target.recordId) {
+          const repEl = await waitForElement(`[data-report-id="${cssEscapeAttr(target.recordId)}"]`, 1400);
+          if (repEl) {
+            highlightActionTarget(repEl);
+            return;
+          }
+          toast(
+            en
+              ? 'This report is no longer available or has already been removed.'
+              : 'لم يعد هذا التقرير متاحاً أو تم حذفه.',
+            true
+          );
+          const feedEl = document.getElementById('teamReportsFeed');
+          if (feedEl) highlightActionTarget(feedEl);
+          return;
+        }
+
+        // 4. Generic section scroll target
+        if (target.scrollTargetId) {
+          const targetEl = await waitForElement(`#${cssEscapeAttr(target.scrollTargetId)}`, 1200);
+          if (targetEl) {
+            highlightActionTarget(targetEl);
+          }
+        }
+      }
+
       function renderNextActionCard() {
         const cardEl = document.getElementById('nextActionCard');
+        const statusPillEl = document.getElementById('nextActionStatusPill');
         const tagEl = document.getElementById('nextActionTag');
+        const progressEl = document.getElementById('nextActionProgress');
         const titleEl = document.getElementById('nextActionTitle');
         const descEl = document.getElementById('nextActionDesc');
         const ctaBtn = document.getElementById('btnNextActionCta');
+        const waLink = document.getElementById('btnNextActionWa');
+        const secondaryWrap = document.getElementById('nextActionSecondaryList');
         if (!cardEl || !titleEl || !descEl || !ctaBtn || !db || !user) return;
 
+        const lang = loginLang === 'en' ? 'en' : 'ar';
+        const en = lang === 'en';
         const targetMatchDate = (db.pitchSession && db.pitchSession.matchDate)
           ? String(db.pitchSession.matchDate).trim()
           : new Date(Date.now() + 86400000).toISOString().slice(0, 10);
         const myReportsCount = (db.reports || []).filter(r => r && r.playerId === user.id).length;
         const pendingCount = Array.isArray(db.pendingPlayers) ? db.pendingPlayers.length : 0;
+        const teamMeta = getActiveTeamMeta();
 
-        const rec = (window.MaydanPreMatch && typeof window.MaydanPreMatch.computeNextActionState === 'function')
-          ? window.MaydanPreMatch.computeNextActionState({
+        const plan = (window.MaydanPreMatch && typeof window.MaydanPreMatch.computeHomeActionPlan === 'function')
+          ? window.MaydanPreMatch.computeHomeActionPlan({
               user: {
                 id: user.id,
                 ownerUid: user.ownerUid || getCurrentUid(),
@@ -12672,38 +12974,126 @@
               targetMatchDate,
               attendance: db.attendance || [],
               readiness: db.readiness || [],
-              reportsCountForUser: myReportsCount
-            })
+              reportsCountForUser: myReportsCount,
+              reports: db.reports || [],
+              matchSessions: db.matchSessions || [],
+              teamName: teamMeta.teamName || ''
+            }, lang)
           : {
-              key: 'attend',
-              tag: 'الأولوية 1 • قبل المباراة',
-              title: 'أكّد حضورك للمباراة القادمة',
-              desc: 'حدّد موقفك بلمسة واحدة لتكتمل تشكيلة السداسي.',
-              btnText: '✅ تأكيد الحضور',
-              targetTab: 'team',
-              scrollTargetId: 'teamQuickAttendRow'
+              primary: {
+                id: 'attend:fallback',
+                key: 'attend',
+                status: 'action_required',
+                statusLabel: en ? 'Action Required' : 'مطلوب منك',
+                tag: en ? 'Priority 1 • Pre-Match' : 'الأولوية 1 • قبل المباراة',
+                title: en ? 'Confirm your attendance for the next match' : 'أكّد حضورك للمباراة القادمة',
+                desc: en ? 'Tap once to lock in the 6v6 squad.' : 'حدّد موقفك بلمسة واحدة لتكتمل تشكيلة السداسي.',
+                btnText: en ? '✅ Confirm RSVP' : '✅ تأكيد الحضور',
+                targetTab: 'team',
+                scrollTargetId: 'teamQuickAttendRow'
+              },
+              secondary: [],
+              actionableCount: 1,
+              waitingCount: 0,
+              allItems: []
             };
 
-        if (tagEl) tagEl.textContent = rec.tag;
+        const rec = plan.primary;
+        if (statusPillEl) {
+          statusPillEl.textContent = rec.statusLabel || (en ? 'Action Required' : 'مطلوب منك');
+          statusPillEl.className = 'cmd-status-pill' +
+            (rec.status === 'waiting' ? ' is-waiting' : rec.status === 'done' ? ' is-done' : rec.status === 'info' ? ' is-info' : '');
+        }
+        if (tagEl) tagEl.textContent = rec.tag || '';
+        if (progressEl) {
+          if (rec.progressText) {
+            progressEl.textContent = rec.progressText;
+            progressEl.classList.remove('hidden');
+          } else if (plan.actionableCount > 1) {
+            progressEl.textContent = en ? `${plan.actionableCount} pending` : `${plan.actionableCount} مهام مطلوبة`;
+            progressEl.classList.remove('hidden');
+          } else {
+            progressEl.classList.add('hidden');
+          }
+        }
         titleEl.textContent = rec.title;
         descEl.textContent = rec.desc;
         ctaBtn.textContent = rec.btnText;
         ctaBtn.onclick = () => {
-          if (rec.targetTab && rec.targetTab !== 'team') {
-            switchTab(rec.targetTab);
-          }
-          if (rec.scrollTargetId) {
-            setTimeout(() => {
-              const target = document.getElementById(rec.scrollTargetId);
-              if (target) {
-                target.scrollIntoView({ behavior: document.body.classList.contains('data-saver') ? 'auto' : 'smooth', block: 'center' });
-                if (typeof target.focus === 'function' && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
-                  target.focus();
-                }
-              }
-            }, 60);
-          }
+          void navigateToActionTarget({
+            targetTab: rec.targetTab,
+            scrollTargetId: rec.scrollTargetId,
+            recordType: rec.recordType,
+            recordId: rec.recordId,
+            openVote: rec.openVote,
+            selectMatchSessionId: rec.selectMatchSessionId
+          });
         };
+
+        if (waLink) {
+          if (rec.waShareText) {
+            waLink.href = `https://wa.me/?text=${encodeURIComponent(rec.waShareText)}`;
+            waLink.textContent = en ? '💬 WhatsApp' : '💬 تذكير واتساب';
+            waLink.classList.remove('hidden');
+          } else {
+            waLink.classList.add('hidden');
+            waLink.href = '#';
+          }
+        }
+
+        if (secondaryWrap) {
+          const secItems = Array.isArray(plan.secondary) ? plan.secondary.slice(0, 3) : [];
+          if (!secItems.length) {
+            secondaryWrap.classList.add('hidden');
+            secondaryWrap.innerHTML = '';
+          } else {
+            secondaryWrap.classList.remove('hidden');
+            const headerLabel = en ? 'Also on your radar' : 'خطوات أخرى مهمة لك';
+            secondaryWrap.innerHTML = `
+              <div class="cmd-secondary-header">
+                <span>${esc(headerLabel)}</span>
+                <span>${secItems.length}</span>
+              </div>
+              ${secItems.map((item, idx) => {
+                const pillCls = item.status === 'waiting' ? ' is-waiting' : item.status === 'done' ? ' is-done' : item.status === 'info' ? ' is-info' : '';
+                const rowCls = item.status === 'action_required' ? ' is-action' : '';
+                const waBtnHtml = item.waShareText
+                  ? `<a href="https://wa.me/?text=${encodeURIComponent(item.waShareText)}" target="_blank" rel="noopener noreferrer" class="icon-btn" style="min-height:32px;padding:4px 8px;font-size:0.7rem;text-decoration:none;">💬</a>`
+                  : '';
+                return `
+                  <div class="cmd-secondary-row${rowCls}">
+                    <div class="cmd-secondary-copy">
+                      <div class="cmd-secondary-title">
+                        <span>${esc(item.title)}</span>
+                        <span class="cmd-status-pill${pillCls}">${esc(item.statusLabel)}</span>
+                      </div>
+                      <div class="cmd-secondary-desc">${esc(item.desc)}</div>
+                    </div>
+                    <div class="row" style="gap:5px;flex-shrink:0;">
+                      ${waBtnHtml}
+                      <button type="button" data-sec-action-idx="${idx}" class="${item.status === 'action_required' ? 'btn-amber' : 'icon-btn'}" style="min-height:34px;padding:4px 10px;font-size:0.72rem;white-space:nowrap;">${esc(item.btnText)}</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            `;
+            secondaryWrap.querySelectorAll('[data-sec-action-idx]').forEach(btn => {
+              btn.addEventListener('click', () => {
+                const idx = Number(btn.dataset.secActionIdx);
+                const item = secItems[idx];
+                if (!item) return;
+                void navigateToActionTarget({
+                  targetTab: item.targetTab,
+                  scrollTargetId: item.scrollTargetId,
+                  recordType: item.recordType,
+                  recordId: item.recordId,
+                  openVote: item.openVote,
+                  selectMatchSessionId: item.selectMatchSessionId
+                });
+              });
+            });
+          }
+        }
       }
 
       function switchTab(id) {
@@ -14388,8 +14778,10 @@
           canManagePitch: () => isCurrentUserTeamCreatorOrOrganizer(),
           isFirebaseMode: () => Boolean(isFirebaseMode),
           persistAction: (action, payload) => persistAction(action, payload),
+          persistActionChecked: (action, payload) => persistActionChecked(action, payload),
           saveLocal: () => saveLocal(db),
           switchTab: (tabId) => switchTab(tabId),
+          navigateToAction: (target) => navigateToActionTarget(target),
           toast: (msg, isErr) => toast(msg, isErr),
           getUserProgress: (p) => {
             const pr = getPlayerProgress(p);
@@ -14408,8 +14800,13 @@
           isCaptain: () => isVerifiedCaptain(),
           isFirebaseMode: () => Boolean(isFirebaseMode),
           persistAction: (action, payload) => persistAction(action, payload),
+          persistActionChecked: (action, payload) => persistActionChecked(action, payload),
           saveLocal: () => saveLocal(db),
           onDataChanged: () => {
+            renderTeamHub();
+            renderLiveSelectors();
+            renderTeamReportsFeed();
+            renderPreMatch();
             renderFifaAndProfile();
             renderStatsAndCompare();
           },
@@ -14448,9 +14845,13 @@
 
       function renderQuotaEstimator() {
         const bodyEl = document.getElementById('admQuotaBody');
+        const tsQuotaWrap = document.getElementById('tsQuotaCardWrap');
         const tsQuotaEl = document.getElementById('tsQuotaBody');
         const bannerEl = document.getElementById('quotaBanner');
         const bannerTxt = document.getElementById('quotaBannerText');
+        const showTeamSettingsQuota = Boolean(window.MaydanQuota && window.MaydanQuota.isDev);
+        if (tsQuotaWrap) tsQuotaWrap.classList.toggle('hidden', !showTeamSettingsQuota);
+        if (!showTeamSettingsQuota && tsQuotaEl) tsQuotaEl.innerHTML = '';
         if (!window.MaydanQuota) return;
         const snap = window.MaydanQuota.monitor.getSnapshot();
         const health = window.MaydanQuota.computeQuotaHealth(snap.totalReads);
@@ -14501,7 +14902,7 @@
           </div>
         `;
 
-        if (tsQuotaEl) tsQuotaEl.innerHTML = quotaCardHtml;
+        if (tsQuotaEl) tsQuotaEl.innerHTML = showTeamSettingsQuota ? quotaCardHtml : '';
         if (!bodyEl) return;
         if (!isVerifiedCaptain()) {
           bodyEl.innerHTML = '';
@@ -15064,13 +15465,59 @@
       });
 
       const chkRememberDeviceEl = document.getElementById('chkRememberDevice');
-      if (chkRememberDeviceEl) {
-        if (window.MaydanBackend && typeof window.MaydanBackend.isTrustedDeviceAuthEnabled === 'function') {
-          chkRememberDeviceEl.checked = window.MaydanBackend.isTrustedDeviceAuthEnabled();
+      const authRememberStatusNoteEl = document.getElementById('authRememberStatusNote');
+
+      function syncLoginRememberDeviceUi(applyResult) {
+        const bk = window.MaydanBackend;
+        const en = loginLang === 'en';
+        const effectiveRes = applyResult || (bk && typeof bk.getLastAuthPersistenceResult === 'function' ? bk.getLastAuthPersistenceResult() : null);
+        const enabled = effectiveRes
+          ? Boolean(effectiveRes.enabled)
+          : (bk && typeof bk.isTrustedDeviceAuthEnabled === 'function' ? bk.isTrustedDeviceAuthEnabled() : false);
+        if (chkRememberDeviceEl) {
+          chkRememberDeviceEl.checked = enabled;
         }
+        if (authRememberStatusNoteEl) {
+          if (effectiveRes && (effectiveRes.fellBackToSession || !effectiveRes.applied || effectiveRes.warningMessageAr)) {
+            authRememberStatusNoteEl.textContent = (en && effectiveRes.warningMessageEn)
+              ? effectiveRes.warningMessageEn
+              : (effectiveRes.warningMessageAr || (en
+                ? 'Browser storage is restricted — active mode is session-only.'
+                : 'المتصفح يقيّد الحفظ الدائم — تم تفعيل الجلسة المؤقتة الآمنة.'));
+            authRememberStatusNoteEl.className = 'auth-remember-status is-warn';
+          } else if (enabled) {
+            authRememberStatusNoteEl.textContent = en
+              ? 'Active: Your Google session will stay signed in on this personal device until you sign out.'
+              : 'مفعّل: سيبقى دخولك محفوظاً على هذا الجهاز الشخصي حتى تضغط تسجيل الخروج.';
+            authRememberStatusNoteEl.className = 'auth-remember-status';
+          } else if (applyResult) {
+            authRememberStatusNoteEl.textContent = en
+              ? 'Safe session mode: Your login clears automatically when the browser closes.'
+              : 'وضع الجلسة المؤقتة الآمن: ينتهي تسجيل دخولك تلقائياً عند إغلاق المتصفح.';
+            authRememberStatusNoteEl.className = 'auth-remember-status is-safe';
+          } else {
+            authRememberStatusNoteEl.textContent = '';
+            authRememberStatusNoteEl.className = 'auth-remember-status hidden';
+          }
+        }
+      }
+
+      if (chkRememberDeviceEl) {
+        syncLoginRememberDeviceUi();
         chkRememberDeviceEl.addEventListener('change', async () => {
-          if (window.MaydanBackend && typeof window.MaydanBackend.applyAuthPersistencePreference === 'function') {
-            await window.MaydanBackend.applyAuthPersistencePreference(chkRememberDeviceEl.checked);
+          const bk = window.MaydanBackend;
+          if (!bk || typeof bk.applyAuthPersistencePreference !== 'function') return;
+          const desired = Boolean(chkRememberDeviceEl.checked);
+          chkRememberDeviceEl.disabled = true;
+          try {
+            const applied = await bk.applyAuthPersistencePreference(desired);
+            syncLoginRememberDeviceUi(applied);
+            if (applied.fellBackToSession || !applied.applied) {
+              const en = loginLang === 'en';
+              toast((en && applied.warningMessageEn) ? applied.warningMessageEn : (applied.warningMessageAr || 'تم التراجع للجلسة المؤقتة بسبب قيود المتصفح.'), true);
+            }
+          } finally {
+            chkRememberDeviceEl.disabled = false;
           }
         });
       }
@@ -15079,7 +15526,12 @@
         if (!window.MaydanBackend) { toast('جاري تهيئة Firebase، حاول بعد لحظة', true); return; }
         try {
           if (chkRememberDeviceEl && typeof window.MaydanBackend.applyAuthPersistencePreference === 'function') {
-            await window.MaydanBackend.applyAuthPersistencePreference(chkRememberDeviceEl.checked);
+            const applied = await window.MaydanBackend.applyAuthPersistencePreference(Boolean(chkRememberDeviceEl.checked));
+            syncLoginRememberDeviceUi(applied);
+            if (applied.fellBackToSession || !applied.applied) {
+              const en = loginLang === 'en';
+              toast((en && applied.warningMessageEn) ? applied.warningMessageEn : (applied.warningMessageAr || 'تعذّر حفظ التذكّر — سيتم الدخول بجلسة مؤقتة.'), true);
+            }
           }
           toast('جاري فتح تسجيل دخول Google...');
           await window.MaydanBackend.signInWithGoogle();
@@ -16890,6 +17342,8 @@
           }
           renderLiveSelectors();
           renderTeamReportsFeed();
+          renderTeamHub();
+          renderPreMatch();
           renderFifaAndProfile();
           renderStatsAndCompare();
           toast(`تم إرسال تقرير ${pitchMode} بانتظار توثيق أحد الزملاء لاحتسابه في التقييم والتطور ${res.mode === 'cloud' ? '(سحابي ✓)' : '(محلي ✓)'}`, false, true);
@@ -18244,11 +18698,14 @@
             btnToggleAuthPersist.textContent = applied.enabled
               ? 'العودة لوضع الجلسة المؤقتة (إلغاء تذكّر الدخول)'
               : 'تفعيل تذكّر تسجيل الدخول لهذا الجهاز الشخصي';
-            const loginChk = document.getElementById('chkRememberDevice');
-            if (loginChk) loginChk.checked = applied.enabled;
-            toast(applied.enabled
-              ? 'تم تفعيل تذكّر تسجيل الدخول لهذا الجهاز الشخصي ✓'
-              : 'تم التبديل لوضع الجلسة المؤقتة الآمن (ينتهي الدخول بإغلاق المتصفح) ✓');
+            syncLoginRememberDeviceUi(applied);
+            if (applied.fellBackToSession || !applied.applied) {
+              toast(applied.warningMessageAr || 'تعذّر تفعيل تذكّر الدخول بسبب قيود المتصفح — تم الإبقاء على الجلسة المؤقتة الآمنة.', true);
+            } else {
+              toast(applied.enabled
+                ? 'تم تفعيل تذكّر تسجيل الدخول لهذا الجهاز الشخصي ✓'
+                : 'تم التبديل لوضع الجلسة المؤقتة الآمن (ينتهي الدخول بإغلاق المتصفح) ✓');
+            }
           } finally {
             btnToggleAuthPersist.disabled = false;
           }

@@ -1,3 +1,5 @@
+import type { AppLang } from './i18n';
+
 export const TEAM_ID = 'main';
 export const ROYAL_PRIMARY = '#FACC15';
 export const ROYAL_SECONDARY = '#EAB308';
@@ -64,12 +66,16 @@ export const MAX_INVITE_CODE_LEN = 20;
  * Generates a cryptographically strong, unguessable team invitation code using Web Crypto API.
  * Default format: "MDN-K7P4-X9Q2" (13 chars total, 11 alphanumeric chars, 40-bit CSPRNG entropy).
  */
-export function generateSecureInviteCode(rawLength = 12): string {
+export function generateSecureInviteCode(rawLength = 12, lang: AppLang = 'ar'): string {
   const len = Math.max(8, Math.min(16, Math.round(rawLength)));
   const bytes = new Uint8Array(len);
   const cryptoApi = globalThis.crypto;
   if (!cryptoApi || typeof cryptoApi.getRandomValues !== 'function') {
-    throw new Error('Web Crypto API (crypto.getRandomValues) غير متوفر لتوليد كود دعوة آمن');
+    throw new Error(
+      lang === 'en'
+        ? 'Web Crypto API (crypto.getRandomValues) is unavailable to generate a secure invite code'
+        : 'Web Crypto API (crypto.getRandomValues) غير متوفر لتوليد كود دعوة آمن'
+    );
   }
   cryptoApi.getRandomValues(bytes);
   let raw = '';
@@ -273,22 +279,27 @@ export interface CleanBackupPayload {
   suggestions: Array<{ id?: string; text: string }>;
 }
 
-export function sanitizeBackupImport(raw: unknown): CleanBackupPayload {
+export function sanitizeBackupImport(raw: unknown, lang: AppLang = 'ar'): CleanBackupPayload {
+  const en = lang === 'en';
   if (!raw || typeof raw !== 'object') {
-    throw new Error('ملف النسخة الاحتياطية غير صالح');
+    throw new Error(en ? 'Invalid backup file' : 'ملف النسخة الاحتياطية غير صالح');
   }
   const obj = raw as Record<string, unknown>;
   if (!Array.isArray(obj.players) || !obj.settings || typeof obj.settings !== 'object') {
-    throw new Error('ملف النسخة الاحتياطية لا يحتوي على بيانات صالحة');
+    throw new Error(
+      en ? 'Backup file does not contain valid team data' : 'ملف النسخة الاحتياطية لا يحتوي على بيانات صالحة'
+    );
   }
   const st = obj.settings as Record<string, unknown>;
+  const defaultAppName = en ? 'MAYDAN 6v6' : 'ميدان 6v6';
+  const defaultTeamName = en ? '6-a-Side Squad' : 'فريق السداسي';
   const settings = {
-    appName: clampStr(st.appName || 'ميدان 6v6', 60) || 'ميدان 6v6',
-    teamName: clampStr(st.teamName || 'فريق السداسي', 80) || 'فريق السداسي',
+    appName: clampStr(st.appName || defaultAppName, 60) || defaultAppName,
+    teamName: clampStr(st.teamName || defaultTeamName, 80) || defaultTeamName,
     primaryColor: sanitizeHexColor(st.primaryColor, ROYAL_PRIMARY),
     secondaryColor: sanitizeHexColor(st.secondaryColor, ROYAL_SECONDARY),
     logo: sanitizeImageDataUrl(st.logo, 180000),
-    inviteCode: sanitizeInviteCode(st.inviteCode) || generateSecureInviteCode(12),
+    inviteCode: sanitizeInviteCode(st.inviteCode) || generateSecureInviteCode(12, lang),
     requireApproval: typeof st.requireApproval === 'boolean' ? st.requireApproval : true,
     lockSkills: typeof st.lockSkills === 'boolean' ? st.lockSkills : false,
     themeVersion: 'royal_v2',

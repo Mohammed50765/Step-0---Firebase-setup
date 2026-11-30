@@ -31,30 +31,65 @@ export const SPARK_READ_BUDGET_PER_OPEN_TARGET = 40;
 export const QUOTA_EXCEEDED_ARABIC_MSG =
   '⚠️ وصل المشروع إلى الحد اليومي المجاني لقراءات قاعدة البيانات (خطة Firebase المجانية). تُعاد الحصة تلقائياً غداً، ويمكنك الاستمرار بعرض البيانات المحفوظة محلياً.';
 
+export const QUOTA_EXCEEDED_EN_MSG =
+  '⚠️ Daily free database read quota reached (Firebase Spark plan). Quota resets tomorrow — you can continue browsing locally cached data.';
+
 export const QUOTA_ALERT_70_ARABIC_MSG =
   '⚠️ تنبيه الحصة المجانية: تجاوز استهلاك اليوم 70% من حد 50,000 قراءة — يُنصح بتقليل التحديث المتكرر اليوم.';
 
-export function computeQuotaHealth(totalReads: number, limit = SPARK_FREE_DAILY_READ_LIMIT): {
+export const QUOTA_ALERT_70_EN_MSG =
+  '⚠️ Free Quota Alert: Daily reads exceeded 70% of the 50,000 limit — reduce frequent refreshes today.';
+
+export function computeQuotaHealth(
+  totalReads: number,
+  limit = SPARK_FREE_DAILY_READ_LIMIT,
+  lang: 'ar' | 'en' = 'ar'
+): {
   percentUsed: number;
   remaining: number;
   status: 'safe' | 'moderate' | 'high';
   alert70: boolean;
   label: string;
 } {
+  const isEn = lang === 'en';
   const cleanReads = Math.max(0, Math.round(totalReads));
   const percentUsed = Math.min(100, Math.round((cleanReads / Math.max(1, limit)) * 1000) / 10);
   const remaining = Math.max(0, limit - cleanReads);
   const alert70 = percentUsed >= QUOTA_ALERT_70_PERCENT;
   if (percentUsed >= 80) {
-    return { percentUsed, remaining, status: 'high', alert70, label: 'استهلاك مرتفع جداً — تجنّب التنقل المتكرر اليوم' };
+    return {
+      percentUsed,
+      remaining,
+      status: 'high',
+      alert70,
+      label: isEn ? 'Very high usage — avoid frequent reloads today' : 'استهلاك مرتفع جداً — تجنّب التنقل المتكرر اليوم',
+    };
   }
   if (alert70) {
-    return { percentUsed, remaining, status: 'high', alert70, label: 'تنبيه 70%: اقتربت من الحد اليومي المجاني' };
+    return {
+      percentUsed,
+      remaining,
+      status: 'high',
+      alert70,
+      label: isEn ? '70% Alert: Approaching free daily limit' : 'تنبيه 70%: اقتربت من الحد اليومي المجاني',
+    };
   }
   if (percentUsed >= 40) {
-    return { percentUsed, remaining, status: 'moderate', alert70, label: 'استهلاك متوسط ضمن الخطة المجانية' };
+    return {
+      percentUsed,
+      remaining,
+      status: 'moderate',
+      alert70,
+      label: isEn ? 'Moderate usage within free plan' : 'استهلاك متوسط ضمن الخطة المجانية',
+    };
   }
-  return { percentUsed, remaining, status: 'safe', alert70, label: 'استهلاك ممتاز ومنخفض جداً (مجاني 100%)' };
+  return {
+    percentUsed,
+    remaining,
+    status: 'safe',
+    alert70,
+    label: isEn ? 'Excellent low usage (100% free tier)' : 'استهلاك ممتاز ومنخفض جداً (مجاني 100%)',
+  };
 }
 
 export interface DailySparkReadEstimateInput {
@@ -206,9 +241,12 @@ declare global {
       estimateDailySparkReads: typeof estimateDailySparkReads;
       isQuotaExceededError: typeof isQuotaExceededError;
       QUOTA_EXCEEDED_ARABIC_MSG: string;
+      QUOTA_EXCEEDED_EN_MSG: string;
       QUOTA_ALERT_70_ARABIC_MSG: string;
+      QUOTA_ALERT_70_EN_MSG: string;
       QUOTA_ALERT_70_PERCENT: number;
       SPARK_FREE_DAILY_READ_LIMIT: number;
+      isDev: boolean;
     };
   }
 }
@@ -220,8 +258,16 @@ if (typeof window !== 'undefined') {
     estimateDailySparkReads,
     isQuotaExceededError,
     QUOTA_EXCEEDED_ARABIC_MSG,
+    QUOTA_EXCEEDED_EN_MSG,
     QUOTA_ALERT_70_ARABIC_MSG,
+    QUOTA_ALERT_70_EN_MSG,
     QUOTA_ALERT_70_PERCENT,
     SPARK_FREE_DAILY_READ_LIMIT,
+    isDev: Boolean(
+      typeof import.meta !== 'undefined' &&
+      import.meta.env &&
+      import.meta.env.DEV &&
+      import.meta.env.MODE !== 'production'
+    ),
   };
 }

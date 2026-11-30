@@ -1,3 +1,4 @@
+import type { AppLang } from '../i18n';
 import type { PitchSizeId } from '../tacticsData';
 import {
   DEFAULT_GK_KINEMATICS,
@@ -278,7 +279,8 @@ export function isPointInsidePolygon(pt: PitchPoint, poly: PitchPoint[]): boolea
  */
 export function analyzePassingLanes(
   state: XRayInputState,
-  shadows?: CoverShadowPolygon[]
+  shadows?: CoverShadowPolygon[],
+  lang: AppLang = 'ar'
 ): { carrierIdx: number; lanes: PassingLaneAnalysis[] } {
   const our = state.our || [];
   const opp = state.opp || [];
@@ -351,24 +353,38 @@ export function analyzePassingLanes(
       }
     }
 
+    const isEn = lang === 'en';
     let status: PassingLaneStatus = 'open';
-    let reasonAr = `مسار مفتوح • الكرة أسرع بـ ${Math.max(0.05, worstMargin).toFixed(2)}ث`;
+    let reasonAr = isEn
+      ? `Open lane • Ball faster by ${Math.max(0.05, worstMargin).toFixed(2)}s`
+      : `مسار مفتوح • الكرة أسرع بـ ${Math.max(0.05, worstMargin).toFixed(2)}ث`;
 
     if (worstMargin < 0.04) {
       status = 'blocked';
-      const defLabel = interceptorIdx !== null ? `الخصم #${interceptorIdx + 1}` : 'مدافع الخصم';
+      const defLabel = interceptorIdx !== null
+        ? (isEn ? `Opponent #${interceptorIdx + 1}` : `الخصم #${interceptorIdx + 1}`)
+        : (isEn ? 'opponent defender' : 'مدافع الخصم');
       reasonAr = inCoverShadow
-        ? `مغلق داخل ظل تغطية ${defLabel} (يعترض قبل وصول الكرة)`
-        : `خطر اعتراض مباشر: ${defLabel} يصل للمسار أسرع بـ ${Math.abs(worstMargin).toFixed(2)}ث`;
+        ? (isEn
+            ? `Blocked inside ${defLabel}'s cover shadow (intercepts before ball arrives)`
+            : `مغلق داخل ظل تغطية ${defLabel} (يعترض قبل وصول الكرة)`)
+        : (isEn
+            ? `Direct intercept risk: ${defLabel} reaches lane ${Math.abs(worstMargin).toFixed(2)}s faster`
+            : `خطر اعتراض مباشر: ${defLabel} يصل للمسار أسرع بـ ${Math.abs(worstMargin).toFixed(2)}ث`);
     } else if (worstMargin < 0.28 || inCoverShadow) {
       status = 'risky';
+      const idxRef = shadowDefIdx !== null ? shadowDefIdx : interceptorIdx;
       const defLabel =
-        (shadowDefIdx !== null ? shadowDefIdx : interceptorIdx) !== null
-          ? `الخصم #${(shadowDefIdx !== null ? shadowDefIdx : (interceptorIdx as number)) + 1}`
-          : 'المدافع';
+        idxRef !== null
+          ? (isEn ? `Opponent #${idxRef + 1}` : `الخصم #${idxRef + 1}`)
+          : (isEn ? 'defender' : 'المدافع');
       reasonAr = inCoverShadow
-        ? `تمريرة محفوفة: المستلم في طرف ظل تغطية ${defLabel}`
-        : `نافذة ضيقة: هامش الأمان ${worstMargin.toFixed(2)}ث فقط أمام ${defLabel}`;
+        ? (isEn
+            ? `Risky pass: receiver on the edge of ${defLabel}'s cover shadow`
+            : `تمريرة محفوفة: المستلم في طرف ظل تغطية ${defLabel}`)
+        : (isEn
+            ? `Tight window: only ${worstMargin.toFixed(2)}s safety margin vs ${defLabel}`
+            : `نافذة ضيقة: هامش الأمان ${worstMargin.toFixed(2)}ث فقط أمام ${defLabel}`);
     }
 
     lanes.push({
@@ -391,55 +407,70 @@ export function analyzePassingLanes(
   return { carrierIdx, lanes };
 }
 
-function classifyComparisonDelta(delta: number): {
+function classifyComparisonDelta(
+  delta: number,
+  lang: AppLang = 'ar'
+): {
   badge: TacticalMoveBadge;
   badgeLabelAr: string;
   noteAr: string;
 } {
+  const isEn = lang === 'en';
   if (delta >= 1.1) {
     return {
       badge: 'brilliant',
-      badgeLabelAr: 'نقلة ذكية ★',
-      noteAr: `تحسّن ملموس في التوازن التكتيكي (+${delta.toFixed(1)}) مقارنة بالوضعية السابقة`,
+      badgeLabelAr: isEn ? 'Brilliant Move ★' : 'نقلة ذكية ★',
+      noteAr: isEn
+        ? `Significant tactical balance gain (+${delta.toFixed(1)}) vs previous shape`
+        : `تحسّن ملموس في التوازن التكتيكي (+${delta.toFixed(1)}) مقارنة بالوضعية السابقة`,
     };
   }
   if (delta >= 0.35) {
     return {
       badge: 'strong',
-      badgeLabelAr: 'تحرك قوي ✓',
-      noteAr: `تحسّن واضح في السيطرة أو خطوط التمرير (+${delta.toFixed(1)})`,
+      badgeLabelAr: isEn ? 'Strong Move ✓' : 'تحرك قوي ✓',
+      noteAr: isEn
+        ? `Clear improvement in control or passing lanes (+${delta.toFixed(1)})`
+        : `تحسّن واضح في السيطرة أو خطوط التمرير (+${delta.toFixed(1)})`,
     };
   }
   if (delta <= -1.1) {
     return {
       badge: 'mistake',
-      badgeLabelAr: 'خطأ تكتيكي ✕',
-      noteAr: `تراجع واضح في التوازن أو كشف مساحة خطيرة (${delta.toFixed(1)})`,
+      badgeLabelAr: isEn ? 'Tactical Mistake ✕' : 'خطأ تكتيكي ✕',
+      noteAr: isEn
+        ? `Noticeable drop in balance or dangerous space exposed (${delta.toFixed(1)})`
+        : `تراجع واضح في التوازن أو كشف مساحة خطيرة (${delta.toFixed(1)})`,
     };
   }
   if (delta <= -0.35) {
     return {
       badge: 'risky',
-      badgeLabelAr: 'محفوف بالمخاطر ⚠',
-      noteAr: `انخفاض في أمان الوضعية (${delta.toFixed(1)}) مقارنة بالبديل السابق`,
+      badgeLabelAr: isEn ? 'Risky Move ⚠' : 'محفوف بالمخاطر ⚠',
+      noteAr: isEn
+        ? `Reduced positional safety (${delta.toFixed(1)}) vs previous option`
+        : `انخفاض في أمان الوضعية (${delta.toFixed(1)}) مقارنة بالبديل السابق`,
     };
   }
   return {
     badge: 'neutral',
-    badgeLabelAr: 'متوازن',
-    noteAr: `فارق طفيف (${delta >= 0 ? '+' : ''}${delta.toFixed(1)}) عن الوضعية السابقة`,
+    badgeLabelAr: isEn ? 'Balanced' : 'متوازن',
+    noteAr: isEn
+      ? `Minor difference (${delta >= 0 ? '+' : ''}${delta.toFixed(1)}) from previous shape`
+      : `فارق طفيف (${delta >= 0 ? '+' : ''}${delta.toFixed(1)}) عن الوضعية السابقة`,
   };
 }
 
 /**
- * Evaluates a tactical state on a [-5, +5] scale with concrete human-readable Arabic reasons.
+ * Evaluates a tactical state on a [-5, +5] scale with concrete human-readable reasons.
  * Emits comparative move badges ONLY when a `baseline` evaluation is supplied.
  */
 export function evaluateTacticalState(
   state: XRayInputState,
   grid: PitchControlGrid,
   lanes: PassingLaneAnalysis[],
-  baseline?: TacticalEvaluation
+  baseline?: TacticalEvaluation,
+  lang: AppLang = 'ar'
 ): TacticalEvaluation {
   const openLanes = lanes.filter((l) => l.status === 'open');
   const riskyLanes = lanes.filter((l) => l.status === 'risky');
@@ -481,31 +512,64 @@ export function evaluateTacticalState(
   const rawScore = controlScore + attControlScore + passingScore + pressurePenalty + counterPenalty;
   const score = Number(clampNumber(rawScore, -5, 5).toFixed(1));
 
+  const isEn = lang === 'en';
   const reasonsAr: string[] = [];
   if (openLanes.length >= 2) {
     reasonsAr.push(
       progressiveOpen >= 1
-        ? `فتح ${openLanes.length} خطوط تمرير آمنة منها ${progressiveOpen} للأمام`
-        : `توفّر ${openLanes.length} خيارات تمرير آمنة لحامل الكرة`
+        ? (isEn
+            ? `${openLanes.length} safe passing lanes open (${progressiveOpen} progressive)`
+            : `فتح ${openLanes.length} خطوط تمرير آمنة منها ${progressiveOpen} للأمام`)
+        : (isEn
+            ? `${openLanes.length} safe passing options available for the ball carrier`
+            : `توفّر ${openLanes.length} خيارات تمرير آمنة لحامل الكرة`)
     );
   } else if (openLanes.length === 0 && lanes.length > 0) {
-    reasonsAr.push('انسداد جميع خطوط التمرير المباشرة — مطلوب تحرك داعم فوراً');
+    reasonsAr.push(
+      isEn
+        ? 'All direct passing lanes are blocked — immediate support movement needed'
+        : 'انسداد جميع خطوط التمرير المباشرة — مطلوب تحرك داعم فوراً'
+    );
   } else {
-    reasonsAr.push('خيار تمرير وحيد مفتوح — زيادة الدعم تحسّن الخروج بالكرة');
+    reasonsAr.push(
+      isEn
+        ? 'Only one open passing option — more support angles improve build-up'
+        : 'خيار تمرير وحيد مفتوح — زيادة الدعم تحسّن الخروج بالكرة'
+    );
   }
 
   if (grid.ourControlPct >= 56) {
-    reasonsAr.push(`تفوق مساحي لفريقك بنسبة ${grid.ourControlPct}% من الملعب`);
+    reasonsAr.push(
+      isEn
+        ? `Territorial advantage for your squad (${grid.ourControlPct}% pitch control)`
+        : `تفوق مساحي لفريقك بنسبة ${grid.ourControlPct}% من الملعب`
+    );
   } else if (grid.ourControlPct <= 44) {
-    reasonsAr.push(`سيطرة مساحية للخصم (${grid.oppControlPct}%) — تقارب الخطوط مطلوب`);
+    reasonsAr.push(
+      isEn
+        ? `Opponent controls space (${grid.oppControlPct}%) — tighter compactness needed`
+        : `سيطرة مساحية للخصم (${grid.oppControlPct}%) — تقارب الخطوط مطلوب`
+    );
   }
 
   if (exposedBehind) {
-    reasonsAr.push('خطر مرتدة: مساحة مكشوفة خلف آخر مدافع');
+    reasonsAr.push(
+      isEn
+        ? 'Counter-attack risk: open space exposed behind the last defender'
+        : 'خطر مرتدة: مساحة مكشوفة خلف آخر مدافع'
+    );
   } else if (carrierPressureSec < 0.8) {
-    reasonsAr.push('حامل الكرة تحت ضغط قريب — القرار السريع ضروري');
+    reasonsAr.push(
+      isEn
+        ? 'Ball carrier under close pressure — quick decision required'
+        : 'حامل الكرة تحت ضغط قريب — القرار السريع ضروري'
+    );
   } else if (grid.attackingThirdOurPct >= 55) {
-    reasonsAr.push(`انتشار جيد في الثلث الهجومي (${grid.attackingThirdOurPct}%)`);
+    reasonsAr.push(
+      isEn
+        ? `Strong presence in the attacking third (${grid.attackingThirdOurPct}%)`
+        : `انتشار جيد في الثلث الهجومي (${grid.attackingThirdOurPct}%)`
+    );
   }
 
   const evaluation: TacticalEvaluation = {
@@ -515,12 +579,14 @@ export function evaluateTacticalState(
     riskyLanesCount: riskyLanes.length,
     blockedLanesCount: blockedLanes.length,
     carrierPressureSec: Number(carrierPressureSec.toFixed(2)),
-    disclaimerAr: 'تقييم هندسي نسبي مبني على زمن الوصول وخطوط التمرير — أداة تعليمية وليست حكماً مطلقاً.',
+    disclaimerAr: isEn
+      ? 'Relative geometric index based on arrival time and passing lanes — an educational guide, not an absolute verdict.'
+      : 'تقييم هندسي نسبي مبني على زمن الوصول وخطوط التمرير — أداة تعليمية وليست حكماً مطلقاً.',
   };
 
   if (baseline) {
     const delta = Number((score - baseline.score).toFixed(1));
-    const classified = classifyComparisonDelta(delta);
+    const classified = classifyComparisonDelta(delta, lang);
     evaluation.comparison = {
       delta,
       ...classified,
@@ -535,12 +601,13 @@ export function evaluateTacticalState(
  */
 export function computeDominanceXRay(
   state: XRayInputState,
-  opts?: { cols?: number; rows?: number; baseline?: TacticalEvaluation }
+  opts?: { cols?: number; rows?: number; baseline?: TacticalEvaluation; lang?: AppLang }
 ): DominanceXRaySnapshot {
+  const lang = opts?.lang ?? 'ar';
   const grid = computePitchControlGrid(state, opts?.cols ?? 28, opts?.rows ?? 18);
   const coverShadows = computeCoverShadows(state.ball, state.opp, state.size);
-  const { carrierIdx, lanes } = analyzePassingLanes(state, coverShadows);
-  const evaluation = evaluateTacticalState(state, grid, lanes, opts?.baseline);
+  const { carrierIdx, lanes } = analyzePassingLanes(state, coverShadows, lang);
+  const evaluation = evaluateTacticalState(state, grid, lanes, opts?.baseline, lang);
 
   return {
     size: state.size,

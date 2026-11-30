@@ -481,6 +481,7 @@ export function resolveDemoShowcaseRating(
     overridePos?: string;
     overrideRoleOverride?: string;
     verifiedMatchCount?: number;
+    lang?: 'ar' | 'en';
   }
 ): RealisticCardRatingResult | null {
   if (!player || !player.isDemoShowcase) return null;
@@ -523,6 +524,7 @@ export function resolveDemoShowcaseRating(
       };
 
   const matchesUsed = Math.max(3, Math.min(8, Number(opts?.verifiedMatchCount || 4)));
+  const isEn = opts?.lang === 'en';
 
   return {
     baseOvr: ovr,
@@ -532,14 +534,19 @@ export function resolveDemoShowcaseRating(
     performanceLayerOvr: ovr,
     captainRatingNormalized: 92,
     sampleMaturity: 'stable',
-    sampleMaturityLabel: 'بطاقة استعراضية أسطورية (Demo Showcase)',
+    sampleMaturityLabel: isEn ? 'Legend Demo Showcase Card' : 'بطاقة استعراضية أسطورية (Demo Showcase)',
     confidencePct: 100,
     confidenceTier: 'high',
-    confidenceLabelAr: 'معاينة استعراضية',
-    explanationReasons: [
-      `تقييم استعراضي معتمد (${ovr} OVR) يحاكي بطاقات الأساطير لتوضيح دور المركز (${roleInfo.code}) والإحصائيات الست داخل ميدان 6v6.`,
-      'في الفرق الحقيقية يبدأ كل لاعب بميزانية عادلة (360 نقطة، حد أقصى 85) ثم يتطور بتقارير المباريات الموثّقة وتصويت الزملاء.',
-    ],
+    confidenceLabelAr: isEn ? 'Showcase Preview' : 'معاينة استعراضية',
+    explanationReasons: isEn
+      ? [
+          `Showcase legend rating (${ovr} OVR) demonstrating the ${roleInfo.code} role weights and 6 core attributes in MAYDAN 6v6.`,
+          'In live squads, every player starts with a fair 360-pt budget (max 85) and evolves from verified match reports and teammate votes.',
+        ]
+      : [
+          `تقييم استعراضي معتمد (${ovr} OVR) يحاكي بطاقات الأساطير لتوضيح دور المركز (${roleInfo.code}) والإحصائيات الست داخل ميدان 6v6.`,
+          'في الفرق الحقيقية يبدأ كل لاعب بميزانية عادلة (360 نقطة، حد أقصى 85) ثم يتطور بتقارير المباريات الموثّقة وتصويت الزملاء.',
+        ],
     deltaFromMatches: 0,
     evolutionGrowth: { PAC: 0, SHO: 0, PAS: 0, DRI: 0, DEF: 0, PHY: 0 },
     evolutionDelta: 0,
@@ -549,7 +556,7 @@ export function resolveDemoShowcaseRating(
     formArrow: 'up',
     formIcon: '▲',
     formSymbol: '▲',
-    formLabel: 'متألّق',
+    formLabel: isEn ? 'In Form' : 'متألّق',
     formDelta: 0.6,
     windowMatchesUsed: matchesUsed,
     totalVerifiedMatches: matchesUsed,
@@ -560,9 +567,79 @@ export function resolveDemoShowcaseRating(
     stats6,
     effectiveStats6: { ...stats6 },
     isLegacyDerived: false,
-    trainingNote: 'بطاقة استعراضية للوضع التجريبي المحلي فقط — لا تؤثر على نظام المنافسة الحقيقي.',
+    trainingNote: isEn
+      ? 'Local Demo Showcase card only — does not affect live competitive squads.'
+      : 'بطاقة استعراضية للوضع التجريبي المحلي فقط — لا تؤثر على نظام المنافسة الحقيقي.',
     matchBreakdowns: [],
   };
+}
+
+const DEMO_BIO_EN: Record<
+  string,
+  { top3Strengths: string; weak3Points: string; seasonGoal: string; availability: string }
+> = {
+  p_1: {
+    top3Strengths: '1v1 shot-stopping, sweeper-keeper sweeping, accurate distribution',
+    weak3Points: 'Occasional high-line positioning against long chips',
+    seasonGoal: 'Lead MAYDAN Legends with clean sheets and calm build-up',
+    availability: 'Always available',
+  },
+  p_2: {
+    top3Strengths: 'Clutch tackles, aerial dominance, leadership & progressive passes',
+    weak3Points: 'Aggressive stepping out can leave space behind',
+    seasonGoal: 'Lock down central defense and deliver on set pieces',
+    availability: 'Thu & Fri',
+  },
+  p_3: {
+    top3Strengths: 'Line-breaking passes, tempo control, two-footed long shooting',
+    weak3Points: 'Recovery pace in wide-open counterattacks',
+    seasonGoal: '95%+ pass accuracy and full midfield tempo control',
+    availability: 'Always available',
+  },
+  p_4: {
+    top3Strengths: 'Tight-space dribbling, killer through balls, curled finishing',
+    weak3Points: 'Deep defensive tracking and aerial duels',
+    seasonGoal: 'Unlock low blocks between the lines and create chances',
+    availability: 'Always available',
+  },
+  p_5: {
+    top3Strengths: '1v1 wing isolation, cutting inside on left foot, whip crosses',
+    weak3Points: 'Heavy physical duels and sustained tracking back',
+    seasonGoal: 'Stretch compact defenses from the right flank',
+    availability: 'Thu & Sat',
+  },
+  p_6: {
+    top3Strengths: 'Explosive strikes, aerial leap, ruthless box positioning',
+    weak3Points: 'Deep defensive pressing in closing minutes',
+    seasonGoal: 'Top the scoring chart and convert decisive chances',
+    availability: 'Always available',
+  },
+  p_7: {
+    top3Strengths: 'Explosive burst pace, runs in behind, clinical 1v1 finishing',
+    weak3Points: 'Defensive tracking in tight low-block games',
+    seasonGoal: 'Punish high lines with rapid counter-attacks',
+    availability: 'Always available',
+  },
+  p_8: {
+    top3Strengths: 'Anticipation & reading play, clean recovery tackles, two-footed',
+    weak3Points: 'Direct open-play goal threat',
+    seasonGoal: 'Anchor the backline with zero defensive errors',
+    availability: 'Always available',
+  },
+};
+
+export function getDemoPlayerBio(
+  player: Partial<DemoShowcasePlayer> | null | undefined,
+  lang: 'ar' | 'en' = 'ar'
+): { top3Strengths: string; weak3Points: string; seasonGoal: string; availability: string } {
+  const base = {
+    top3Strengths: String(player?.top3Strengths || ''),
+    weak3Points: String(player?.weak3Points || ''),
+    seasonGoal: String(player?.seasonGoal || ''),
+    availability: String(player?.availability || ''),
+  };
+  if (lang !== 'en' || !player?.isDemoShowcase || !player.id) return base;
+  return DEMO_BIO_EN[player.id] || base;
 }
 
 /**
@@ -934,6 +1011,7 @@ declare global {
       resolveDemoShowcaseRating: typeof resolveDemoShowcaseRating;
       isLegacyDefaultDemoSeed: typeof isLegacyDefaultDemoSeed;
       buildDemoShowcaseSeedData: typeof buildDemoShowcaseSeedData;
+      getDemoPlayerBio: typeof getDemoPlayerBio;
     };
   }
 }
@@ -949,5 +1027,6 @@ if (typeof window !== 'undefined') {
     resolveDemoShowcaseRating,
     isLegacyDefaultDemoSeed,
     buildDemoShowcaseSeedData,
+    getDemoPlayerBio,
   };
 }

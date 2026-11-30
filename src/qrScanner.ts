@@ -1,3 +1,4 @@
+import { getLang } from './i18n';
 import { extractJoinCodeFromQrPayload } from './teamMultiplayer';
 
 interface BarcodeDetectorLike {
@@ -60,11 +61,16 @@ class MaydanQrScannerService {
 
     const noopStop = () => this.stop();
 
+    const en = getLang() === 'en';
+    const unsupportedMsg = en
+      ? 'Live camera QR scanning is not supported in this browser — you can paste the invite code manually.'
+      : 'ماسح الكاميرا الفوري غير مدعوم في هذا المتصفح — يمكنك لصق كود الدعوة يدوياً.';
+
     if (
       typeof window === 'undefined' ||
       typeof window.BarcodeDetector !== 'function'
     ) {
-      opts.onError('ماسح الكاميرا الفوري غير مدعوم في هذا المتصفح — يمكنك لصق كود الدعوة يدوياً.');
+      opts.onError(unsupportedMsg);
       return noopStop;
     }
 
@@ -72,7 +78,7 @@ class MaydanQrScannerService {
       try {
         const formats = await window.BarcodeDetector.getSupportedFormats();
         if (Array.isArray(formats) && !formats.includes('qr_code')) {
-          opts.onError('ماسح الكاميرا الفوري غير مدعوم في هذا المتصفح — يمكنك لصق كود الدعوة يدوياً.');
+          opts.onError(unsupportedMsg);
           return noopStop;
         }
       } catch {
@@ -84,7 +90,7 @@ class MaydanQrScannerService {
     try {
       detector = new window.BarcodeDetector({ formats: ['qr_code'] });
     } catch {
-      opts.onError('ماسح الكاميرا الفوري غير مدعوم في هذا المتصفح — يمكنك لصق كود الدعوة يدوياً.');
+      opts.onError(unsupportedMsg);
       return noopStop;
     }
 
@@ -93,7 +99,11 @@ class MaydanQrScannerService {
       !navigator.mediaDevices ||
       typeof navigator.mediaDevices.getUserMedia !== 'function'
     ) {
-      opts.onError('الكاميرا غير مدعومة في هذا المتصفح — يمكنك إدخال كود الانضمام يدوياً.');
+      opts.onError(
+        en
+          ? 'Camera access is not supported in this browser — you can enter the join code manually.'
+          : 'الكاميرا غير مدعومة في هذا المتصفح — يمكنك إدخال كود الانضمام يدوياً.'
+      );
       return noopStop;
     }
 
@@ -153,11 +163,23 @@ class MaydanQrScannerService {
       this.stop();
       const name = err instanceof Error ? err.name : '';
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        opts.onError('تم رفض إذن الكاميرا — فعّل صلاحية الكاميرا من إعدادات المتصفح أو أدخل الكود يدوياً.');
+        opts.onError(
+          en
+            ? 'Camera permission was denied — allow camera access in browser settings or enter the code manually.'
+            : 'تم رفض إذن الكاميرا — فعّل صلاحية الكاميرا من إعدادات المتصفح أو أدخل الكود يدوياً.'
+        );
       } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-        opts.onError('لم يتم العثور على كاميرا على هذا الجهاز — أدخل كود الدعوة يدوياً.');
+        opts.onError(
+          en
+            ? 'No camera was found on this device — enter the invite code manually.'
+            : 'لم يتم العثور على كاميرا على هذا الجهاز — أدخل كود الدعوة يدوياً.'
+        );
       } else {
-        opts.onError('تعذّر تشغيل الكاميرا للمسح — يمكنك لصق كود الدعوة يدوياً.');
+        opts.onError(
+          en
+            ? 'Could not start the camera scanner — you can paste the invite code manually.'
+            : 'تعذّر تشغيل الكاميرا للمسح — يمكنك لصق كود الدعوة يدوياً.'
+        );
       }
       return noopStop;
     }

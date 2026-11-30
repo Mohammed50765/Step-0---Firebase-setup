@@ -4,13 +4,20 @@
 // Zero external dependencies, pure TypeScript, Firebase Spark zero-budget compatible.
 
 import { escapeHtml } from './security';
+import {
+  getLang,
+  LANG_CHANGED_EVENT,
+  translateMatchResult,
+  translatePlayerDisplayName,
+  type AppLang,
+} from './i18n';
 
 export const MATCH_VERIFY_MIN_CONFIRMATIONS = 3;
 export const VOTING_ROUND_DURATION_SEC = 20;
 export const VOTING_QUORUM_RATIO = 0.5;
 export const MISSION_VERIFIER_COUNT = 2;
 
-export type MatchSessionStatus = 'draft' | 'verified';
+export type MatchSessionStatus = 'draft' | 'verified' | 'cancelled';
 export type MissionClaimStatus = 'pending' | 'verified' | 'rejected';
 export type PitchMode = '6v6' | '11v11';
 export type MatchResultAr = 'فوز' | 'تعادل' | 'خسارة';
@@ -67,7 +74,9 @@ export interface SecretVoteBallot {
 export interface MissionDefinition {
   id: string;
   title: string;
+  titleEn?: string;
   desc: string;
+  descEn?: string;
   xpReward: number;
   icon: string;
 }
@@ -134,32 +143,50 @@ export const MISSION_CATALOG: readonly MissionDefinition[] = [
   {
     id: 'clean_sheet',
     title: 'تحدي نظافة الشباك',
+    titleEn: 'Clean Sheet Challenge',
     desc: 'الفوز بأقل من هدفين علينا في المباراة (+50 XP)',
+    descEn: 'Win the match conceding fewer than 2 goals (+50 XP)',
     xpReward: 50,
     icon: '🧤',
   },
   {
     id: 'team_assists',
     title: 'تحدي التمرير الجماعي',
+    titleEn: 'Team Playmaker Challenge',
     desc: 'صناعة فرص وتمريرات حاسمة جماعية للفريق (+40 XP)',
+    descEn: 'Create chances and decisive team assists (+40 XP)',
     xpReward: 40,
     icon: '👟',
   },
   {
     id: 'tactical_discipline',
     title: 'انضباط تكتيكي كامل',
+    titleEn: 'Full Tactical Discipline',
     desc: 'الالتزام بالمركز والتغطية الدفاعية طوال المباراة (+30 XP)',
+    descEn: 'Hold positional shape and defensive cover all match (+30 XP)',
     xpReward: 30,
     icon: '🧭',
   },
   {
     id: 'punctual_hero',
     title: 'حضور مبكّر بدون تأخير',
+    titleEn: 'Early Arrival Hero',
     desc: 'الحضور قبل صافرة البداية بـ 10 دقائق والمساعدة بالإحماء (+25 XP)',
+    descEn: 'Arrive 10 minutes before kickoff and help with warm-up (+25 XP)',
     xpReward: 25,
     icon: '⏱️',
   },
 ] as const;
+
+export function getMissionTitle(missionId: string, fallbackTitle: string, lang: AppLang = 'ar'): string {
+  const m = MISSION_CATALOG.find((x) => x.id === missionId);
+  if (lang === 'en') {
+    if (m?.titleEn) return m.titleEn;
+    const byAr = MISSION_CATALOG.find((x) => x.title === fallbackTitle);
+    if (byAr?.titleEn) return byAr.titleEn;
+  }
+  return m?.title || fallbackTitle;
+}
 
 // ==================== PURE HELPER FUNCTIONS ====================
 
@@ -218,22 +245,26 @@ export function computeCommitmentStats(
 
 // ==================== 1. MATCH VERIFICATION (DRAFT -> VERIFIED) ====================
 
-export function createDraftMatchSession(input: {
-  id?: string;
-  date: string;
-  opponent: string;
-  pitchMode?: PitchMode | string;
-  ourScore: number;
-  oppScore: number;
-  createdBy: string;
-  participantIds: string[];
-}): MatchSessionDoc {
+export function createDraftMatchSession(
+  input: {
+    id?: string;
+    date: string;
+    opponent: string;
+    pitchMode?: PitchMode | string;
+    ourScore: number;
+    oppScore: number;
+    createdBy: string;
+    participantIds: string[];
+  },
+  lang: AppLang = 'ar'
+): MatchSessionDoc {
+  const en = lang === 'en';
   const creator = String(input.createdBy || '').trim();
-  if (!creator) throw new Error('معرّف منشئ المباراة مطلوب');
+  if (!creator) throw new Error(en ? 'Match creator ID is required' : 'معرّف منشئ المباراة مطلوب');
 
   const participants = dedupeStrings([creator, ...(input.participantIds || [])], 22);
   if (participants.length < 2) {
-    throw new Error('اختر مشاركَين اثنين على الأقل في المباراة');
+    throw new Error(en ? 'Select at least 2 participants in the match' : 'اختر مشاركَين اثنين على الأقل في المباراة');
   }
 
   const ourScore = clampInt(input.ourScore, 0, 99, 0);
@@ -248,7 +279,7 @@ export function createDraftMatchSession(input: {
     id: String(input.id || `ms_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
     teamId: 'main',
     date: cleanDate,
-    opponent: String(input.opponent || 'خصم').trim().slice(0, 80) || 'خصم',
+    opponent: String(input.opponent || (en ? 'Opponent' : 'خصم')).trim().slice(0, 80) || (en ? 'Opponent' : 'خصم'),
     pitchMode,
     ourScore,
     oppScore,
@@ -264,21 +295,35 @@ export function createDraftMatchSession(input: {
 
 export function confirmMatchSession(
   session: MatchSessionDoc,
-  confirmerUid: string
+  confirmerUid: string,
+  lang: AppLang = 'ar'
 ): { ok: boolean; error?: string; session: MatchSessionDoc } {
+  const en = lang === 'en';
   const uid = String(confirmerUid || '').trim();
   if (!uid) {
-    return { ok: false, error: 'معرّف اللاعب غير صالح', session };
+    return { ok: false, error: en ? 'Invalid player ID' : 'معرّف اللاعب غير صالح', session };
   }
   if (session.status === 'verified') {
-    return { ok: false, error: 'المباراة موثّقة بالفعل ✓', session };
+    return { ok: false, error: en ? 'Match is already verified ✓' : 'المباراة موثّقة بالفعل ✓', session };
   }
   const existingConfirmers = dedupeStrings(session.confirmers || [], 22);
   if (existingConfirmers.includes(uid)) {
-    return { ok: false, error: 'لقد أكّدت هذه المباراة مسبقاً — ننتظر مشاركين مختلفين', session };
+    return {
+      ok: false,
+      error: en
+        ? 'You already confirmed this match — waiting for other participants'
+        : 'لقد أكّدت هذه المباراة مسبقاً — ننتظر مشاركين مختلفين',
+      session,
+    };
   }
   if (session.participantIds.length > 0 && !session.participantIds.includes(uid)) {
-    return { ok: false, error: 'فقط المشاركون في هذه المباراة يمكنهم تأكيدها', session };
+    return {
+      ok: false,
+      error: en
+        ? 'Only match participants can confirm this session'
+        : 'فقط المشاركون في هذه المباراة يمكنهم تأكيدها',
+      session,
+    };
   }
 
   const nextConfirmers = [...existingConfirmers, uid];
@@ -440,8 +485,10 @@ export function buildTalliesFromBallots(
 
 export function aggregateSessionVoting(
   session: MatchSessionDoc,
-  tallies: VoteHistogramTally[]
+  tallies: VoteHistogramTally[],
+  lang: AppLang = 'ar'
 ): SessionVotingAggregation {
+  const en = lang === 'en';
   const eligible = Math.max(session.participantIds.length, 0);
   const uniqueVoters = dedupeStrings(session.voterUids || [], 22).length;
   const quorum = computeQuorumStatus(uniqueVoters, eligible);
@@ -452,7 +499,9 @@ export function aggregateSessionVoting(
       quorum,
       results: [],
       motmTargetId: null,
-      lockReason: `🔒 النتائج مقفولة حتى يصوّت ${quorum.required} من ${quorum.eligible} مشارك (50% على الأقل — الحالي ${quorum.pct}%).`,
+      lockReason: en
+        ? `🔒 Results stay locked until ${quorum.required} of ${quorum.eligible} participants vote (50% quorum — currently ${quorum.pct}%).`
+        : `🔒 النتائج مقفولة حتى يصوّت ${quorum.required} من ${quorum.eligible} مشارك (50% على الأقل — الحالي ${quorum.pct}%).`,
     };
   }
 
@@ -499,15 +548,19 @@ function cryptoRandomFloat(): number {
 export function pickRandomVerifiers(
   claimantUid: string,
   rosterPlayerIds: string[],
-  rng: () => number = cryptoRandomFloat
+  rng: () => number = cryptoRandomFloat,
+  lang: AppLang = 'ar'
 ): { ok: boolean; verifiers: string[]; error?: string } {
+  const en = lang === 'en';
   const claimant = String(claimantUid || '').trim();
   const candidates = dedupeStrings(rosterPlayerIds || [], 60).filter((id) => id !== claimant);
   if (candidates.length < MISSION_VERIFIER_COUNT) {
     return {
       ok: false,
       verifiers: [],
-      error: 'يلزم وجود زميلين آخرين على الأقل بالفريق لاختيار محقّقين عشوائياً.',
+      error: en
+        ? 'At least 2 other teammates are required in the squad to pick random verifiers.'
+        : 'يلزم وجود زميلين آخرين على الأقل بالفريق لاختيار محقّقين عشوائياً.',
     };
   }
 
@@ -533,13 +586,15 @@ export function createMissionClaim(
     note?: string;
   },
   rosterPlayerIds: string[],
-  rng?: () => number
+  rng?: () => number,
+  lang: AppLang = 'ar'
 ): { ok: boolean; error?: string; claim?: MissionClaimDoc } {
+  const en = lang === 'en';
   const mission = MISSION_CATALOG.find((m) => m.id === input.missionId);
   if (!mission) {
-    return { ok: false, error: 'المهمة غير موجودة في القائمة.' };
+    return { ok: false, error: en ? 'Mission not found in catalog.' : 'المهمة غير موجودة في القائمة.' };
   }
-  const picked = pickRandomVerifiers(input.claimantUid, rosterPlayerIds, rng);
+  const picked = pickRandomVerifiers(input.claimantUid, rosterPlayerIds, rng, lang);
   if (!picked.ok) {
     return { ok: false, error: picked.error };
   }
@@ -551,7 +606,7 @@ export function createMissionClaim(
     missionTitle: mission.title,
     xpReward: mission.xpReward,
     claimantUid: String(input.claimantUid).trim(),
-    claimantName: String(input.claimantName || 'لاعب').trim().slice(0, 80) || 'لاعب',
+    claimantName: String(input.claimantName || (en ? 'Player' : 'لاعب')).trim().slice(0, 80) || (en ? 'Player' : 'لاعب'),
     note: String(input.note || '').trim().slice(0, 200),
     verifierUids: picked.verifiers,
     approverUids: [],
@@ -565,21 +620,39 @@ export function createMissionClaim(
 export function applyMissionVerification(
   claim: MissionClaimDoc,
   verifierUid: string,
-  decision: 'approved' | 'rejected'
+  decision: 'approved' | 'rejected',
+  lang: AppLang = 'ar'
 ): { ok: boolean; error?: string; claim: MissionClaimDoc } {
+  const en = lang === 'en';
   const uid = String(verifierUid || '').trim();
-  if (!uid) return { ok: false, error: 'معرّف غير صالح', claim };
+  if (!uid) return { ok: false, error: en ? 'Invalid ID' : 'معرّف غير صالح', claim };
   if (claim.status !== 'pending') {
-    return { ok: false, error: 'تم حسم هذه المهمة بالفعل', claim };
+    return { ok: false, error: en ? 'This mission claim has already been resolved' : 'تم حسم هذه المهمة بالفعل', claim };
   }
   if (uid === claim.claimantUid) {
-    return { ok: false, error: 'لا يمكنك توثيق مهمتك بنفسك — يجب التحقق من زميلين عشوائيين', claim };
+    return {
+      ok: false,
+      error: en
+        ? 'You cannot verify your own mission — 2 random teammates must confirm'
+        : 'لا يمكنك توثيق مهمتك بنفسك — يجب التحقق من زميلين عشوائيين',
+      claim,
+    };
   }
   if (!claim.verifierUids.includes(uid)) {
-    return { ok: false, error: 'التحقق من هذه المهمة مخصّص للزميلين المختارين عشوائياً فقط', claim };
+    return {
+      ok: false,
+      error: en
+        ? 'Verification is restricted to the 2 randomly selected teammates only'
+        : 'التحقق من هذه المهمة مخصّص للزميلين المختارين عشوائياً فقط',
+      claim,
+    };
   }
   if (claim.approverUids.includes(uid) || claim.rejectorUids.includes(uid)) {
-    return { ok: false, error: 'لقد أرسلت قرارك لهذه المهمة مسبقاً', claim };
+    return {
+      ok: false,
+      error: en ? 'You already submitted your decision for this mission' : 'لقد أرسلت قرارك لهذه المهمة مسبقاً',
+      claim,
+    };
   }
 
   if (decision === 'rejected') {
@@ -624,21 +697,69 @@ export interface VotingHubHooks {
   isFirebaseMode: () => boolean;
   persistAction: (action: string, payload: Record<string, unknown>) => Promise<unknown>;
   saveLocal: () => void;
+  persistActionChecked?: (action: string, payload: Record<string, unknown>) => Promise<{ ok: boolean; data?: unknown }>;
   onDataChanged: () => void;
   toast: (msg: string, isErr?: boolean) => void;
+}
+
+function getSessionRecencyMs(sess: MatchSessionDoc): number {
+  const rec = sess as unknown as Record<string, unknown>;
+  const ts = rec.createdAt as { toMillis?: () => number } | number | undefined;
+  if (ts && typeof ts === 'object' && typeof ts.toMillis === 'function') {
+    const ms = Number(ts.toMillis());
+    if (Number.isFinite(ms) && ms > 0) return ms;
+  }
+  if (typeof ts === 'number' && Number.isFinite(ts) && ts > 0) return ts;
+  const createdMs = Number(rec.createdAtMs || 0);
+  if (Number.isFinite(createdMs) && createdMs > 0) return createdMs;
+  if (sess.date) {
+    const parsed = Date.parse(`${sess.date}T12:00:00Z`);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return 0;
 }
 
 class MaydanVotingHubUI {
   private hooks: VotingHubHooks | null = null;
   private activeVoteSessionId: string | null = null;
+  private focusedSessionId: string | null = null;
   private countdownSec = VOTING_ROUND_DURATION_SEC;
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
   private draftScores: Record<string, number> = {};
+  private boundLang = false;
+  private busyCreateDraft = false;
+  private busyConfirmSessionIds = new Set<string>();
+  private busyVoteSessionIds = new Set<string>();
+  private busyMissionIds = new Set<string>();
 
   mount(hooks: VotingHubHooks): void {
     this.hooks = hooks;
+    if (!this.boundLang && typeof window !== 'undefined') {
+      this.boundLang = true;
+      window.addEventListener(LANG_CHANGED_EVENT, () => {
+        if (!this.hooks) return;
+        this.renderLiveHub();
+        this.renderMissionHub();
+      });
+    }
     this.renderLiveHub();
     this.renderMissionHub();
+  }
+
+  private async persistChecked(
+    action: string,
+    payload: Record<string, unknown>
+  ): Promise<{ ok: boolean; data?: unknown }> {
+    if (!this.hooks) return { ok: false };
+    if (typeof this.hooks.persistActionChecked === 'function') {
+      return this.hooks.persistActionChecked(action, payload);
+    }
+    try {
+      const data = await this.hooks.persistAction(action, payload);
+      return { ok: true, data };
+    } catch {
+      return { ok: false };
+    }
   }
 
   stopTimer(): void {
@@ -648,13 +769,89 @@ class MaydanVotingHubUI {
     }
   }
 
-  private getPlayerName(players: Array<Record<string, unknown>>, pid: string): string {
+  private getPlayerName(players: Array<Record<string, unknown>>, pid: string, lang: AppLang = getLang()): string {
     const found = players.find((p) => String(p.id) === pid || String(p.ownerUid) === pid);
-    return found ? String(found.name || 'لاعب') : pid.slice(0, 8);
+    if (!found) return pid.slice(0, 8);
+    return (
+      translatePlayerDisplayName(
+        { name: String(found.name || ''), nameEn: typeof found.nameEn === 'string' ? found.nameEn : undefined },
+        lang
+      ) || (lang === 'en' ? 'Player' : 'لاعب')
+    );
   }
 
   private getCurrentUid(user: Record<string, unknown>): string {
     return String(user.id || user.ownerUid || '');
+  }
+
+  focusSession(
+    sessionId: string,
+    opts?: { openVote?: boolean }
+  ): { found: boolean; openedVote: boolean; reason?: string } {
+    const lang = getLang();
+    const en = lang === 'en';
+    if (!this.hooks || !sessionId) {
+      return { found: false, openedVote: false, reason: 'not_ready' };
+    }
+    const state = this.hooks.getState();
+    const user = this.hooks.getCurrentUser();
+    const sessions = (Array.isArray(state.matchSessions) ? state.matchSessions : []) as MatchSessionDoc[];
+    const sess = sessions.find((s) => s && s.id === sessionId);
+    if (!sess) {
+      this.hooks.toast(
+        en
+          ? 'This match session is no longer available or was removed.'
+          : 'جلسة المباراة هذه لم تعد متاحة أو تم حذفها.',
+        true
+      );
+      return { found: false, openedVote: false, reason: 'not_found' };
+    }
+
+    this.focusedSessionId = sessionId;
+    const myUid = user ? this.getCurrentUid(user) : '';
+    const isParticipant = (sess.participantIds || []).includes(myUid);
+    const iVoted = (sess.voterUids || []).includes(myUid);
+    let openedVote = false;
+    let reason: string | undefined;
+
+    if (opts?.openVote) {
+      if (sess.status === 'cancelled') {
+        reason = 'cancelled';
+        this.hooks.toast(
+          en ? 'This match session was cancelled.' : 'تم إلغاء جلسة هذه المباراة.',
+          true
+        );
+      } else if (sess.status !== 'verified' || !sess.votingOpen) {
+        reason = 'voting_closed';
+        this.hooks.toast(
+          en
+            ? 'Secret voting for this match closed before you arrived.'
+            : 'أُغلق التصويت السري لهذه المباراة قبل وصولك.',
+          true
+        );
+      } else if (!isParticipant) {
+        reason = 'not_participant';
+        this.hooks.toast(
+          en
+            ? 'Secret voting is restricted to participants of this match.'
+            : 'التصويت السري متاح للمشاركين في هذه المباراة فقط.',
+          true
+        );
+      } else if (iVoted) {
+        reason = 'already_voted';
+        this.hooks.toast(
+          en ? 'You already submitted your secret ballot for this match ✓' : 'لقد أرسلت تصويتك السري لهذه المباراة مسبقاً ✓'
+        );
+      } else {
+        this.start20SecBallot(sess);
+        openedVote = true;
+      }
+    }
+
+    if (!openedVote) {
+      this.renderLiveHub();
+    }
+    return { found: true, openedVote, reason };
   }
 
   private start20SecBallot(session: MatchSessionDoc): void {
@@ -675,15 +872,21 @@ class MaydanVotingHubUI {
 
     this.countdownTimer = setInterval(() => {
       this.countdownSec -= 1;
+      const en = getLang() === 'en';
       const badge = document.getElementById('voteTimerBadge');
       if (badge) {
-        badge.textContent = `⏱️ ${Math.max(0, this.countdownSec)} ثانية`;
+        badge.textContent = en ? `⏱️ ${Math.max(0, this.countdownSec)}s` : `⏱️ ${Math.max(0, this.countdownSec)} ثانية`;
         badge.style.color = this.countdownSec <= 5 ? '#fda4af' : '#fef08a';
       }
       if (this.countdownSec <= 0) {
         this.stopTimer();
         this.activeVoteSessionId = null;
-        this.hooks?.toast('انتهت مهلة الـ 20 ثانية — يمكنك فتح جولة تصويت جديدة متى شئت', true);
+        this.hooks?.toast(
+          en
+            ? '20-second round timed out — you can start a new ballot anytime'
+            : 'انتهت مهلة الـ 20 ثانية — يمكنك فتح جولة تصويت جديدة متى شئت',
+          true
+        );
         this.renderLiveHub();
       }
     }, 1000);
@@ -694,6 +897,8 @@ class MaydanVotingHubUI {
   renderLiveHub(): void {
     const root = document.getElementById('votingHubMount');
     if (!root || !this.hooks) return;
+    const lang = getLang();
+    const en = lang === 'en';
     const state = this.hooks.getState();
     const user = this.hooks.getCurrentUser();
     if (!user) return;
@@ -705,14 +910,25 @@ class MaydanVotingHubUI {
     const demoBallots = (Array.isArray(state.matchVoteBallots) ? state.matchVoteBallots : []) as SecretVoteBallot[];
     const isFb = this.hooks.isFirebaseMode();
 
-    const sortedSessions = [...sessions].reverse().slice(0, 5);
+    const rankedSessions = [...sessions]
+      .map((s, idx) => ({ s, idx, recency: getSessionRecencyMs(s) }))
+      .sort((a, b) => (b.recency !== a.recency ? b.recency - a.recency : b.idx - a.idx))
+      .map((item) => item.s);
+    const sortedSessions = rankedSessions.slice(0, 8);
+    if (this.focusedSessionId && !sortedSessions.some((s) => s.id === this.focusedSessionId)) {
+      const focused = rankedSessions.find((s) => s.id === this.focusedSessionId);
+      if (focused) sortedSessions.unshift(focused);
+    }
     const playerCheckboxes = players
       .map((p) => {
         const pid = String(p.id || '');
-        const checked = 'checked';
+        const pName = translatePlayerDisplayName(
+          { name: String(p.name || ''), nameEn: typeof p.nameEn === 'string' ? p.nameEn : undefined },
+          lang
+        );
         return `<label style="display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:10px;border:1px solid var(--border-subtle);background:rgba(255,255,255,0.03);font-size:0.75rem;cursor:pointer;">
-          <input type="checkbox" class="ms-part-chk" value="${escapeHtml(pid)}" ${checked} style="width:15px;height:15px;accent-color:var(--primary);" />
-          <span>${escapeHtml(p.name)}</span>
+          <input type="checkbox" class="ms-part-chk" value="${escapeHtml(pid)}" checked style="width:15px;height:15px;accent-color:var(--primary);" />
+          <span>${escapeHtml(pName)}</span>
         </label>`;
       })
       .join('');
@@ -721,52 +937,78 @@ class MaydanVotingHubUI {
       ? sortedSessions
           .map((sess) => {
             const isVerified = sess.status === 'verified';
+            const isCancelled = sess.status === 'cancelled';
             const confirmedCount = (sess.confirmers || []).length;
+            const remainingConfirms = Math.max(0, MATCH_VERIFY_MIN_CONFIRMATIONS - confirmedCount);
             const iConfirmed = (sess.confirmers || []).includes(myUid);
             const iVoted = (sess.voterUids || []).includes(myUid);
-            const canConfirm = !isVerified && !iConfirmed && sess.participantIds.includes(myUid);
+            const isParticipant = (sess.participantIds || []).includes(myUid);
+            const canConfirm = !isVerified && !isCancelled && !iConfirmed && isParticipant;
+            const isConfirmBusy = this.busyConfirmSessionIds.has(sess.id);
+            const isVoteBusy = this.busyVoteSessionIds.has(sess.id);
             const effectiveTallies = isFb
               ? tallies.filter((t) => t.sessionId === sess.id)
               : buildTalliesFromBallots(sess.id, sess.participantIds.length, demoBallots);
-            const agg = aggregateSessionVoting(sess, effectiveTallies);
+            const agg = aggregateSessionVoting(sess, effectiveTallies, lang);
             const isVotingNow = this.activeVoteSessionId === sess.id && this.countdownSec > 0;
-            const voteTargets = sess.participantIds.filter((pid) => canCastSecretVote(myUid, pid));
+            const voteTargets = isParticipant
+              ? sess.participantIds.filter((pid) => canCastSecretVote(myUid, pid))
+              : [];
 
-            // Demo-only simulation helper so local testing of 3/3 verification & 50% quorum is effortless
-            const unconfirmedTeammate = !isFb
+            const unconfirmedTeammate = !isFb && !isCancelled
               ? sess.participantIds.find((pid) => !(sess.confirmers || []).includes(pid))
               : undefined;
-            const unvotedTeammate = !isFb
+            const unvotedTeammate = !isFb && isVerified
               ? sess.participantIds.find((pid) => !(sess.voterUids || []).includes(pid) && pid !== myUid)
               : undefined;
 
             return `
-              <div class="item-box" style="border-color:${isVerified ? 'rgba(34,197,94,0.42)' : 'rgba(250,204,21,0.34)'};padding:12px;">
+              <div class="item-box" data-session-id="${escapeHtml(sess.id)}" style="border-color:${isCancelled ? 'rgba(244,63,94,0.38)' : isVerified ? 'rgba(34,197,94,0.42)' : 'rgba(250,204,21,0.34)'};padding:12px;">
                 <div class="row between" style="gap:6px;margin-bottom:6px;">
                   <div>
-                    <strong style="font-size:0.9rem;">⚽ ضد ${escapeHtml(sess.opponent)} (${sess.ourScore} - ${sess.oppScore})</strong>
-                    <div class="muted" style="font-size:0.72rem;">${escapeHtml(sess.date)} • ${escapeHtml(sess.pitchMode)} • ${escapeHtml(sess.result)}</div>
+                    <strong style="font-size:0.9rem;">⚽ ${en ? 'vs' : 'ضد'} ${escapeHtml(sess.opponent)} (${sess.ourScore} - ${sess.oppScore})</strong>
+                    <div class="muted" style="font-size:0.72rem;">${escapeHtml(sess.date)} • ${escapeHtml(sess.pitchMode)} • ${escapeHtml(translateMatchResult(sess.result, lang))}</div>
                   </div>
-                  <span class="badge" style="color:${isVerified ? '#86efac' : '#fde68a'};border-color:${isVerified ? 'rgba(34,197,94,0.45)' : 'rgba(250,204,21,0.45)'};">
-                    ${isVerified ? '✅ موثّقة (Verified)' : `⏳ مسودة Draft (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS})`}
+                  <span class="badge" style="color:${isCancelled ? '#fda4af' : isVerified ? '#86efac' : '#fde68a'};border-color:${isCancelled ? 'rgba(244,63,94,0.45)' : isVerified ? 'rgba(34,197,94,0.45)' : 'rgba(250,204,21,0.45)'};">
+                    ${
+                      isCancelled
+                        ? en ? '✕ Cancelled' : '✕ ملغاة'
+                        : isVerified
+                          ? en ? '✅ Verified' : '✅ موثّقة (Verified)'
+                          : en
+                            ? `⏳ Draft (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS})`
+                            : `⏳ مسودة Draft (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS})`
+                    }
                   </span>
                 </div>
 
                 ${
-                  !isVerified
+                  isCancelled
+                    ? `<div class="muted" style="font-size:0.75rem;">${en ? 'This match session was cancelled by the Captain/Founder.' : 'تم إلغاء جلسة هذه المباراة من قِبل الكابتن أو المؤسس.'}</div>`
+                    : !isVerified
                     ? `
                   <div class="muted" style="font-size:0.75rem;margin-bottom:8px;">
-                    يلزم تأكيد <strong>${MATCH_VERIFY_MIN_CONFIRMATIONS} مشاركين مختلفين</strong> لترقية المباراة من مسودة إلى رسمية موثّقة وفتح التصويت السري.
+                    ${
+                      en
+                        ? `Requires <strong>${MATCH_VERIFY_MIN_CONFIRMATIONS} distinct participants</strong> (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS} confirmed — ${remainingConfirms} left) to verify and unlock secret voting.`
+                        : `يلزم تأكيد <strong>${MATCH_VERIFY_MIN_CONFIRMATIONS} مشاركين مختلفين</strong> (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS} مؤكّد — متبقي ${remainingConfirms}) لترقية المباراة إلى رسمية وفتح التصويت السري.`
+                    }
                   </div>
-                  <div class="row" style="gap:6px;">
+                  <div class="row" style="gap:6px;flex-wrap:wrap;">
                     ${
                       canConfirm
-                        ? `<button type="button" data-ms-confirm="${escapeHtml(sess.id)}" class="btn-emerald" style="font-size:0.78rem;padding:7px 12px;">✅ تأكيد صحة المباراة (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS})</button>`
-                        : `<span class="badge" style="font-size:0.72rem;">${iConfirmed ? '✓ أنت أكّدت — بانتظار زملائك' : 'غير مدرج في قائمة المشاركين'}</span>`
+                        ? `<button type="button" data-ms-confirm="${escapeHtml(sess.id)}" ${isConfirmBusy ? 'disabled' : ''} class="btn-emerald" style="font-size:0.78rem;padding:7px 12px;">✅ ${isConfirmBusy ? (en ? 'Verifying...' : 'جاري التأكيد...') : (en ? 'Verify Match' : 'تأكيد صحة المباراة')} (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS})</button>`
+                        : `<span class="badge" style="font-size:0.72rem;">${
+                            iConfirmed
+                              ? en
+                                ? `✓ You verified (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS}) — waiting for ${remainingConfirms} teammate(s)`
+                                : `✓ أنت أكّدت (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS}) — بانتظار ${remainingConfirms === 1 ? 'زميل واحد' : `${remainingConfirms} زملاء`}`
+                              : en ? 'Not listed in match participants' : 'غير مدرج في قائمة المشاركين'
+                          }</span>`
                     }
                     ${
                       !isFb && unconfirmedTeammate
-                        ? `<button type="button" data-ms-demo-confirm="${escapeHtml(sess.id)}" data-uid="${escapeHtml(unconfirmedTeammate)}" class="icon-btn" style="font-size:0.72rem;">🧪 محاكاة تأكيد زميل (${escapeHtml(this.getPlayerName(players, unconfirmedTeammate))})</button>`
+                        ? `<button type="button" data-ms-demo-confirm="${escapeHtml(sess.id)}" data-uid="${escapeHtml(unconfirmedTeammate)}" class="icon-btn" style="font-size:0.72rem;">🧪 ${en ? 'Simulate teammate' : 'محاكاة تأكيد زميل'} (${escapeHtml(this.getPlayerName(players, unconfirmedTeammate, lang))})</button>`
                         : ''
                     }
                   </div>
@@ -775,8 +1017,8 @@ class MaydanVotingHubUI {
                   <!-- Verified Match: Secret 20s Voting & 50% Quorum Trimmed Mean -->
                   <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border-subtle);">
                     <div class="row between" style="margin-bottom:6px;gap:6px;">
-                      <strong style="font-size:0.82rem;color:var(--primary);">🗳️ التصويت الجماعي السري (20 ثانية • Trimmed Mean)</strong>
-                      <span class="badge" style="font-size:0.72rem;">المشاركة: ${agg.quorum.voted}/${agg.quorum.eligible} (${agg.quorum.pct}%)</span>
+                      <strong style="font-size:0.82rem;color:var(--primary);">🗳️ ${en ? 'Secret Collective Vote (20s • Trimmed Mean)' : 'التصويت الجماعي السري (20 ثانية • Trimmed Mean)'}</strong>
+                      <span class="badge" style="font-size:0.72rem;">${en ? 'Turnout:' : 'المشاركة:'} ${agg.quorum.voted}/${agg.quorum.eligible} (${agg.quorum.pct}%)</span>
                     </div>
 
                     ${
@@ -784,8 +1026,8 @@ class MaydanVotingHubUI {
                         ? `
                       <div class="item-box" style="border-color:rgba(250,204,21,0.55);background:rgba(250,204,21,0.06);margin-bottom:8px;">
                         <div class="row between" style="margin-bottom:8px;">
-                          <strong style="font-size:0.82rem;color:#fef08a;">قيّم زملاءك بسرعة (ممنوع تقييم النفس)</strong>
-                          <span id="voteTimerBadge" class="badge" style="color:#fef08a;font-weight:900;">⏱️ ${this.countdownSec} ثانية</span>
+                          <strong style="font-size:0.82rem;color:#fef08a;">${en ? 'Rate teammates fast (self-voting blocked)' : 'قيّم زملاءك بسرعة (ممنوع تقييم النفس)'}</strong>
+                          <span id="voteTimerBadge" class="badge" style="color:#fef08a;font-weight:900;">⏱️ ${this.countdownSec}${en ? 's' : ' ثانية'}</span>
                         </div>
                         <div style="display:flex;flex-direction:column;gap:8px;">
                           ${voteTargets
@@ -793,7 +1035,7 @@ class MaydanVotingHubUI {
                               const curVal = this.draftScores[tid] || 7;
                               return `
                                 <div class="row between" style="gap:8px;padding:6px 8px;border-radius:10px;background:rgba(7,7,9,0.55);">
-                                  <strong style="font-size:0.8rem;">${escapeHtml(this.getPlayerName(players, tid))}</strong>
+                                  <strong style="font-size:0.8rem;">${escapeHtml(this.getPlayerName(players, tid, lang))}</strong>
                                   <div class="row" style="gap:6px;flex-wrap:nowrap;">
                                     <input type="range" min="1" max="10" value="${curVal}" data-vote-slider="${escapeHtml(tid)}" style="width:110px;" />
                                     <strong id="vsVal_${escapeHtml(tid)}" style="min-width:34px;text-align:center;color:var(--primary);font-size:0.82rem;">${curVal}/10</strong>
@@ -804,21 +1046,27 @@ class MaydanVotingHubUI {
                             .join('')}
                         </div>
                         <div class="grid-2" style="margin-top:8px;">
-                          <button type="button" data-ms-submit-vote="${escapeHtml(sess.id)}" class="btn-primary" style="font-size:0.8rem;padding:8px;">🔒 إرسال تصويتي السري</button>
-                          <button type="button" id="btnCancelVoteRound" class="btn-rose" style="font-size:0.8rem;padding:8px;">إلغاء</button>
+                          <button type="button" data-ms-submit-vote="${escapeHtml(sess.id)}" ${isVoteBusy ? 'disabled' : ''} class="btn-primary" style="font-size:0.8rem;padding:8px;">🔒 ${isVoteBusy ? (en ? 'Saving ballot...' : 'جاري الحفظ...') : (en ? 'Submit Secret Ballot' : 'إرسال تصويتي السري')}</button>
+                          <button type="button" id="btnCancelVoteRound" class="btn-rose" style="font-size:0.8rem;padding:8px;">${en ? 'Cancel' : 'إلغاء'}</button>
                         </div>
                       </div>
                     `
                         : `
-                      <div class="row" style="gap:6px;margin-bottom:8px;">
+                      <div class="row" style="gap:6px;margin-bottom:8px;flex-wrap:wrap;">
                         ${
-                          !iVoted && sess.votingOpen && voteTargets.length > 0
-                            ? `<button type="button" data-ms-start-vote="${escapeHtml(sess.id)}" class="btn-primary" style="font-size:0.78rem;padding:7px 12px;">⏱️ ابدأ التصويت السري (20 ثانية)</button>`
-                            : `<span class="badge" style="font-size:0.72rem;color:#86efac;">${iVoted ? '✓ تم استلام تصويتك السري' : 'التصويت مغلق'}</span>`
+                          !iVoted && sess.votingOpen && isParticipant && voteTargets.length > 0
+                            ? `<button type="button" data-ms-start-vote="${escapeHtml(sess.id)}" class="btn-primary" style="font-size:0.78rem;padding:7px 12px;">⏱️ ${en ? 'Start Secret Vote (20s)' : 'ابدأ التصويت السري (20 ثانية)'}</button>`
+                            : `<span class="badge" style="font-size:0.72rem;color:${iVoted ? '#86efac' : '#e4e4e7'};">${
+                                iVoted
+                                  ? en ? '✓ Your secret ballot was received' : '✓ تم استلام تصويتك السري'
+                                  : !isParticipant
+                                    ? en ? 'Participants only' : 'للمشاركين في المباراة فقط'
+                                    : en ? 'Voting closed' : 'التصويت مغلق'
+                              }</span>`
                         }
                         ${
                           !isFb && unvotedTeammate
-                            ? `<button type="button" data-ms-demo-vote="${escapeHtml(sess.id)}" data-uid="${escapeHtml(unvotedTeammate)}" class="icon-btn" style="font-size:0.72rem;">🧪 محاكاة صوت زميل (${escapeHtml(this.getPlayerName(players, unvotedTeammate))})</button>`
+                            ? `<button type="button" data-ms-demo-vote="${escapeHtml(sess.id)}" data-uid="${escapeHtml(unvotedTeammate)}" class="icon-btn" style="font-size:0.72rem;">🧪 ${en ? 'Simulate teammate vote' : 'محاكاة صوت زميل'} (${escapeHtml(this.getPlayerName(players, unvotedTeammate, lang))})</button>`
                             : ''
                         }
                       </div>
@@ -831,7 +1079,7 @@ class MaydanVotingHubUI {
                         : `
                       <div style="padding:8px 10px;border-radius:10px;background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.32);">
                         <div class="row between" style="margin-bottom:6px;">
-                          <strong style="font-size:0.78rem;color:#86efac;">🏆 نتائج التصويت المفتوحة (Trimmed Mean — حذف أعلى وأقل تقييم)</strong>
+                          <strong style="font-size:0.78rem;color:#86efac;">🏆 ${en ? 'Unlocked Results (Trimmed Mean — high/low outliers removed)' : 'نتائج التصويت المفتوحة (Trimmed Mean — حذف أعلى وأقل تقييم)'}</strong>
                         </div>
                         ${
                           agg.results.length
@@ -839,13 +1087,13 @@ class MaydanVotingHubUI {
                                 .map(
                                   (r, idx) => `
                               <div class="row between" style="font-size:0.78rem;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
-                                <span>${idx === 0 ? '👑 ' : ''}${escapeHtml(this.getPlayerName(players, r.targetId))}</span>
-                                <strong style="color:var(--primary);">${r.trimmedMean}/10 <span class="muted" style="font-size:0.7rem;">(${r.count} أصوات${r.droppedLow !== null ? ' • حذف شاذ' : ''})</span></strong>
+                                <span>${idx === 0 ? '👑 ' : ''}${escapeHtml(this.getPlayerName(players, r.targetId, lang))}</span>
+                                <strong style="color:var(--primary);">${r.trimmedMean}/10 <span class="muted" style="font-size:0.7rem;">(${r.count} ${en ? 'votes' : 'أصوات'}${r.droppedLow !== null ? (en ? ' • trimmed' : ' • حذف شاذ') : ''})</span></strong>
                               </div>
                             `
                                 )
                                 .join('')
-                            : '<p class="muted" style="font-size:0.74rem;">بانتظار مزامنة بطاقات التقييم.</p>'
+                            : `<p class="muted" style="font-size:0.74rem;">${en ? 'Waiting for rating tallies to sync.' : 'بانتظار مزامنة بطاقات التقييم.'}</p>`
                         }
                       </div>
                     `
@@ -857,36 +1105,44 @@ class MaydanVotingHubUI {
             `;
           })
           .join('')
-      : '<p class="muted" style="font-size:0.78rem;">لا توجد جلسات توثيق مباريات بعد — أنشئ مسودة مباراة أعلاه ليؤكّدها 3 مشاركين.</p>';
+      : `<p class="muted" style="font-size:0.78rem;">${
+          en
+            ? 'No match verification sessions yet — create a match draft above for 3 participants to verify.'
+            : 'لا توجد جلسات توثيق مباريات بعد — أنشئ مسودة مباراة أعلاه ليؤكّدها 3 مشاركين.'
+        }</p>`;
 
     root.innerHTML = `
       <div class="card">
         <div class="row between" style="margin-bottom:8px;">
           <div>
-            <h2>🛡️ توثيق المباراة والتصويت السري الجماعي</h2>
-            <p class="muted" style="font-size:0.74rem;">Draft ← Verified بموافقة 3 مشاركين مختلفين • تصويت 20 ثانية • قفل تحت 50% + Trimmed Mean</p>
+            <h2>🛡️ ${en ? 'Match Verification & Collective Secret Voting' : 'توثيق المباراة والتصويت السري الجماعي'}</h2>
+            <p class="muted" style="font-size:0.74rem;">${
+              en
+                ? 'Draft → Verified by 3 distinct participants • 20s voting • 50% quorum lock + Trimmed Mean'
+                : 'Draft ← Verified بموافقة 3 مشاركين مختلفين • تصويت 20 ثانية • قفل تحت 50% + Trimmed Mean'
+            }</p>
           </div>
-          <span class="badge">المرحلة B</span>
+          <span class="badge">${en ? 'Phase B' : 'المرحلة B'}</span>
         </div>
 
         <form id="draftMatchForm" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border-subtle);">
           <div class="grid-2">
-            <input id="msOpponent" type="text" required maxlength="80" placeholder="اسم الفريق الخصم (مسودة مباراة)" />
+            <input id="msOpponent" type="text" required maxlength="80" placeholder="${en ? 'Opponent team name (match draft)' : 'اسم الفريق الخصم (مسودة مباراة)'}" />
             <select id="msPitchMode" dir="ltr">
               <option value="6v6">6v6</option>
               <option value="11v11">11v11 ×2.2</option>
             </select>
           </div>
           <div class="grid-3">
-            <div><label class="muted">أهدافنا</label><input id="msOurScore" type="number" min="0" max="99" value="4" /></div>
-            <div><label class="muted">أهدافهم</label><input id="msOppScore" type="number" min="0" max="99" value="2" /></div>
-            <div><label class="muted">التاريخ</label><input id="msDate" type="date" value="${new Date().toISOString().slice(0, 10)}" /></div>
+            <div><label class="muted">${en ? 'Our Goals' : 'أهدافنا'}</label><input id="msOurScore" type="number" min="0" max="99" value="4" /></div>
+            <div><label class="muted">${en ? 'Their Goals' : 'أهدافهم'}</label><input id="msOppScore" type="number" min="0" max="99" value="2" /></div>
+            <div><label class="muted">${en ? 'Date' : 'التاريخ'}</label><input id="msDate" type="date" value="${new Date().toISOString().slice(0, 10)}" /></div>
           </div>
           <div>
-            <div class="muted" style="font-size:0.74rem;margin-bottom:4px;">المشاركون في المباراة:</div>
+            <div class="muted" style="font-size:0.74rem;margin-bottom:4px;">${en ? 'Match Participants:' : 'المشاركون في المباراة:'}</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">${playerCheckboxes}</div>
           </div>
-          <button type="submit" class="btn-primary">📝 إنشاء مسودة مباراة (Draft) للتوثيق الجماعي</button>
+          <button type="submit" class="btn-primary">📝 ${en ? 'Create Match Draft for Squad Verification' : 'إنشاء مسودة مباراة (Draft) للتوثيق الجماعي'}</button>
         </form>
 
         <div id="matchSessionsList">${sessionsHtml}</div>
@@ -898,7 +1154,9 @@ class MaydanVotingHubUI {
     if (form) {
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        if (!this.hooks) return;
+        if (!this.hooks || this.busyCreateDraft) return;
+        const curLang = getLang();
+        const curEn = curLang === 'en';
         const opp = (document.getElementById('msOpponent') as HTMLInputElement)?.value.trim() || '';
         const pitchMode = ((document.getElementById('msPitchMode') as HTMLSelectElement)?.value || '6v6') as PitchMode;
         const ourScore = Number((document.getElementById('msOurScore') as HTMLInputElement)?.value || 0);
@@ -908,60 +1166,98 @@ class MaydanVotingHubUI {
           (el) => el.value
         );
 
+        const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+        this.busyCreateDraft = true;
+        if (submitBtn) submitBtn.disabled = true;
         try {
-          const draft = createDraftMatchSession({
-            date,
-            opponent: opp,
-            pitchMode,
-            ourScore,
-            oppScore,
-            createdBy: myUid,
-            participantIds: checkedIds,
-          });
-          if (!isFb) {
+          const draft = createDraftMatchSession(
+            {
+              date,
+              opponent: opp,
+              pitchMode,
+              ourScore,
+              oppScore,
+              createdBy: myUid,
+              participantIds: checkedIds,
+            },
+            curLang
+          );
+          if (isFb) {
+            const persisted = await this.persistChecked(
+              'createMatchSession',
+              draft as unknown as Record<string, unknown>
+            );
+            if (!persisted.ok) return;
+          } else {
             if (!Array.isArray(state.matchSessions)) state.matchSessions = [];
             (state.matchSessions as MatchSessionDoc[]).push(draft);
             this.hooks.saveLocal();
           }
-          await this.hooks.persistAction('createMatchSession', draft as unknown as Record<string, unknown>);
           this.hooks.onDataChanged();
           this.renderLiveHub();
-          this.hooks.toast('تم إنشاء مسودة المباراة (Draft) — بانتظار تأكيد زميلَين إضافيَين (1/3) ⏳');
+          this.hooks.toast(
+            curEn
+              ? 'Match Draft created — awaiting 2 more teammates to verify (1/3) ⏳'
+              : 'تم إنشاء مسودة المباراة (Draft) — بانتظار تأكيد زميلَين إضافيَين (1/3) ⏳'
+          );
         } catch (err) {
-          this.hooks.toast(err instanceof Error ? err.message : 'تعذّر إنشاء المسودة', true);
+          this.hooks.toast(err instanceof Error ? err.message : (curEn ? 'Failed to create match draft' : 'تعذّر إنشاء المسودة'), true);
+        } finally {
+          this.busyCreateDraft = false;
+          if (submitBtn) submitBtn.disabled = false;
         }
       });
     }
 
-    // Bind confirm buttons
+    // Bind confirm buttons (with double-click lock & verified post-write feedback)
     root.querySelectorAll<HTMLButtonElement>('[data-ms-confirm]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         if (!this.hooks) return;
+        const curLang = getLang();
+        const curEn = curLang === 'en';
         const sid = btn.dataset.msConfirm || '';
+        if (!sid || this.busyConfirmSessionIds.has(sid)) return;
         const sess = sessions.find((s) => s.id === sid);
         if (!sess) return;
-        const res = confirmMatchSession(sess, myUid);
+        const res = confirmMatchSession(sess, myUid, curLang);
         if (!res.ok) {
-          this.hooks.toast(res.error || 'تعذّر التأكيد', true);
+          this.hooks.toast(res.error || (curEn ? 'Verification failed' : 'تعذّر التأكيد'), true);
           return;
         }
-        if (!isFb) {
-          Object.assign(sess, res.session);
-          this.hooks.saveLocal();
+
+        this.busyConfirmSessionIds.add(sid);
+        btn.disabled = true;
+        try {
+          let finalSess = res.session;
+          if (isFb) {
+            const persisted = await this.persistChecked('confirmMatchSession', {
+              sessionId: sid,
+              confirmers: res.session.confirmers,
+              status: res.session.status,
+              votingOpen: res.session.votingOpen,
+            });
+            if (!persisted.ok) return;
+            if (persisted.data && typeof persisted.data === 'object' && 'confirmers' in persisted.data) {
+              finalSess = persisted.data as MatchSessionDoc;
+            }
+          } else {
+            Object.assign(sess, res.session);
+            this.hooks.saveLocal();
+          }
+          this.hooks.onDataChanged();
+          this.renderLiveHub();
+          this.hooks.toast(
+            finalSess.status === 'verified'
+              ? curEn
+                ? '🎉 Match officially verified (3/3) and secret voting is open!'
+                : '🎉 تم توثيق المباراة رسمياً (3/3 Verified) وفُتح التصويت السري!'
+              : curEn
+                ? `Your verification recorded (${finalSess.confirmers.length}/3) ✓`
+                : `تم تسجيل تأكيدك (${finalSess.confirmers.length}/3) ✓`
+          );
+        } finally {
+          this.busyConfirmSessionIds.delete(sid);
         }
-        await this.hooks.persistAction('confirmMatchSession', {
-          sessionId: sid,
-          confirmers: res.session.confirmers,
-          status: res.session.status,
-          votingOpen: res.session.votingOpen,
-        });
-        this.hooks.onDataChanged();
-        this.renderLiveHub();
-        this.hooks.toast(
-          res.session.status === 'verified'
-            ? '🎉 تم توثيق المباراة رسمياً (3/3 Verified) وفُتح التصويت السري!'
-            : `تم تسجيل تأكيدك (${res.session.confirmers.length}/3) ✓`
-        );
       });
     });
 
@@ -969,13 +1265,15 @@ class MaydanVotingHubUI {
     root.querySelectorAll<HTMLButtonElement>('[data-ms-demo-confirm]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!this.hooks || isFb) return;
+        const curLang = getLang();
+        const curEn = curLang === 'en';
         const sid = btn.dataset.msDemoConfirm || '';
         const simUid = btn.dataset.uid || '';
         const sess = sessions.find((s) => s.id === sid);
         if (!sess) return;
-        const res = confirmMatchSession(sess, simUid);
+        const res = confirmMatchSession(sess, simUid, curLang);
         if (!res.ok) {
-          this.hooks.toast(res.error || 'تعذّر المحاكاة', true);
+          this.hooks.toast(res.error || (curEn ? 'Simulation failed' : 'تعذّر المحاكاة'), true);
           return;
         }
         Object.assign(sess, res.session);
@@ -984,8 +1282,12 @@ class MaydanVotingHubUI {
         this.renderLiveHub();
         this.hooks.toast(
           res.session.status === 'verified'
-            ? '🎉 اكتمل التوثيق (3/3 Verified) وفُتح التصويت السري!'
-            : `تمت محاكاة تأكيد زميل (${res.session.confirmers.length}/3) ✓`
+            ? curEn
+              ? '🎉 Verification complete (3/3) and secret voting unlocked!'
+              : '🎉 اكتمل التوثيق (3/3 Verified) وفُتح التصويت السري!'
+            : curEn
+              ? `Simulated teammate verification (${res.session.confirmers.length}/3) ✓`
+              : `تمت محاكاة تأكيد زميل (${res.session.confirmers.length}/3) ✓`
         );
       });
     });
@@ -1020,14 +1322,35 @@ class MaydanVotingHubUI {
       });
     });
 
-    // Submit secret ballots
+    // Submit secret ballots (with double-submit lock & verified post-write feedback)
     root.querySelectorAll<HTMLButtonElement>('[data-ms-submit-vote]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         if (!this.hooks) return;
+        const curEn = getLang() === 'en';
         const sid = btn.dataset.msSubmitVote || '';
+        if (!sid || this.busyVoteSessionIds.has(sid)) return;
         const sess = sessions.find((s) => s.id === sid);
         if (!sess) return;
-        this.stopTimer();
+        if (sess.status !== 'verified' || !sess.votingOpen) {
+          this.stopTimer();
+          this.activeVoteSessionId = null;
+          this.renderLiveHub();
+          this.hooks.toast(
+            curEn ? 'Secret voting is already closed for this match.' : 'التصويت السري مغلق بالفعل لهذه المباراة.',
+            true
+          );
+          return;
+        }
+        if ((sess.voterUids || []).includes(myUid)) {
+          this.stopTimer();
+          this.activeVoteSessionId = null;
+          this.renderLiveHub();
+          this.hooks.toast(
+            curEn ? 'You already voted in this match.' : 'لقد أرسلت تصويتك مسبقاً لهذه المباراة.',
+            true
+          );
+          return;
+        }
 
         const ballots: Array<{ targetId: string; score: number }> = [];
         for (const [tid, sc] of Object.entries(this.draftScores)) {
@@ -1036,36 +1359,53 @@ class MaydanVotingHubUI {
           }
         }
         if (ballots.length === 0) {
-          this.hooks.toast('لا يوجد زملاء مؤهلون للتصويت (ممنوع التصويت للنفس)', true);
+          this.hooks.toast(
+            curEn ? 'No eligible teammates to vote for (self-voting disabled)' : 'لا يوجد زملاء مؤهلون للتصويت (ممنوع التصويت للنفس)',
+            true
+          );
           return;
         }
 
-        if (!isFb) {
-          if (!Array.isArray(state.matchVoteBallots)) state.matchVoteBallots = [];
-          const list = state.matchVoteBallots as SecretVoteBallot[];
-          for (const b of ballots) {
-            list.push({ sessionId: sid, targetId: b.targetId, voterUid: myUid, score: b.score });
+        this.stopTimer();
+        this.busyVoteSessionIds.add(sid);
+        btn.disabled = true;
+        try {
+          if (isFb) {
+            const persisted = await this.persistChecked('submitSecretMatchVotes', {
+              sessionId: sid,
+              eligibleCount: sess.participantIds.length,
+              ballots,
+            });
+            if (!persisted.ok) return;
+          } else {
+            if (!Array.isArray(state.matchVoteBallots)) state.matchVoteBallots = [];
+            const list = state.matchVoteBallots as SecretVoteBallot[];
+            for (const b of ballots) {
+              list.push({ sessionId: sid, targetId: b.targetId, voterUid: myUid, score: b.score });
+            }
+            if (!sess.voterUids.includes(myUid)) sess.voterUids.push(myUid);
+            this.hooks.saveLocal();
           }
-          if (!sess.voterUids.includes(myUid)) sess.voterUids.push(myUid);
-          this.hooks.saveLocal();
-        }
 
-        await this.hooks.persistAction('submitSecretMatchVotes', {
-          sessionId: sid,
-          eligibleCount: sess.participantIds.length,
-          ballots,
-        });
-        this.activeVoteSessionId = null;
-        this.hooks.onDataChanged();
-        this.renderLiveHub();
-        this.hooks.toast('🔒 تم حفظ تصويتك السري بنجاح (تُفتح النتائج عند 50% مشاركة)');
+          this.activeVoteSessionId = null;
+          this.hooks.onDataChanged();
+          this.renderLiveHub();
+          this.hooks.toast(
+            curEn
+              ? '🔒 Secret vote saved (results unlock at 50% turnout)'
+              : '🔒 تم حفظ تصويتك السري بنجاح (تُفتح النتائج عند 50% مشاركة)'
+          );
+        } finally {
+          this.busyVoteSessionIds.delete(sid);
+        }
       });
     });
 
-    // Demo-only teammate vote simulator (tests 50% quorum & Trimmed Mean outlier removal)
+    // Demo-only teammate vote simulator
     root.querySelectorAll<HTMLButtonElement>('[data-ms-demo-vote]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!this.hooks || isFb) return;
+        const curEn = getLang() === 'en';
         const sid = btn.dataset.msDemoVote || '';
         const simUid = btn.dataset.uid || '';
         const sess = sessions.find((s) => s.id === sid);
@@ -1083,7 +1423,7 @@ class MaydanVotingHubUI {
         this.hooks.saveLocal();
         this.hooks.onDataChanged();
         this.renderLiveHub();
-        this.hooks.toast('🧪 تمت محاكاة تصويت سري لزميل ✓');
+        this.hooks.toast(curEn ? '🧪 Simulated teammate secret vote ✓' : '🧪 تمت محاكاة تصويت سري لزميل ✓');
       });
     });
   }
@@ -1091,6 +1431,8 @@ class MaydanVotingHubUI {
   renderMissionHub(): void {
     const root = document.getElementById('missionVerifyMount');
     if (!root || !this.hooks) return;
+    const lang = getLang();
+    const en = lang === 'en';
     const state = this.hooks.getState();
     const user = this.hooks.getCurrentUser();
     if (!user) return;
@@ -1111,26 +1453,31 @@ class MaydanVotingHubUI {
     );
 
     const recentClaims = [...claims].reverse().slice(0, 6);
+    const joinConj = en ? ' & ' : ' و ';
 
     root.innerHTML = `
       <div style="margin-bottom:10px;">
         <div class="row between" style="margin-bottom:6px;">
-          <strong style="font-size:0.84rem;color:var(--primary);">🎯 توثيق المهام العشوائي (زميلان يتحقّقان)</strong>
-          <span class="badge" style="color:#86efac;">XP مهامك: +${myVerifiedXp}</span>
+          <strong style="font-size:0.84rem;color:var(--primary);">🎯 ${en ? 'Random Mission Verification (2 Teammates)' : 'توثيق المهام العشوائي (زميلان يتحقّقان)'}</strong>
+          <span class="badge" style="color:#86efac;">${en ? 'Mission XP:' : 'XP مهامك:'} +${myVerifiedXp}</span>
         </div>
         <p class="muted" style="font-size:0.72rem;margin-bottom:8px;">
-          عند إرسال مهمة، يختار النظام <strong>زميلَين عشوائياً</strong> لتأكيدها. نقاط المهام تمنح XP فقط ولا تؤثر على OVR.
+          ${
+            en
+              ? 'When you submit a mission, the system picks <strong>2 random teammates</strong> to confirm it. Missions award XP only and do not affect OVR.'
+              : 'عند إرسال مهمة، يختار النظام <strong>زميلَين عشوائياً</strong> لتأكيدها. نقاط المهام تمنح XP فقط ولا تؤثر على OVR.'
+          }
         </p>
 
         <form id="missionClaimForm" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;">
           <select id="mcSelect">
             ${MISSION_CATALOG.map(
-              (m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.icon)} ${escapeHtml(m.title)} (+${m.xpReward} XP)</option>`
+              (m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.icon)} ${escapeHtml(en && m.titleEn ? m.titleEn : m.title)} (+${m.xpReward} XP)</option>`
             ).join('')}
           </select>
           <div class="row" style="gap:6px;">
-            <input id="mcNote" type="text" maxlength="200" placeholder="تفاصيل سريعة (مثلاً: مباراة الخميس)" style="flex:1;" />
-            <button type="submit" class="btn-primary" style="white-space:nowrap;padding:8px 12px;">إرسال للتحقق</button>
+            <input id="mcNote" type="text" maxlength="200" placeholder="${en ? 'Quick details (e.g., Thursday match)' : 'تفاصيل سريعة (مثلاً: مباراة الخميس)'}" style="flex:1;" />
+            <button type="submit" class="btn-primary" style="white-space:nowrap;padding:8px 12px;">${en ? 'Send to Verify' : 'إرسال للتحقق'}</button>
           </div>
         </form>
 
@@ -1138,26 +1485,30 @@ class MaydanVotingHubUI {
           pendingForMe.length
             ? `
           <div class="item-box" style="border-color:rgba(250,204,21,0.5);background:rgba(250,204,21,0.06);margin-bottom:8px;">
-            <strong style="font-size:0.78rem;color:#fef08a;display:block;margin-bottom:6px;">🔔 تم اختيارك عشوائياً للتحقق من مهام زملائك:</strong>
+            <strong style="font-size:0.78rem;color:#fef08a;display:block;margin-bottom:6px;">🔔 ${en ? 'You were randomly picked to verify teammate missions:' : 'تم اختيارك عشوائياً للتحقق من مهام زملائك:'}</strong>
             ${pendingForMe
-              .map(
-                (c) => {
-                  const claimantLive = players.find((p) => String(p.id) === c.claimantUid || String(p.ownerUid) === c.claimantUid);
-                  const claimantDisplay = (claimantLive && String(claimantLive.name || '').trim()) || c.claimantName;
-                  return `
+              .map((c) => {
+                const claimantLive = players.find((p) => String(p.id) === c.claimantUid || String(p.ownerUid) === c.claimantUid);
+                const claimantDisplay = claimantLive
+                  ? translatePlayerDisplayName(
+                      { name: String(claimantLive.name || ''), nameEn: typeof claimantLive.nameEn === 'string' ? claimantLive.nameEn : undefined },
+                      lang
+                    ) || c.claimantName
+                  : c.claimantName;
+                const missionDisplay = getMissionTitle(c.missionId, c.missionTitle, lang);
+                return `
               <div class="row between" style="gap:6px;padding:6px 0;border-top:1px solid rgba(255,255,255,0.08);">
                 <div>
                   <strong style="font-size:0.8rem;">${escapeHtml(claimantDisplay)}</strong>
-                  <div class="muted" style="font-size:0.72rem;">${escapeHtml(c.missionTitle)} (+${c.xpReward} XP)${c.note ? ` • ${escapeHtml(c.note)}` : ''}</div>
+                  <div class="muted" style="font-size:0.72rem;">${escapeHtml(missionDisplay)} (+${c.xpReward} XP)${c.note ? ` • ${escapeHtml(c.note)}` : ''}</div>
                 </div>
                 <div class="row" style="gap:5px;">
-                  <button type="button" data-mc-act="approved" data-mc-id="${escapeHtml(c.id)}" class="btn-emerald" style="padding:5px 9px;min-height:30px;font-size:0.72rem;">✅ أؤكد</button>
-                  <button type="button" data-mc-act="rejected" data-mc-id="${escapeHtml(c.id)}" class="btn-rose" style="padding:5px 9px;min-height:30px;font-size:0.72rem;">❌ رفض</button>
+                  <button type="button" data-mc-act="approved" data-mc-id="${escapeHtml(c.id)}" class="btn-emerald" style="padding:5px 9px;min-height:30px;font-size:0.72rem;">✅ ${en ? 'Confirm' : 'أؤكد'}</button>
+                  <button type="button" data-mc-act="rejected" data-mc-id="${escapeHtml(c.id)}" class="btn-rose" style="padding:5px 9px;min-height:30px;font-size:0.72rem;">❌ ${en ? 'Decline' : 'رفض'}</button>
                 </div>
               </div>
             `;
-                }
-              )
+              })
               .join('')}
           </div>
         `
@@ -1169,37 +1520,47 @@ class MaydanVotingHubUI {
             recentClaims.length
               ? recentClaims
                   .map((c) => {
-                    const verNames = (c.verifierUids || []).map((v) => this.getPlayerName(players, v)).join(' و ');
+                    const verNames = (c.verifierUids || []).map((v) => this.getPlayerName(players, v, lang)).join(joinConj);
                     const claimantLive = players.find((p) => String(p.id) === c.claimantUid || String(p.ownerUid) === c.claimantUid);
-                    const claimantDisplay = (claimantLive && String(claimantLive.name || '').trim()) || c.claimantName;
+                    const claimantDisplay = claimantLive
+                      ? translatePlayerDisplayName(
+                          { name: String(claimantLive.name || ''), nameEn: typeof claimantLive.nameEn === 'string' ? claimantLive.nameEn : undefined },
+                          lang
+                        ) || c.claimantName
+                      : c.claimantName;
+                    const missionDisplay = getMissionTitle(c.missionId, c.missionTitle, lang);
                     const stBadge =
                       c.status === 'verified'
-                        ? `<span class="badge" style="color:#86efac;">✅ موثّقة (+${c.xpReward} XP)</span>`
+                        ? `<span class="badge" style="color:#86efac;">✅ ${en ? 'Verified' : 'موثّقة'} (+${c.xpReward} XP)</span>`
                         : c.status === 'rejected'
-                          ? `<span class="badge" style="color:#fda4af;">❌ مرفوضة</span>`
-                          : `<span class="badge" style="color:#fde68a;">⏳ بانتظار التحقق (${(c.approverUids || []).length}/2)</span>`;
+                          ? `<span class="badge" style="color:#fda4af;">❌ ${en ? 'Rejected' : 'مرفوضة'}</span>`
+                          : `<span class="badge" style="color:#fde68a;">⏳ ${en ? 'Pending' : 'بانتظار التحقق'} (${(c.approverUids || []).length}/2)</span>`;
                     const pendingVerifier = !isFb && c.status === 'pending'
                       ? (c.verifierUids || []).find((v) => !(c.approverUids || []).includes(v))
                       : undefined;
                     return `
                       <div class="item-box" style="margin-bottom:6px;padding:9px 10px;">
                         <div class="row between" style="gap:6px;">
-                          <strong style="font-size:0.8rem;">${escapeHtml(claimantDisplay)} — ${escapeHtml(c.missionTitle)}</strong>
+                          <strong style="font-size:0.8rem;">${escapeHtml(claimantDisplay)} — ${escapeHtml(missionDisplay)}</strong>
                           ${stBadge}
                         </div>
                         <div class="muted" style="font-size:0.71rem;margin-top:3px;">
-                          المحقّقان العشوائيان: ${escapeHtml(verNames || '—')}${c.note ? ` • «${escapeHtml(c.note)}»` : ''}
+                          ${en ? 'Random Verifiers:' : 'المحقّقان العشوائيان:'} ${escapeHtml(verNames || '—')}${c.note ? ` • "${escapeHtml(c.note)}"` : ''}
                         </div>
                         ${
                           pendingVerifier
-                            ? `<button type="button" data-mc-demo-approve="${escapeHtml(c.id)}" data-uid="${escapeHtml(pendingVerifier)}" class="icon-btn" style="margin-top:6px;font-size:0.7rem;min-height:28px;">🧪 محاكاة تأكيد (${escapeHtml(this.getPlayerName(players, pendingVerifier))})</button>`
+                            ? `<button type="button" data-mc-demo-approve="${escapeHtml(c.id)}" data-uid="${escapeHtml(pendingVerifier)}" class="icon-btn" style="margin-top:6px;font-size:0.7rem;min-height:28px;">🧪 ${en ? 'Simulate confirm' : 'محاكاة تأكيد'} (${escapeHtml(this.getPlayerName(players, pendingVerifier, lang))})</button>`
                             : ''
                         }
                       </div>
                     `;
                   })
                   .join('')
-              : '<div class="muted" style="font-size:0.74rem;margin-bottom:6px;">أرسل أول مهمة أعلاه لتُختار عشوائياً للتحقق من زميلين!</div>'
+              : `<div class="muted" style="font-size:0.74rem;margin-bottom:6px;">${
+                  en
+                    ? 'Submit your first mission above to get verified by 2 random teammates!'
+                    : 'أرسل أول مهمة أعلاه لتُختار عشوائياً للتحقق من زميلين!'
+                }</div>`
           }
         </div>
       </div>
@@ -1211,6 +1572,8 @@ class MaydanVotingHubUI {
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!this.hooks) return;
+        const curLang = getLang();
+        const curEn = curLang === 'en';
         const missionId = (document.getElementById('mcSelect') as HTMLSelectElement)?.value || '';
         const note = (document.getElementById('mcNote') as HTMLInputElement)?.value.trim() || '';
         const rosterIds = players.map((p) => String(p.id || '')).filter(Boolean);
@@ -1218,13 +1581,15 @@ class MaydanVotingHubUI {
           {
             missionId,
             claimantUid: myUid,
-            claimantName: String(user.name || 'لاعب'),
+            claimantName: String(user.name || (curEn ? 'Player' : 'لاعب')),
             note,
           },
-          rosterIds
+          rosterIds,
+          undefined,
+          curLang
         );
         if (!res.ok || !res.claim) {
-          this.hooks.toast(res.error || 'تعذّر إرسال المهمة', true);
+          this.hooks.toast(res.error || (curEn ? 'Failed to submit mission' : 'تعذّر إرسال المهمة'), true);
           return;
         }
         if (!isFb) {
@@ -1235,44 +1600,61 @@ class MaydanVotingHubUI {
         await this.hooks.persistAction('createMissionClaim', res.claim as unknown as Record<string, unknown>);
         this.hooks.onDataChanged();
         this.renderMissionHub();
-        const names = res.claim.verifierUids.map((v) => this.getPlayerName(players, v)).join(' و ');
-        this.hooks.toast(`تم إرسال المهمة للتحقق العشوائي من: ${names} 🎯`);
+        const names = res.claim.verifierUids.map((v) => this.getPlayerName(players, v, curLang)).join(curEn ? ' & ' : ' و ');
+        this.hooks.toast(
+          curEn
+            ? `Mission sent for random verification by: ${names} 🎯`
+            : `تم إرسال المهمة للتحقق العشوائي من: ${names} 🎯`
+        );
       });
     }
 
-    // Bind verifier buttons
+    // Bind verifier buttons (with double-submit lock & verified post-write feedback)
     root.querySelectorAll<HTMLButtonElement>('[data-mc-act]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         if (!this.hooks) return;
+        const curLang = getLang();
+        const curEn = curLang === 'en';
         const cid = btn.dataset.mcId || '';
+        if (!cid || this.busyMissionIds.has(cid)) return;
         const act = btn.dataset.mcAct === 'rejected' ? 'rejected' : 'approved';
         const claim = claims.find((c) => c.id === cid);
         if (!claim) return;
-        const res = applyMissionVerification(claim, myUid, act);
+        const res = applyMissionVerification(claim, myUid, act, curLang);
         if (!res.ok) {
-          this.hooks.toast(res.error || 'تعذّر التحقق', true);
+          this.hooks.toast(res.error || (curEn ? 'Verification failed' : 'تعذّر التحقق'), true);
           return;
         }
-        if (!isFb) {
-          Object.assign(claim, res.claim);
-          this.hooks.saveLocal();
+        this.busyMissionIds.add(cid);
+        btn.disabled = true;
+        try {
+          if (isFb) {
+            const persisted = await this.persistChecked('verifyMissionClaim', {
+              claimId: cid,
+              approverUids: res.claim.approverUids,
+              rejectorUids: res.claim.rejectorUids,
+              status: res.claim.status,
+              decision: act,
+            });
+            if (!persisted.ok) return;
+          } else {
+            Object.assign(claim, res.claim);
+            this.hooks.saveLocal();
+          }
+          this.hooks.onDataChanged();
+          this.renderMissionHub();
+          this.hooks.toast(
+            res.claim.status === 'verified'
+              ? curEn
+                ? `✅ Confirmed by 2 teammates! +${res.claim.xpReward} XP awarded!`
+                : `✅ اكتمل التحقق من الزميلين ومُنحت +${res.claim.xpReward} XP!`
+              : act === 'rejected'
+                ? curEn ? 'Mission rejection recorded' : 'تم تسجيل عدم تأكيد المهمة'
+                : curEn ? 'Your confirmation recorded (1/2) — awaiting 2nd teammate ✓' : 'تم تسجيل تأكيدك (1/2) — بانتظار الزميل الثاني ✓'
+          );
+        } finally {
+          this.busyMissionIds.delete(cid);
         }
-        await this.hooks.persistAction('verifyMissionClaim', {
-          claimId: cid,
-          approverUids: res.claim.approverUids,
-          rejectorUids: res.claim.rejectorUids,
-          status: res.claim.status,
-          decision: act,
-        });
-        this.hooks.onDataChanged();
-        this.renderMissionHub();
-        this.hooks.toast(
-          res.claim.status === 'verified'
-            ? `✅ اكتمل التحقق من الزميلين ومُنحت +${res.claim.xpReward} XP!`
-            : act === 'rejected'
-              ? 'تم تسجيل عدم تأكيد المهمة'
-              : 'تم تسجيل تأكيدك (1/2) — بانتظار الزميل الثاني ✓'
-        );
       });
     });
 
@@ -1280,13 +1662,15 @@ class MaydanVotingHubUI {
     root.querySelectorAll<HTMLButtonElement>('[data-mc-demo-approve]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!this.hooks || isFb) return;
+        const curLang = getLang();
+        const curEn = curLang === 'en';
         const cid = btn.dataset.mcDemoApprove || '';
         const simUid = btn.dataset.uid || '';
         const claim = claims.find((c) => c.id === cid);
         if (!claim) return;
-        const res = applyMissionVerification(claim, simUid, 'approved');
+        const res = applyMissionVerification(claim, simUid, 'approved', curLang);
         if (!res.ok) {
-          this.hooks.toast(res.error || 'تعذّر المحاكاة', true);
+          this.hooks.toast(res.error || (curEn ? 'Simulation failed' : 'تعذّر المحاكاة'), true);
           return;
         }
         Object.assign(claim, res.claim);
@@ -1295,8 +1679,10 @@ class MaydanVotingHubUI {
         this.renderMissionHub();
         this.hooks.toast(
           res.claim.status === 'verified'
-            ? `✅ توثّقت المهمة بنجاح (+${res.claim.xpReward} XP فقط — لا تؤثر على OVR)!`
-            : '🧪 تمت محاكاة تأكيد المحقّق الأول (1/2) ✓'
+            ? curEn
+              ? `✅ Mission verified (+${res.claim.xpReward} XP only — does not affect OVR)!`
+              : `✅ توثّقت المهمة بنجاح (+${res.claim.xpReward} XP فقط — لا تؤثر على OVR)!`
+            : curEn ? '🧪 Simulated 1st verifier confirmation (1/2) ✓' : '🧪 تمت محاكاة تأكيد المحقّق الأول (1/2) ✓'
         );
       });
     });

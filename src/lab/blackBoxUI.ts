@@ -7,17 +7,18 @@
  */
 
 import { escapeHtml } from '../security';
+import { LANG_CHANGED_EVENT, dirOf, getLang, isEn } from '../i18n';
 import { buildCurvedArrowGeometry, projectClientToPitchPct } from '../tacticsEngine';
 import type { Point2D } from '../tacticsLayout';
 import {
-  ROLE_DNA_CATALOG,
+  getRoleDnaCatalog,
   getRoleDnaById,
   resolveRoleWithFormationSlot,
   evaluateRolePairings,
   type BlackBoxRoleId,
 } from '../engine/roleDna';
 import {
-  BLACK_BOX_SCENARIOS,
+  getBlackBoxScenarios,
   getBlackBoxScenarioById,
   getCinemaTimelineBounds,
   sampleBlackBoxTimeline,
@@ -42,13 +43,20 @@ const SVG_W = 360;
 const SVG_H = 520;
 const SLOT_CODES_221 = ['GK', 'ANC', 'LIB', 'LM', 'INV', 'F9'];
 
-const PHASE_LABELS: Record<Exclude<CinemaPhaseId, 'challenge'>, string> = {
-  setup: 'البداية',
-  error: 'الخطأ',
-  freeze: 'تجميد',
-  rewind: 'إرجاع ◀◀',
-  correct: 'التصحيح',
-};
+function getPhaseLabel(phase: Exclude<CinemaPhaseId, 'challenge'>, en: boolean): string {
+  switch (phase) {
+    case 'setup':
+      return en ? 'Setup' : 'البداية';
+    case 'error':
+      return en ? 'Mistake' : 'الخطأ';
+    case 'freeze':
+      return en ? 'Freeze' : 'تجميد';
+    case 'rewind':
+      return en ? 'Rewind ◀◀' : 'إرجاع ◀◀';
+    case 'correct':
+      return en ? 'Correction' : 'التصحيح';
+  }
+}
 
 function px(xPct: number): number {
   return Number(((xPct / 100) * SVG_W).toFixed(1));
@@ -58,7 +66,7 @@ function py(yPct: number): number {
   return Number(((yPct / 100) * SVG_H).toFixed(1));
 }
 
-function buildObsidianPitchBaseSvg(uid: string): string {
+function buildObsidianPitchBaseSvg(uid: string, en: boolean): string {
   return `
     <defs>
       <linearGradient id="${uid}_turf" x1="0" y1="0" x2="0" y2="1">
@@ -92,8 +100,8 @@ function buildObsidianPitchBaseSvg(uid: string): string {
       <rect x="96" y="${SVG_H - 86}" width="168" height="68" />
       <rect x="134" y="${SVG_H - 42}" width="92" height="24" />
     </g>
-    <text x="${SVG_W / 2}" y="13" text-anchor="middle" fill="rgba(148,163,184,0.68)" font-size="9" font-weight="700">مرمى الخصم</text>
-    <text x="${SVG_W / 2}" y="${SVG_H - 5}" text-anchor="middle" fill="rgba(212,175,55,0.72)" font-size="9" font-weight="700">مرمانا</text>
+    <text x="${SVG_W / 2}" y="13" text-anchor="middle" fill="rgba(148,163,184,0.68)" font-size="9" font-weight="700">${en ? 'Opponent Goal' : 'مرمى الخصم'}</text>
+    <text x="${SVG_W / 2}" y="${SVG_H - 5}" text-anchor="middle" fill="rgba(212,175,55,0.72)" font-size="9" font-weight="700">${en ? 'Our Goal' : 'مرمانا'}</text>
   `;
 }
 
@@ -111,7 +119,8 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
     'false_9',
   ]);
   let scenario: BlackBoxScenarioDef = getBlackBoxScenarioById(
-    opts.initialScenarioId || 'buildup_under_pressure'
+    opts.initialScenarioId || 'buildup_under_pressure',
+    getLang()
   );
 
   // Cinema timeline playback state
@@ -140,36 +149,39 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
   const modal = document.createElement('div');
   modal.id = 'maydanBlackBoxModal';
   modal.className = 'bbox-overlay';
-  modal.setAttribute('dir', 'rtl');
+  modal.setAttribute('dir', dirOf());
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
-  modal.setAttribute('aria-label', 'الصندوق الأسود التكتيكي — Maydan Black Box');
+  modal.setAttribute(
+    'aria-label',
+    isEn() ? 'Maydan Black Box — Tactical Analysis Room' : 'الصندوق الأسود التكتيكي — Maydan Black Box'
+  );
 
   modal.innerHTML = `
     <div class="bbox-shell">
       <header class="bbox-header">
         <div class="bbox-title-block">
           <div class="bbox-kicker" dir="ltr">MAYDAN BLACK BOX • 2-2-1</div>
-          <h2 class="bbox-title">الصندوق الأسود التكتيكي</h2>
+          <h2 id="bboxModalTitle" class="bbox-title">${isEn() ? 'Tactical Black Box' : 'الصندوق الأسود التكتيكي'}</h2>
         </div>
         <div class="bbox-header-right">
-          <span id="bboxProgressBadge" class="bbox-progress-badge">الإنجاز: 0 / 2</span>
-          <button type="button" id="bboxCloseBtn" class="bbox-close-btn" aria-label="إغلاق الصندوق الأسود">✕</button>
+          <span id="bboxProgressBadge" class="bbox-progress-badge">${isEn() ? 'Progress: 0 / 2' : 'الإنجاز: 0 / 2'}</span>
+          <button type="button" id="bboxCloseBtn" class="bbox-close-btn" aria-label="${isEn() ? 'Close Black Box' : 'إغلاق الصندوق الأسود'}">✕</button>
         </div>
       </header>
 
-      <nav class="bbox-stepper" role="tablist" aria-label="مراحل التجربة التكتيكية">
+      <nav class="bbox-stepper" role="tablist" aria-label="${isEn() ? 'Tactical experience stages' : 'مراحل التجربة التكتيكية'}">
         <button type="button" class="bbox-step-btn active" data-bbox-step="dna" role="tab" aria-selected="true">
           <span class="bbox-step-num" dir="ltr">01</span>
-          <span>الدور و DNA</span>
+          <span class="bbox-step-lbl">${isEn() ? 'Role & DNA' : 'الدور و DNA'}</span>
         </button>
         <button type="button" class="bbox-step-btn" data-bbox-step="cinema" role="tab" aria-selected="false">
           <span class="bbox-step-num" dir="ltr">02</span>
-          <span>سينما الإرجاع</span>
+          <span class="bbox-step-lbl">${isEn() ? 'Rewind Cinema' : 'سينما الإرجاع'}</span>
         </button>
         <button type="button" class="bbox-step-btn" data-bbox-step="challenge" role="tab" aria-selected="false">
           <span class="bbox-step-num" dir="ltr">03</span>
-          <span>تحدّي القرار</span>
+          <span class="bbox-step-lbl">${isEn() ? 'Decision Challenge' : 'تحدّي القرار'}</span>
         </button>
       </nav>
 
@@ -191,10 +203,46 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
     lastRafTs = 0;
   }
 
+  function updateStaticShellCopy(): void {
+    const en = isEn();
+    modal.setAttribute('dir', dirOf());
+    modal.setAttribute(
+      'aria-label',
+      en ? 'Maydan Black Box — Tactical Analysis Room' : 'الصندوق الأسود التكتيكي — Maydan Black Box'
+    );
+    const titleEl = modal.querySelector('#bboxModalTitle');
+    if (titleEl) titleEl.textContent = en ? 'Tactical Black Box' : 'الصندوق الأسود التكتيكي';
+    const closeBtn = modal.querySelector('#bboxCloseBtn');
+    if (closeBtn) closeBtn.setAttribute('aria-label', en ? 'Close Black Box' : 'إغلاق الصندوق الأسود');
+    const navEl = modal.querySelector('.bbox-stepper');
+    if (navEl) navEl.setAttribute('aria-label', en ? 'Tactical experience stages' : 'مراحل التجربة التكتيكية');
+    const stepLabels: Record<BlackBoxStep, string> = {
+      dna: en ? 'Role & DNA' : 'الدور و DNA',
+      cinema: en ? 'Rewind Cinema' : 'سينما الإرجاع',
+      challenge: en ? 'Decision Challenge' : 'تحدّي القرار',
+    };
+    modal.querySelectorAll<HTMLButtonElement>('[data-bbox-step]').forEach((btn) => {
+      const st = btn.dataset.bboxStep as BlackBoxStep;
+      const lbl = btn.querySelector('.bbox-step-lbl');
+      if (lbl && stepLabels[st]) lbl.textContent = stepLabels[st];
+    });
+  }
+
+  function onLangChanged(): void {
+    scenario = getBlackBoxScenarioById(scenario.id, getLang());
+    lastSample = sampleBlackBoxTimeline(scenario, timelineElapsedMs);
+    if (challengeResult) {
+      challengeResult = evaluateBlackBoxChallenge(scenario, challengePlayerPos);
+    }
+    updateStaticShellCopy();
+    renderCurrentStep();
+  }
+
   function closeModal(): void {
     stopPlaybackLoop();
     narrator.dispose();
     document.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener(LANG_CHANGED_EVENT, onLangChanged);
     modal.remove();
   }
 
@@ -204,18 +252,25 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
     }
   }
   document.addEventListener('keydown', onKeyDown);
+  window.addEventListener(LANG_CHANGED_EVENT, onLangChanged);
   modal.querySelector('#bboxCloseBtn')?.addEventListener('click', closeModal);
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeModal();
   });
 
   function updateHeaderProgress(): void {
+    const en = isEn();
+    const total = getBlackBoxScenarios(getLang()).length;
     const done = completedScenarioIds.size;
     progressBadgeEl.textContent =
-      done >= BLACK_BOX_SCENARIOS.length
-        ? `مكتمل ${done} / ${BLACK_BOX_SCENARIOS.length}`
-        : `الإنجاز: ${done} / ${BLACK_BOX_SCENARIOS.length}`;
-    progressBadgeEl.classList.toggle('is-complete', done >= BLACK_BOX_SCENARIOS.length);
+      done >= total
+        ? en
+          ? `Completed ${done} / ${total}`
+          : `مكتمل ${done} / ${total}`
+        : en
+          ? `Progress: ${done} / ${total}`
+          : `الإنجاز: ${done} / ${total}`;
+    progressBadgeEl.classList.toggle('is-complete', done >= total);
   }
 
   function updateStepperActive(): void {
@@ -258,7 +313,7 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
   function selectScenario(id: BlackBoxScenarioDef['id'], autoPlay = false): void {
     stopPlaybackLoop();
     narrator.cancelSpeech();
-    scenario = getBlackBoxScenarioById(id);
+    scenario = getBlackBoxScenarioById(id, getLang());
     timelineElapsedMs = 0;
     lastSpokenPhase = null;
     lastSample = sampleBlackBoxTimeline(scenario, 0);
@@ -279,12 +334,14 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
   // STEP 1 — ROLE SELECTION & ROLE DNA + SYNERGY / WARNINGS
   // =========================================================================
   function buildDnaSvg(roleId: BlackBoxRoleId): string {
-    const role = getRoleDnaById(roleId);
-    const otherRoles = ROLE_DNA_CATALOG.filter((r) => r.id !== roleId);
+    const lang = getLang();
+    const en = lang === 'en';
+    const role = getRoleDnaById(roleId, lang);
+    const otherRoles = getRoleDnaCatalog(lang).filter((r) => r.id !== roleId);
 
     const partnerLines = role.partnerRelationships
       .map((rel) => {
-        const partner = getRoleDnaById(rel.partnerId);
+        const partner = getRoleDnaById(rel.partnerId, lang);
         return `<line x1="${px(role.homePosition.x)}" y1="${py(role.homePosition.y)}" x2="${px(partner.homePosition.x)}" y2="${py(partner.homePosition.y)}" stroke="rgba(212,175,55,0.45)" stroke-width="1.5" stroke-dasharray="5 5" />`;
       })
       .join('');
@@ -342,8 +399,8 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
     `;
 
     return `
-      <svg class="bbox-pitch-svg" viewBox="0 0 ${SVG_W} ${SVG_H}" role="img" aria-label="خريطة مناطق الدور ${escapeHtml(role.titleAr)}">
-        ${buildObsidianPitchBaseSvg(`${uid}_dna`)}
+      <svg class="bbox-pitch-svg" viewBox="0 0 ${SVG_W} ${SVG_H}" role="img" aria-label="${escapeHtml(en ? `Role zone map: ${role.titleEn}` : `خريطة مناطق الدور ${role.titleAr}`)}">
+        ${buildObsidianPitchBaseSvg(`${uid}_dna`, en)}
         ${highRiskEls}
         ${conditionalEls}
         ${preferredEls}
@@ -356,32 +413,34 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
   }
 
   function renderDnaSubContent(): string {
-    const role = getRoleDnaById(selectedRoleId);
-    const resolved = resolveRoleWithFormationSlot(selectedRoleId);
+    const lang = getLang();
+    const en = lang === 'en';
+    const role = getRoleDnaById(selectedRoleId, lang);
+    const resolved = resolveRoleWithFormationSlot(selectedRoleId, lang);
 
     if (dnaSubTab === 'duties') {
       return `
         <div class="bbox-dna-section">
           <div class="bbox-callout-gold">
-            <span class="bbox-tag-label">القاعدة الذهبية في 2-2-1</span>
+            <span class="bbox-tag-label">${en ? 'Golden Rule in 2-2-1' : 'القاعدة الذهبية في 2-2-1'}</span>
             <p>${escapeHtml(resolved.legacySpotlightRule)}</p>
           </div>
           <div class="bbox-grid-2">
             <div class="bbox-info-box">
-              <h4>بالكرة (On-Ball)</h4>
+              <h4>${en ? 'On-Ball Duties' : 'بالكرة (On-Ball)'}</h4>
               <ul>${role.onBallResponsibilities.map((i) => `<li>${escapeHtml(i)}</li>`).join('')}</ul>
             </div>
             <div class="bbox-info-box">
-              <h4>بدون كرة (Off-Ball)</h4>
+              <h4>${en ? 'Off-Ball Duties' : 'بدون كرة (Off-Ball)'}</h4>
               <ul>${role.offBallResponsibilities.map((i) => `<li>${escapeHtml(i)}</li>`).join('')}</ul>
             </div>
           </div>
           <div class="bbox-info-box">
-            <h4>محفّزات الضغط والتحوّل</h4>
+            <h4>${en ? 'Pressing & Transition Triggers' : 'محفّزات الضغط والتحوّل'}</h4>
             <ul>${role.pressingTriggers.map((i) => `<li>${escapeHtml(i)}</li>`).join('')}</ul>
             <div class="bbox-trans-grid">
-              <div><strong>عند فقدان الكرة:</strong> ${escapeHtml(role.transitionBehavior.attackToDefense)}</div>
-              <div><strong>عند افتكاك الكرة:</strong> ${escapeHtml(role.transitionBehavior.defenseToAttack)}</div>
+              <div><strong>${en ? 'Upon Losing Possession:' : 'عند فقدان الكرة:'}</strong> ${escapeHtml(role.transitionBehavior.attackToDefense)}</div>
+              <div><strong>${en ? 'Upon Winning Possession:' : 'عند افتكاك الكرة:'}</strong> ${escapeHtml(role.transitionBehavior.defenseToAttack)}</div>
             </div>
           </div>
         </div>
@@ -392,14 +451,14 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
       return `
         <div class="bbox-dna-section">
           <div class="bbox-info-box">
-            <h4>علاقات الشركاء داخل 2-2-1</h4>
+            <h4>${en ? 'Partner Links Inside 2-2-1' : 'علاقات الشركاء داخل 2-2-1'}</h4>
             <div class="bbox-partner-list">
               ${role.partnerRelationships
                 .map((rel) => {
-                  const partner = getRoleDnaById(rel.partnerId);
+                  const partner = getRoleDnaById(rel.partnerId, lang);
                   return `
                     <div class="bbox-partner-item">
-                      <strong>${escapeHtml(rel.relationTitle)} — ${escapeHtml(partner.titleAr)}</strong>
+                      <strong>${escapeHtml(rel.relationTitle)} — ${escapeHtml(en ? partner.titleEn : partner.titleAr)}</strong>
                       <p>${escapeHtml(rel.coordinationRule)}</p>
                     </div>
                   `;
@@ -412,15 +471,15 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
               (dec) => `
               <div class="bbox-decision-card">
                 <div class="bbox-dec-sit">${escapeHtml(dec.situation)}</div>
-                <div class="bbox-dec-bad"><strong>الخطأ الشائع:</strong> ${escapeHtml(dec.mistake)}</div>
-                <div class="bbox-dec-good"><strong>القرار الصحيح:</strong> ${escapeHtml(dec.correctDecision)}</div>
-                <div class="bbox-dec-why"><strong>لماذا ينجح:</strong> ${escapeHtml(dec.whyItWorks)}</div>
+                <div class="bbox-dec-bad"><strong>${en ? 'Common Mistake:' : 'الخطأ الشائع:'}</strong> ${escapeHtml(dec.mistake)}</div>
+                <div class="bbox-dec-good"><strong>${en ? 'Correct Decision:' : 'القرار الصحيح:'}</strong> ${escapeHtml(dec.correctDecision)}</div>
+                <div class="bbox-dec-why"><strong>${en ? 'Why It Works:' : 'لماذا ينجح:'}</strong> ${escapeHtml(dec.whyItWorks)}</div>
               </div>
             `
             )
             .join('')}
           <div class="bbox-info-box">
-            <h4>أخطاء يجب تجنّبها</h4>
+            <h4>${en ? 'Mistakes to Avoid' : 'أخطاء يجب تجنّبها'}</h4>
             <ul>${role.commonMistakes.map((m) => `<li>${escapeHtml(m)}</li>`).join('')}</ul>
           </div>
         </div>
@@ -428,19 +487,24 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
     }
 
     // dnaSubTab === 'synergy'
-    const report = evaluateRolePairings(Array.from(activeSynergyRoles));
+    const catalog = getRoleDnaCatalog(lang);
+    const report = evaluateRolePairings(Array.from(activeSynergyRoles), lang);
     return `
       <div class="bbox-dna-section">
         <div class="bbox-info-box">
-          <h4>اختبر تركيبة الأدوار (قواعد كروية شفافة)</h4>
-          <p class="bbox-muted-copy">فعّل أو عطّل أي دور لمشاهدة التناغم الحقيقي أو التحذير التكتيكي المباشر دون أي نسب عشوائية.</p>
+          <h4>${en ? 'Test Role Combinations (Transparent Football Rules)' : 'اختبر تركيبة الأدوار (قواعد كروية شفافة)'}</h4>
+          <p class="bbox-muted-copy">${
+            en
+              ? 'Toggle any role to inspect real tactical synergy or structural warnings with zero fabricated percentages.'
+              : 'فعّل أو عطّل أي دور لمشاهدة التناغم الحقيقي أو التحذير التكتيكي المباشر دون أي نسب عشوائية.'
+          }</p>
           <div class="bbox-synergy-toggles">
-            ${ROLE_DNA_CATALOG.map((r) => {
+            ${catalog.map((r) => {
               const checked = activeSynergyRoles.has(r.id);
               return `
                 <button type="button" class="bbox-syn-toggle ${checked ? 'is-on' : ''}" data-syn-role="${r.id}" aria-pressed="${checked}">
                   <span class="bbox-code" dir="ltr">${escapeHtml(r.code)}</span>
-                  <span>${escapeHtml(r.titleAr)}</span>
+                  <span>${escapeHtml(en ? r.titleEn : r.titleAr)}</span>
                 </button>
               `;
             }).join('')}
@@ -448,17 +512,17 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
         </div>
 
         <div class="bbox-rule-group">
-          <h4 class="bbox-rule-head-gold">نقاط التناغم (${report.synergies.length})</h4>
+          <h4 class="bbox-rule-head-gold">${en ? `Synergy Points (${report.synergies.length})` : `نقاط التناغم (${report.synergies.length})`}</h4>
           ${
             report.synergies.length === 0
-              ? '<p class="bbox-muted-copy">فعّل دورين مترابطين على الأقل لإظهار علاقات التناغم التكتيكي.</p>'
+              ? `<p class="bbox-muted-copy">${en ? 'Enable at least two linked roles to reveal tactical synergies.' : 'فعّل دورين مترابطين على الأقل لإظهار علاقات التناغم التكتيكي.'}</p>`
               : report.synergies
                   .map(
                     (s) => `
                   <div class="bbox-rule-card is-synergy">
                     <strong>${escapeHtml(s.title)}</strong>
                     <p>${escapeHtml(s.explanation)}</p>
-                    <div class="bbox-rule-adj">توجيه عملي: ${escapeHtml(s.tacticalAdjustment)}</div>
+                    <div class="bbox-rule-adj">${en ? 'Practical cue:' : 'توجيه عملي:'} ${escapeHtml(s.tacticalAdjustment)}</div>
                   </div>
                 `
                   )
@@ -467,17 +531,17 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
         </div>
 
         <div class="bbox-rule-group">
-          <h4 class="bbox-rule-head-red">تحذيرات تكتيكية (${report.warnings.length})</h4>
+          <h4 class="bbox-rule-head-red">${en ? `Tactical Warnings (${report.warnings.length})` : `تحذيرات تكتيكية (${report.warnings.length})`}</h4>
           ${
             report.warnings.length === 0
-              ? '<p class="bbox-muted-copy">لا توجد فجوات بنيوية واضحة في هذه التركيبة المتوازنة.</p>'
+              ? `<p class="bbox-muted-copy">${en ? 'No obvious structural gaps detected in this balanced combination.' : 'لا توجد فجوات بنيوية واضحة في هذه التركيبة المتوازنة.'}</p>`
               : report.warnings
                   .map(
                     (w) => `
                   <div class="bbox-rule-card is-warning">
                     <strong>${escapeHtml(w.title)}</strong>
                     <p>${escapeHtml(w.explanation)}</p>
-                    <div class="bbox-rule-adj">التعديل المقترح: ${escapeHtml(w.tacticalAdjustment)}</div>
+                    <div class="bbox-rule-adj">${en ? 'Suggested adjustment:' : 'التعديل المقترح:'} ${escapeHtml(w.tacticalAdjustment)}</div>
                   </div>
                 `
                   )
@@ -489,16 +553,20 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
   }
 
   function renderDnaStep(): void {
-    const role = getRoleDnaById(selectedRoleId);
+    const lang = getLang();
+    const en = lang === 'en';
+    const catalog = getRoleDnaCatalog(lang);
+    const role = getRoleDnaById(selectedRoleId, lang);
+    const arrowChar = en ? '→' : '←';
     bodyEl.innerHTML = `
       <div class="bbox-split">
         <div class="bbox-stage-col">
-          <div class="bbox-role-selector" role="group" aria-label="اختيار الدور التكتيكي">
-            ${ROLE_DNA_CATALOG.map(
+          <div class="bbox-role-selector" role="group" aria-label="${en ? 'Select tactical role' : 'اختيار الدور التكتيكي'}">
+            ${catalog.map(
               (r) => `
               <button type="button" class="bbox-role-btn ${r.id === selectedRoleId ? 'active' : ''}" data-role-pick="${r.id}">
                 <span class="bbox-code" dir="ltr">${escapeHtml(r.code)}</span>
-                <strong>${escapeHtml(r.titleAr)}</strong>
+                <strong>${escapeHtml(en ? r.titleEn : r.titleAr)}</strong>
               </button>
             `
             ).join('')}
@@ -509,9 +577,9 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
           </div>
 
           <div class="bbox-legend-bar">
-            <span><i class="bbox-dot-gold"></i> منطقة مفضلة</span>
-            <span><i class="bbox-dot-cond"></i> إرشاد مشروط</span>
-            <span><i class="bbox-dot-red"></i> مخاطرة عالية</span>
+            <span><i class="bbox-dot-gold"></i> ${en ? 'Preferred Zone' : 'منطقة مفضلة'}</span>
+            <span><i class="bbox-dot-cond"></i> ${en ? 'Conditional Guide' : 'إرشاد مشروط'}</span>
+            <span><i class="bbox-dot-red"></i> ${en ? 'High Risk' : 'مخاطرة عالية'}</span>
           </div>
         </div>
 
@@ -520,24 +588,24 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
             <div class="bbox-role-hero-top">
               <span class="bbox-code-lg" dir="ltr">${escapeHtml(role.code)}</span>
               <div>
-                <h3>${escapeHtml(role.titleAr)}</h3>
-                <div class="bbox-role-en" dir="ltr">${escapeHtml(role.titleEn)} • 2-2-1</div>
+                <h3>${escapeHtml(en ? role.titleEn : role.titleAr)}</h3>
+                <div class="bbox-role-en" dir="ltr">${escapeHtml(en ? `${role.code} • 2-2-1` : `${role.titleEn} • 2-2-1`)}</div>
               </div>
             </div>
             <p class="bbox-role-identity">${escapeHtml(role.identityLine)}</p>
           </div>
 
           <div class="bbox-subtabs" role="tablist">
-            <button type="button" class="bbox-subtab ${dnaSubTab === 'duties' ? 'active' : ''}" data-dna-tab="duties">الواجبات والضغط</button>
-            <button type="button" class="bbox-subtab ${dnaSubTab === 'decisions' ? 'active' : ''}" data-dna-tab="decisions">القرارات والشركاء</button>
-            <button type="button" class="bbox-subtab ${dnaSubTab === 'synergy' ? 'active' : ''}" data-dna-tab="synergy">التكامل والتحذيرات</button>
+            <button type="button" class="bbox-subtab ${dnaSubTab === 'duties' ? 'active' : ''}" data-dna-tab="duties">${en ? 'Duties & Press' : 'الواجبات والضغط'}</button>
+            <button type="button" class="bbox-subtab ${dnaSubTab === 'decisions' ? 'active' : ''}" data-dna-tab="decisions">${en ? 'Decisions & Links' : 'القرارات والشركاء'}</button>
+            <button type="button" class="bbox-subtab ${dnaSubTab === 'synergy' ? 'active' : ''}" data-dna-tab="synergy">${en ? 'Synergy & Alerts' : 'التكامل والتحذيرات'}</button>
           </div>
 
           <div id="bboxDnaSubBody">${renderDnaSubContent()}</div>
 
           <div class="bbox-cta-bar">
             <button type="button" id="bboxStartCinemaBtn" class="bbox-btn-gold">
-              ابدأ سينما الخطأ والإرجاع ←
+              ${en ? `Start Mistake & Rewind Cinema ${arrowChar}` : `ابدأ سينما الخطأ والإرجاع ${arrowChar}`}
             </button>
           </div>
         </div>
@@ -551,9 +619,9 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
         selectedRoleId = btn.dataset.rolePick as BlackBoxRoleId;
         // Align default scenario with chosen role for a unified narrative
         if (selectedRoleId === 'anchor') {
-          scenario = getBlackBoxScenarioById('defensive_cover_space');
+          scenario = getBlackBoxScenarioById('defensive_cover_space', getLang());
         } else if (selectedRoleId === 'buildup_libero' || selectedRoleId === 'inverted_winger') {
-          scenario = getBlackBoxScenarioById('buildup_under_pressure');
+          scenario = getBlackBoxScenarioById('buildup_under_pressure', getLang());
         }
         renderDnaStep();
       });
@@ -702,7 +770,7 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
     `;
 
     return `
-      ${buildObsidianPitchBaseSvg(svgUid)}
+      ${buildObsidianPitchBaseSvg(svgUid, isEn())}
       ${trianglesHtml}
       ${zonesHtml}
       ${arrowsHtml}
@@ -713,6 +781,7 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
   }
 
   function syncAudioStrip(audioState: NarratorAudioState): void {
+    const en = isEn();
     const muteBtn = bodyEl.querySelector('#bboxAudioMuteBtn') as HTMLButtonElement | null;
     const speechBtn = bodyEl.querySelector('#bboxAudioSpeechBtn') as HTMLButtonElement | null;
     const musicBtn = bodyEl.querySelector('#bboxAudioMusicBtn') as HTMLButtonElement | null;
@@ -720,7 +789,13 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
     const statusEl = bodyEl.querySelector('#bboxAudioStatus') as HTMLElement | null;
     if (!muteBtn) return;
 
-    muteBtn.textContent = audioState.muted ? '🔇 صامت' : '🔊 الصوت';
+    muteBtn.textContent = audioState.muted
+      ? en
+        ? '🔇 Muted'
+        : '🔇 صامت'
+      : en
+        ? '🔊 Audio'
+        : '🔊 الصوت';
     muteBtn.setAttribute('aria-pressed', audioState.muted ? 'true' : 'false');
     muteBtn.classList.toggle('is-muted', audioState.muted);
 
@@ -738,30 +813,49 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
     if (statusEl) {
       statusEl.setAttribute('data-playback-mode', audioState.playbackMode);
       if (audioState.muted) {
-        statusEl.textContent = '🔇 الصوت مكتوم — الشرح النصي المتزامن يعمل بالكامل.';
+        statusEl.textContent = en
+          ? '🔇 Audio muted — synchronized text captions are active.'
+          : '🔇 الصوت مكتوم — الشرح النصي المتزامن يعمل بالكامل.';
       } else if (!audioState.speechEnabled) {
-        statusEl.textContent = '📄 التعليق الصوتي متوقّف — وضع الشرح النصي فقط.';
+        statusEl.textContent = en
+          ? '📄 Voiceover paused — text commentary mode active.'
+          : '📄 التعليق الصوتي متوقّف — وضع الشرح النصي فقط.';
       } else if (audioState.playbackMode === 'audio' && audioState.isSpeaking) {
-        statusEl.textContent = '🎙️ التعليق الصوتي المسجّل يعمل الآن...';
+        statusEl.textContent = en
+          ? '🎙️ Playing recorded tactical narration...'
+          : '🎙️ التعليق الصوتي المسجّل يعمل الآن...';
       } else if (audioState.playbackMode === 'paused') {
-        statusEl.textContent = '⏸ التعليق الصوتي المسجّل متوقّف مؤقتاً.';
+        statusEl.textContent = en
+          ? '⏸ Recorded narration paused.'
+          : '⏸ التعليق الصوتي المسجّل متوقّف مؤقتاً.';
       } else if (audioState.playbackMode === 'text-fallback') {
         if (audioState.fallbackReason === 'autoplay_blocked') {
-          statusEl.textContent = '📄 اضغط تشغيل لتفعيل التعليق الصوتي — الشرح النصي معروض حالياً.';
+          statusEl.textContent = en
+            ? '📄 Press Play to enable voiceover — synchronized captions shown below.'
+            : '📄 اضغط تشغيل لتفعيل التعليق الصوتي — الشرح النصي معروض حالياً.';
         } else if (audioState.fallbackReason === 'playback_error') {
-          statusEl.textContent = '📄 تعذّر تشغيل الملف الصوتي — تم التحويل تلقائياً للشرح النصي.';
+          statusEl.textContent = en
+            ? '📄 Audio file unavailable — switched to synchronized text captions.'
+            : '📄 تعذّر تشغيل الملف الصوتي — تم التحويل تلقائياً للشرح النصي.';
         } else {
-          statusEl.textContent = '📄 وضع الشرح النصي فقط — التسجيل الصوتي لهذا المقطع غير متوفر حالياً.';
+          statusEl.textContent = en
+            ? '📄 Text-only mode — recorded audio clip for this segment is unavailable.'
+            : '📄 وضع الشرح النصي فقط — التسجيل الصوتي لهذا المقطع غير متوفر حالياً.';
         }
       } else if (audioState.hasAvailableAudioClips) {
-        statusEl.textContent = '🎙️ التعليق الصوتي المسجّل جاهز — يعمل تلقائياً عند التشغيل.';
+        statusEl.textContent = en
+          ? '🎙️ Recorded voiceover ready — plays automatically on start.'
+          : '🎙️ التعليق الصوتي المسجّل جاهز — يعمل تلقائياً عند التشغيل.';
       } else {
-        statusEl.textContent = '📄 وضع الشرح النصي فقط — لا توجد تسجيلات صوتية مضافة بعد في حزمة التعليق.';
+        statusEl.textContent = en
+          ? '📄 Text-only mode — no voiceover recordings added yet.'
+          : '📄 وضع الشرح النصي فقط — لا توجد تسجيلات صوتية مضافة بعد في حزمة التعليق.';
       }
     }
   }
 
   function paintCinemaFrame(sample: CinemaTimelineSample, allowSpeechTrigger: boolean): void {
+    const en = isEn();
     lastSample = sample;
     const svg = bodyEl.querySelector('#bboxCinemaSvg') as SVGSVGElement | null;
     if (svg) {
@@ -777,7 +871,7 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
     const playBtn = bodyEl.querySelector('#bboxCinemaPlayBtn') as HTMLButtonElement | null;
 
     if (phaseBadge) {
-      phaseBadge.textContent = PHASE_LABELS[sample.phase];
+      phaseBadge.textContent = getPhaseLabel(sample.phase, en);
       phaseBadge.className = `bbox-hud-phase is-${sample.emphasis}`;
     }
     if (timecodeEl) {
@@ -797,7 +891,13 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
       scrubEl.value = String(Math.round(sample.globalProgress * 1000));
     }
     if (playBtn) {
-      playBtn.textContent = isPlaying ? '⏸ إيقاف مؤقت' : '▶ تشغيل السيناريو';
+      playBtn.textContent = isPlaying
+        ? en
+          ? '⏸ Pause'
+          : '⏸ إيقاف مؤقت'
+        : en
+          ? '▶ Play Scenario'
+          : '▶ تشغيل السيناريو';
     }
 
     bodyEl.querySelectorAll<HTMLButtonElement>('[data-chapter-phase]').forEach((btn) => {
@@ -879,10 +979,14 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
   }
 
   function renderCinemaStep(): void {
+    const lang = getLang();
+    const en = lang === 'en';
+    const scenarios = getBlackBoxScenarios(lang);
     const initialSample = sampleBlackBoxTimeline(scenario, timelineElapsedMs);
+    const arrowChar = en ? '→' : '←';
     bodyEl.innerHTML = `
-      <div class="bbox-scenario-bar" role="group" aria-label="اختيار السيناريو التكتيكي">
-        ${BLACK_BOX_SCENARIOS.map((sc, idx) => {
+      <div class="bbox-scenario-bar" role="group" aria-label="${en ? 'Select tactical scenario' : 'اختيار السيناريو التكتيكي'}">
+        ${scenarios.map((sc, idx) => {
           const done = completedScenarioIds.has(sc.id);
           return `
             <button type="button" class="bbox-scenario-btn ${sc.id === scenario.id ? 'active' : ''}" data-sc-pick="${sc.id}">
@@ -897,21 +1001,21 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
       <div class="bbox-split">
         <div class="bbox-stage-col">
           <div class="bbox-cinema-hud">
-            <span id="bboxHudPhase" class="bbox-hud-phase is-${initialSample.emphasis}">${PHASE_LABELS[initialSample.phase]}</span>
+            <span id="bboxHudPhase" class="bbox-hud-phase is-${initialSample.emphasis}">${getPhaseLabel(initialSample.phase, en)}</span>
             <span id="bboxHudTime" class="bbox-hud-time" dir="ltr">${initialSample.displaySeconds.toFixed(1)}s</span>
           </div>
 
           <div class="bbox-pitch-frame">
-            <svg id="bboxCinemaSvg" class="bbox-pitch-svg" viewBox="0 0 ${SVG_W} ${SVG_H}" role="img" aria-label="مسرح سينما الإرجاع التكتيكي"></svg>
+            <svg id="bboxCinemaSvg" class="bbox-pitch-svg" viewBox="0 0 ${SVG_W} ${SVG_H}" role="img" aria-label="${en ? 'Tactical rewind cinema stage' : 'مسرح سينما الإرجاع التكتيكي'}"></svg>
             <div id="bboxFreezeCallout" class="bbox-freeze-banner hidden" role="status"></div>
           </div>
 
-          <div class="bbox-chapters" role="group" aria-label="مراحل السيناريو">
+          <div class="bbox-chapters" role="group" aria-label="${en ? 'Scenario phases' : 'مراحل السيناريو'}">
             ${(['setup', 'error', 'freeze', 'rewind', 'correct'] as const)
               .map(
                 (ph) => `
               <button type="button" class="bbox-chapter-btn ${initialSample.phase === ph ? 'active' : ''}" data-chapter-phase="${ph}">
-                ${PHASE_LABELS[ph]}
+                ${getPhaseLabel(ph, en)}
               </button>
             `
               )
@@ -919,43 +1023,43 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
           </div>
 
           <div class="bbox-scrub-wrap">
-            <input id="bboxCinemaScrub" class="bbox-scrub-range" type="range" min="0" max="1000" step="1" value="${Math.round(initialSample.globalProgress * 1000)}" aria-label="شريط الزمن التكتيكي" />
+            <input id="bboxCinemaScrub" class="bbox-scrub-range" type="range" min="0" max="1000" step="1" value="${Math.round(initialSample.globalProgress * 1000)}" aria-label="${en ? 'Tactical timeline scrubber' : 'شريط الزمن التكتيكي'}" />
           </div>
 
           <div class="bbox-playback-row">
-            <button type="button" id="bboxCinemaPlayBtn" class="bbox-btn-gold">▶ تشغيل السيناريو</button>
-            <button type="button" id="bboxCinemaRewindBtn" class="bbox-btn-secondary">◀◀ إرجاع الزمن</button>
-            <button type="button" id="bboxCinemaRestartBtn" class="bbox-btn-secondary">↺ إعادة</button>
+            <button type="button" id="bboxCinemaPlayBtn" class="bbox-btn-gold">${en ? '▶ Play Scenario' : '▶ تشغيل السيناريو'}</button>
+            <button type="button" id="bboxCinemaRewindBtn" class="bbox-btn-secondary">${en ? '◀◀ Rewind' : '◀◀ إرجاع الزمن'}</button>
+            <button type="button" id="bboxCinemaRestartBtn" class="bbox-btn-secondary">${en ? '↺ Restart' : '↺ إعادة'}</button>
           </div>
         </div>
 
         <div class="bbox-panel-col">
           <div class="bbox-narrator-card">
             <div class="bbox-narrator-top">
-              <span class="bbox-tag-label">المحلل التكتيكي • التوجيه المتزامن</span>
+              <span class="bbox-tag-label">${en ? 'Tactical Analyst • Synchronized Brief' : 'المحلل التكتيكي • التوجيه المتزامن'}</span>
               <h3 id="bboxNarHeading">${escapeHtml(initialSample.segment.heading)}</h3>
             </div>
             <p id="bboxNarScript" class="bbox-nar-script">${escapeHtml(initialSample.segment.spokenScript)}</p>
             <div class="bbox-nar-grid">
               <div class="bbox-nar-pill">
-                <span>المحفّز المشروط</span>
+                <span>${en ? 'Conditional Trigger' : 'المحفّز المشروط'}</span>
                 <p id="bboxNarTrigger">${escapeHtml(initialSample.segment.trigger)}</p>
               </div>
               <div class="bbox-nar-pill">
-                <span>لماذا ينجح هذا القرار</span>
+                <span>${en ? 'Why This Decision Works' : 'لماذا ينجح هذا القرار'}</span>
                 <p id="bboxNarWhy">${escapeHtml(initialSample.segment.why)}</p>
               </div>
             </div>
           </div>
 
-          <div class="bbox-audio-box" role="region" aria-label="التحكم بالتعليق الصوتي المسجّل">
+          <div class="bbox-audio-box" role="region" aria-label="${en ? 'Recorded voiceover controls' : 'التحكم بالتعليق الصوتي المسجّل'}">
             <div class="bbox-audio-controls">
-              <button type="button" id="bboxAudioMuteBtn" class="bbox-audio-btn">🔊 الصوت</button>
-              <button type="button" id="bboxAudioSpeechBtn" class="bbox-audio-btn active">التعليق الصوتي</button>
-              <button type="button" id="bboxAudioMusicBtn" class="bbox-audio-btn">موسيقى هادئة</button>
+              <button type="button" id="bboxAudioMuteBtn" class="bbox-audio-btn">${en ? '🔊 Audio' : '🔊 الصوت'}</button>
+              <button type="button" id="bboxAudioSpeechBtn" class="bbox-audio-btn active">${en ? 'Voiceover' : 'التعليق الصوتي'}</button>
+              <button type="button" id="bboxAudioMusicBtn" class="bbox-audio-btn">${en ? 'Ambient Music' : 'موسيقى هادئة'}</button>
               <label class="bbox-vol-wrap">
-                <span>المستوى</span>
-                <input id="bboxAudioVolRange" type="range" min="0" max="100" step="5" value="85" aria-label="مستوى الصوت" />
+                <span>${en ? 'Volume' : 'المستوى'}</span>
+                <input id="bboxAudioVolRange" type="range" min="0" max="100" step="5" value="85" aria-label="${en ? 'Audio volume' : 'مستوى الصوت'}" />
               </label>
             </div>
             <div id="bboxAudioStatus" class="bbox-audio-status"></div>
@@ -963,7 +1067,7 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
 
           <div class="bbox-cta-bar">
             <button type="button" id="bboxGoChallengeBtn" class="bbox-btn-gold">
-              اختبر قرارك في التحدّي التفاعلي ←
+              ${en ? `Test Your Decision in the Challenge ${arrowChar}` : `اختبر قرارك في التحدّي التفاعلي ${arrowChar}`}
             </button>
           </div>
         </div>
@@ -1161,7 +1265,7 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
     `;
 
     return `
-      ${buildObsidianPitchBaseSvg(svgUid)}
+      ${buildObsidianPitchBaseSvg(svgUid, isEn())}
       ${zonesHtml}
       ${guideArrowHtml}
       ${oppHtml}
@@ -1188,13 +1292,17 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
   }
 
   function renderChallengeStep(): void {
+    const lang = getLang();
+    const en = lang === 'en';
+    const scenarios = getBlackBoxScenarios(lang);
     const ch = scenario.challenge;
-    const otherScenario = BLACK_BOX_SCENARIOS.find((s) => s.id !== scenario.id) || BLACK_BOX_SCENARIOS[0];
-    const allCompleted = completedScenarioIds.size >= BLACK_BOX_SCENARIOS.length;
+    const otherScenario = scenarios.find((s) => s.id !== scenario.id) || scenarios[0];
+    const allCompleted = completedScenarioIds.size >= scenarios.length;
+    const arrowChar = en ? '→' : '←';
 
     bodyEl.innerHTML = `
-      <div class="bbox-scenario-bar" role="group" aria-label="اختيار السيناريو">
-        ${BLACK_BOX_SCENARIOS.map((sc, idx) => {
+      <div class="bbox-scenario-bar" role="group" aria-label="${en ? 'Select scenario' : 'اختيار السيناريو'}">
+        ${scenarios.map((sc, idx) => {
           const done = completedScenarioIds.has(sc.id);
           return `
             <button type="button" class="bbox-scenario-btn ${sc.id === scenario.id ? 'active' : ''}" data-sc-pick="${sc.id}">
@@ -1209,28 +1317,28 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
       <div class="bbox-split">
         <div class="bbox-stage-col">
           <div class="bbox-cinema-hud">
-            <span class="bbox-hud-phase is-correct">تحدّي القرار التفاعلي</span>
-            <span class="bbox-hud-hint">اسحب اللاعب الذهبي أو اضغط منطقة</span>
+            <span class="bbox-hud-phase is-correct">${en ? 'Interactive Decision Challenge' : 'تحدّي القرار التفاعلي'}</span>
+            <span class="bbox-hud-hint">${en ? 'Drag the gold player or tap a zone' : 'اسحب اللاعب الذهبي أو اضغط منطقة'}</span>
           </div>
 
           <div class="bbox-pitch-frame bbox-pitch-interactive">
-            <svg id="bboxChallengeSvg" class="bbox-pitch-svg" viewBox="0 0 ${SVG_W} ${SVG_H}" role="application" aria-label="ملعب التحدّي التكتيكي التفاعلي"></svg>
+            <svg id="bboxChallengeSvg" class="bbox-pitch-svg" viewBox="0 0 ${SVG_W} ${SVG_H}" role="application" aria-label="${en ? 'Interactive tactical challenge pitch' : 'ملعب التحدّي التكتيكي التفاعلي'}"></svg>
           </div>
         </div>
 
         <div class="bbox-panel-col">
           <div class="bbox-challenge-card">
-            <span class="bbox-tag-label">الموقف التكتيكي</span>
+            <span class="bbox-tag-label">${en ? 'Tactical Situation' : 'الموقف التكتيكي'}</span>
             <h3>${escapeHtml(ch.promptTitle)}</h3>
             <p class="bbox-challenge-desc">${escapeHtml(ch.promptInstruction)}</p>
 
-            <div class="bbox-zone-buttons" role="group" aria-label="خيارات التمركز السريعة">
+            <div class="bbox-zone-buttons" role="group" aria-label="${en ? 'Quick positioning options' : 'خيارات التمركز السريعة'}">
               ${ch.candidateZones
                 .map(
                   (z) => `
                 <button type="button" class="bbox-zone-choice-btn" data-choice-zone="${escapeHtml(z.id)}" data-zx="${z.x}" data-zy="${z.y}">
                   <span>${escapeHtml(z.label)}</span>
-                  <span class="bbox-zone-arrow" aria-hidden="true">←</span>
+                  <span class="bbox-zone-arrow" aria-hidden="true">${arrowChar}</span>
                 </button>
               `
                 )
@@ -1242,24 +1350,28 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
             challengeResult
               ? `
             <div id="bboxChallengeFeedback" class="bbox-feedback-card ${challengeResult.isCorrect ? 'is-correct' : 'is-mistake'}" role="status" aria-live="polite">
-              <div class="bbox-fb-badge">${challengeResult.isCorrect ? '✓ قرار صحيح' : '✕ قرار مكشوف'}</div>
+              <div class="bbox-fb-badge">${challengeResult.isCorrect ? (en ? '✓ Correct Decision' : '✓ قرار صحيح') : (en ? '✕ Exposed Decision' : '✕ قرار مكشوف')}</div>
               <h4>${escapeHtml(challengeResult.headline)}</h4>
               <p>${escapeHtml(challengeResult.explanation)}</p>
               <div class="bbox-fb-actions">
                 ${
                   !challengeResult.isCorrect
-                    ? `<button type="button" id="bboxRetryChallengeBtn" class="bbox-btn-gold">إعادة المحاولة</button>`
+                    ? `<button type="button" id="bboxRetryChallengeBtn" class="bbox-btn-gold">${en ? 'Try Again' : 'إعادة المحاولة'}</button>`
                     : !allCompleted
-                      ? `<button type="button" id="bboxNextScenarioBtn" class="bbox-btn-gold">السيناريو التالي: ${escapeHtml(otherScenario.title)} ←</button>`
+                      ? `<button type="button" id="bboxNextScenarioBtn" class="bbox-btn-gold">${en ? `Next Scenario: ${escapeHtml(otherScenario.title)} ${arrowChar}` : `السيناريو التالي: ${escapeHtml(otherScenario.title)} ${arrowChar}`}</button>`
                       : ''
                 }
-                <button type="button" id="bboxReplayCinemaBtn" class="bbox-btn-secondary">↺ إعادة مشاهدة السينما</button>
+                <button type="button" id="bboxReplayCinemaBtn" class="bbox-btn-secondary">${en ? '↺ Replay Cinema' : '↺ إعادة مشاهدة السينما'}</button>
               </div>
             </div>
           `
               : `
             <div class="bbox-hint-strip">
-              اسحب اللاعب المميّز باللون الذهبي مباشرة على الملعب أو اضغط أحد الخيارات أعلاه لتقييم قرارك فوراً.
+              ${
+                en
+                  ? 'Drag the gold-highlighted player directly on the pitch or tap an option above for instant tactical feedback.'
+                  : 'اسحب اللاعب المميّز باللون الذهبي مباشرة على الملعب أو اضغط أحد الخيارات أعلاه لتقييم قرارك فوراً.'
+              }
             </div>
           `
           }
@@ -1269,11 +1381,15 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
               ? `
             <div id="bboxCompletionCard" class="bbox-completion-card">
               <div class="bbox-kicker" dir="ltr">MISSION COMPLETE • MAYDAN BLACK BOX</div>
-              <h4>أتممت مسار الصندوق الأسود التكتيكي بنجاح</h4>
-              <p>أثبتّ إتقانك لمبدأَي الخروج بالكرة تحت الضغط وتغطية العمق الدفاعي في تشكيلة 2-2-1.</p>
+              <h4>${en ? 'Tactical Black Box Completed Successfully' : 'أتممت مسار الصندوق الأسود التكتيكي بنجاح'}</h4>
+              <p>${
+                en
+                  ? 'You demonstrated mastery of playing out under pressure and protecting defensive depth in a 2-2-1 shape.'
+                  : 'أثبتّ إتقانك لمبدأَي الخروج بالكرة تحت الضغط وتغطية العمق الدفاعي في تشكيلة 2-2-1.'
+              }</p>
               <div class="bbox-fb-actions">
-                <button type="button" id="bboxBackToDnaBtn" class="bbox-btn-gold">مراجعة Role DNA</button>
-                <button type="button" id="bboxRestartAllBtn" class="bbox-btn-secondary">إعادة السيناريو الأول</button>
+                <button type="button" id="bboxBackToDnaBtn" class="bbox-btn-gold">${en ? 'Review Role DNA' : 'مراجعة Role DNA'}</button>
+                <button type="button" id="bboxRestartAllBtn" class="bbox-btn-secondary">${en ? 'Replay First Scenario' : 'إعادة السيناريو الأول'}</button>
               </div>
             </div>
           `
@@ -1395,7 +1511,7 @@ export function openBlackBoxModal(opts: BlackBoxOpenOptions = {}): void {
 
     bodyEl.querySelector('#bboxRestartAllBtn')?.addEventListener('click', () => {
       narrator.unlockFromUserGesture();
-      scenario = getBlackBoxScenarioById('buildup_under_pressure');
+      scenario = getBlackBoxScenarioById('buildup_under_pressure', getLang());
       timelineElapsedMs = 0;
       lastSpokenPhase = null;
       step = 'cinema';

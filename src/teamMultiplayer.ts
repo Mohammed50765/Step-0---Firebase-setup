@@ -1,5 +1,6 @@
 import { clampNum, clampStr, normalizeUnicodeCodeText, sanitizeInviteCode } from './security';
 import { splitFairTeams, type MinimalPlayer } from './tacticsData';
+import type { AppLang } from './i18n';
 
 export const REPORT_COOLDOWN_MS = 45 * 60 * 1000; // 45 minutes between reports
 export const MAX_GOALS_PER_MATCH = 12;
@@ -61,20 +62,32 @@ export function extractJoinCodeFromQrPayload(rawPayload: unknown): string {
 /**
  * Builds a clean Arabic WhatsApp team invite message with team name, code, and direct join link.
  */
-export function buildWhatsAppTeamInvite(input: {
-  teamName: string;
-  inviteCode: string;
-  shareUrl: string;
-}): { text: string; waUrl: string } {
-  const teamName = clampStr(input.teamName || 'فريق السداسي', 80) || 'فريق السداسي';
+export function buildWhatsAppTeamInvite(
+  input: {
+    teamName: string;
+    inviteCode: string;
+    shareUrl: string;
+  },
+  lang: AppLang = 'ar'
+): { text: string; waUrl: string } {
+  const en = lang === 'en';
+  const fallbackTeam = en ? '6-a-Side Squad' : 'فريق السداسي';
+  const teamName = clampStr(input.teamName || fallbackTeam, 80) || fallbackTeam;
   const code = normalizeJoinCode(input.inviteCode) || String(input.inviteCode || '').trim().toUpperCase();
   const url = String(input.shareUrl || '').trim();
-  const lines = [
-    `⚽ *دعوة للانضمام إلى فريق «${teamName}» في ميدان 6v6*`,
-    code ? `🔑 كود الانضمام: *${code}*` : '',
-    url ? `🔗 رابط الانضمام المباشر:\n${url}` : '',
-    'سجّل بحساب Google وانضم معنا مباشرة للتشكيلة والقطّة وتقارير المباريات! 🏆',
-  ].filter(Boolean);
+  const lines = en
+    ? [
+        `⚽ *Join "${teamName}" on MAYDAN 6v6*`,
+        code ? `🔑 Invite Code: *${code}*` : '',
+        url ? `🔗 Direct Join Link:\n${url}` : '',
+        'Sign in with Google and join our lineup, pitch split, and match reports! 🏆',
+      ].filter(Boolean)
+    : [
+        `⚽ *دعوة للانضمام إلى فريق «${teamName}» في ميدان 6v6*`,
+        code ? `🔑 كود الانضمام: *${code}*` : '',
+        url ? `🔗 رابط الانضمام المباشر:\n${url}` : '',
+        'سجّل بحساب Google وانضم معنا مباشرة للتشكيلة والقطّة وتقارير المباريات! 🏆',
+      ].filter(Boolean);
   const text = lines.join('\n');
   return {
     text,
@@ -228,14 +241,18 @@ export interface ReportGuardResult {
  * 1) 45-minute cooldown between reports by the same player.
  * 2) Realistic per-match caps: max 12 goals, max 12 assists, 1..180 minutes.
  */
-export function evaluateReportSubmissionGuard(input: {
-  goals: unknown;
-  assists: unknown;
-  minutes: unknown;
-  goalsConceded?: unknown;
-  lastReportAtMs?: number | null;
-  nowMs?: number;
-}): ReportGuardResult {
+export function evaluateReportSubmissionGuard(
+  input: {
+    goals: unknown;
+    assists: unknown;
+    minutes: unknown;
+    goalsConceded?: unknown;
+    lastReportAtMs?: number | null;
+    nowMs?: number;
+  },
+  lang: AppLang = 'ar'
+): ReportGuardResult {
+  const en = lang === 'en';
   const nowMs = typeof input.nowMs === 'number' && Number.isFinite(input.nowMs) ? input.nowMs : Date.now();
   const rawGoals = Number(input.goals ?? 0);
   const rawAssists = Number(input.assists ?? 0);
@@ -251,14 +268,18 @@ export function evaluateReportSubmissionGuard(input: {
   if (Number.isFinite(rawGoals) && rawGoals > MAX_GOALS_PER_MATCH) {
     return {
       allowed: false,
-      errorAr: `الحد الأقصى الواقعي للأهداف في المباراة الواحدة هو ${MAX_GOALS_PER_MATCH} هدفاً.`,
+      errorAr: en
+        ? `Realistic limit is ${MAX_GOALS_PER_MATCH} goals per match.`
+        : `الحد الأقصى الواقعي للأهداف في المباراة الواحدة هو ${MAX_GOALS_PER_MATCH} هدفاً.`,
       sanitized,
     };
   }
   if (Number.isFinite(rawAssists) && rawAssists > MAX_ASSISTS_PER_MATCH) {
     return {
       allowed: false,
-      errorAr: `الحد الأقصى الواقعي للتمريرات الحاسمة في المباراة الواحدة هو ${MAX_ASSISTS_PER_MATCH} تمريرة.`,
+      errorAr: en
+        ? `Realistic limit is ${MAX_ASSISTS_PER_MATCH} assists per match.`
+        : `الحد الأقصى الواقعي للتمريرات الحاسمة في المباراة الواحدة هو ${MAX_ASSISTS_PER_MATCH} تمريرة.`,
       sanitized,
     };
   }
@@ -270,7 +291,9 @@ export function evaluateReportSubmissionGuard(input: {
     return {
       allowed: false,
       remainingMinutes,
-      errorAr: `حماية نقاط الخبرة: يمكنك إرسال تقرير مباراة جديد بعد ${remainingMinutes} دقيقة (فاصل 45 دقيقة بين التقارير).`,
+      errorAr: en
+        ? `XP Protection: you can submit a new match report in ${remainingMinutes} min (45-min cooldown between reports).`
+        : `حماية نقاط الخبرة: يمكنك إرسال تقرير مباراة جديد بعد ${remainingMinutes} دقيقة (فاصل 45 دقيقة بين التقارير).`,
       sanitized,
     };
   }
@@ -288,7 +311,8 @@ export function applyReportConfirmation(
     playerId?: string;
     confirmedByUids?: string[];
   },
-  confirmerUid: string
+  confirmerUid: string,
+  lang: AppLang = 'ar'
 ): {
   ok: boolean;
   errorAr?: string;
@@ -296,6 +320,7 @@ export function applyReportConfirmation(
   verified: boolean;
   alreadyConfirmed: boolean;
 } {
+  const en = lang === 'en';
   const uid = String(confirmerUid || '').trim();
   const prev = Array.isArray(report.confirmedByUids)
     ? Array.from(new Set(report.confirmedByUids.map(String).filter(Boolean)))
@@ -304,7 +329,7 @@ export function applyReportConfirmation(
   if (!uid) {
     return {
       ok: false,
-      errorAr: 'يرجى تسجيل الدخول لتأكيد تقرير زميلك.',
+      errorAr: en ? 'Sign in to confirm your teammate report.' : 'يرجى تسجيل الدخول لتأكيد تقرير زميلك.',
       confirmedByUids: prev,
       verified: prev.length > 0,
       alreadyConfirmed: false,
@@ -313,7 +338,9 @@ export function applyReportConfirmation(
   if (uid === String(report.ownerUid || '') || uid === String(report.playerId || '')) {
     return {
       ok: false,
-      errorAr: 'لا يمكنك تأكيد تقريرك الشخصي — يوثّقه أحد زملائك في الفريق 👍',
+      errorAr: en
+        ? 'You cannot confirm your own report — a teammate must verify it 👍'
+        : 'لا يمكنك تأكيد تقريرك الشخصي — يوثّقه أحد زملائك في الفريق 👍',
       confirmedByUids: prev,
       verified: prev.length > 0,
       alreadyConfirmed: false,
@@ -343,7 +370,8 @@ export function applyReportConfirmation(
 export function autoBalanceConfirmedAttendees(
   players: MinimalPlayer[],
   confirmedIds: string[],
-  teamName = 'فريق السداسي'
+  teamName?: string,
+  lang: AppLang = 'ar'
 ): {
   usedConfirmedOnly: boolean;
   teamA: Array<MinimalPlayer & { ovr: number; fatigued?: boolean }>;
@@ -353,13 +381,14 @@ export function autoBalanceConfirmedAttendees(
   diff: number;
   whatsappText: string;
 } {
+  const resolvedTeam = teamName || (lang === 'en' ? '6-a-Side Squad' : 'فريق السداسي');
   const confirmedSet = new Set((confirmedIds || []).filter(Boolean));
   const confirmedPlayers = (players || []).filter((p) => confirmedSet.has(String(p.id || '')));
   const useConfirmed = confirmedPlayers.length >= 2;
   const pool = useConfirmed
     ? confirmedPlayers
     : (players || []).filter((p) => p.availableStatus !== 'unavailable');
-  const split = splitFairTeams(pool, teamName);
+  const split = splitFairTeams(pool, resolvedTeam);
   return {
     usedConfirmedOnly: useConfirmed,
     teamA: split.gold,

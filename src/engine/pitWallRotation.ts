@@ -1,3 +1,4 @@
+import { translatePos, type AppLang } from '../i18n';
 import type { MinimalPlayer, MinimalReadinessLog } from '../tacticsData';
 import { clampNumber } from './tacticalGeometry';
 
@@ -15,6 +16,8 @@ export interface PitWallConfig {
   explicitStarterIds?: string[];
   /** Optional explicit substitute bench player IDs from Tactical Studio (preserves bench order) */
   explicitBenchIds?: string[];
+  /** Display language for generated copy & disclaimers (defaults to 'ar') */
+  lang?: AppLang;
 }
 
 export interface RotationPlayerSummary {
@@ -73,22 +76,25 @@ export interface PitWallRotationPlan {
 
 export const STYLE_META: Record<
   TacticalPlayStyle,
-  { labelAr: string; baseIntervalMin: number; pitchFatiguePerMin: number; benchRecoverPerMin: number }
+  { labelAr: string; labelEn: string; baseIntervalMin: number; pitchFatiguePerMin: number; benchRecoverPerMin: number }
 > = {
   high_press: {
     labelAr: 'ضغط عالٍ',
+    labelEn: 'High Press',
     baseIntervalMin: 8,
     pitchFatiguePerMin: 2.85,
     benchRecoverPerMin: 3.1,
   },
   balanced: {
     labelAr: 'متوازن',
+    labelEn: 'Balanced',
     baseIntervalMin: 11,
     pitchFatiguePerMin: 2.1,
     benchRecoverPerMin: 2.8,
   },
   counter: {
     labelAr: 'مرتدات وتنظيم',
+    labelEn: 'Compact & Counter',
     baseIntervalMin: 14,
     pitchFatiguePerMin: 1.7,
     benchRecoverPerMin: 2.6,
@@ -241,6 +247,8 @@ export function generatePitWallPlan(
   players: MinimalPlayer[],
   config: PitWallConfig
 ): PitWallRotationPlan {
+  const lang: AppLang = config.lang ?? 'ar';
+  const isEn = lang === 'en';
   const matchMinutes = Math.round(clampNumber(config.matchMinutes || 60, 1, 240));
   const startersCount = Math.round(clampNumber(config.startersCount || 6, 4, 11));
   const style: TacticalPlayStyle = STYLE_META[config.style] ? config.style : 'balanced';
@@ -255,8 +263,8 @@ export function generatePitWallPlan(
     if (p.availableStatus === 'unavailable' || unavailSet.has(p.id)) {
       excluded.push({
         id: p.id,
-        name: p.name || 'لاعب',
-        reasonAr: 'غير متاح في جلسة المباراة',
+        name: p.name || (isEn ? 'Player' : 'لاعب'),
+        reasonAr: isEn ? 'Unavailable for this match session' : 'غير متاح في جلسة المباراة',
       });
     } else {
       available.push(p);
@@ -280,8 +288,8 @@ export function generatePitWallPlan(
 
   const toSummary = (p: MinimalPlayer): RotationPlayerSummary => ({
     id: p.id,
-    name: p.name || 'لاعب',
-    primaryPos: p.primaryPos || 'وسط',
+    name: p.name || (isEn ? 'Player' : 'لاعب'),
+    primaryPos: p.primaryPos ? translatePos(p.primaryPos, lang) : (isEn ? 'Midfielder' : 'وسط'),
     isGk: isGoalkeeper(p),
     initialFatigue: getInitialFatigueFromReadiness(p.id, config.readinessLogs),
     plannedMinutes: 0,
@@ -411,11 +419,11 @@ export function generatePitWallPlan(
           outPlayerName: outP.name,
           inPlayerId: inP.id,
           inPlayerName: inP.name,
-          roleLabel: outP.primaryPos || 'ميدان',
+          roleLabel: outP.primaryPos || (isEn ? 'Outfield' : 'ميدان'),
           reasonAr:
             style === 'high_press'
-              ? 'تجديد نسق الضغط العالي وتوزيع الدقائق بعدالة'
-              : 'تدوير عادل للحفاظ على التوازن البدني',
+              ? (isEn ? 'Refresh high-press intensity & distribute minutes fairly' : 'تجديد نسق الضغط العالي وتوزيع الدقائق بعدالة')
+              : (isEn ? 'Fair rotation to maintain physical balance' : 'تدوير عادل للحفاظ على التوازن البدني'),
         });
 
         outP.stintMins = 0;
@@ -437,8 +445,8 @@ export function generatePitWallPlan(
       outPlayerName: startingGk.name,
       inPlayerId: gkBench[0].id,
       inPlayerName: gkBench[0].name,
-      roleLabel: 'حارس مرمى',
-      reasonAr: 'مناوبة عادلة لحراسة المرمى عند منتصف المباراة',
+      roleLabel: isEn ? 'Goalkeeper' : 'حارس مرمى',
+      reasonAr: isEn ? 'Fair goalkeeper rotation at halftime' : 'مناوبة عادلة لحراسة المرمى عند منتصف المباراة',
     });
   }
 
@@ -466,8 +474,9 @@ export function generatePitWallPlan(
     playerMinutes: calc.playerMinutes,
     fairnessSpreadMin: calc.fairnessSpreadMin,
     fatigueTracks: calc.fatigueTracks,
-    disclaimerAr:
-      'منحنى الإجهاد تقديري مبني على دقائق اللعب وأسلوب الضغط وفترات الراحة فقط — وليس قياساً فسيولوجياً أو طبياً.',
+    disclaimerAr: isEn
+      ? 'Estimated fatigue curve based solely on planned minutes, pressing style, and bench rest — not a physiological or medical measurement.'
+      : 'منحنى الإجهاد تقديري مبني على دقائق اللعب وأسلوب الضغط وفترات الراحة فقط — وليس قياساً فسيولوجياً أو طبياً.',
   };
 }
 
@@ -478,8 +487,10 @@ export function generatePitWallPlan(
 export function applyManualRotationEdit(
   plan: PitWallRotationPlan,
   eventId: string,
-  patch: { minute?: number; outPlayerId?: string; inPlayerId?: string }
+  patch: { minute?: number; outPlayerId?: string; inPlayerId?: string },
+  lang: AppLang = 'ar'
 ): PitWallRotationPlan {
+  const isEn = lang === 'en';
   const allPlayers = [...plan.starters, ...plan.bench];
   const byId = new Map(allPlayers.map((p) => [p.id, p]));
 
@@ -502,7 +513,7 @@ export function applyManualRotationEdit(
       inPlayerId: inP.id,
       inPlayerName: inP.name,
       roleLabel: outP.primaryPos || ev.roleLabel,
-      reasonAr: 'تعديل يدوي من الكابتن',
+      reasonAr: isEn ? 'Manual adjustment by Captain' : 'تعديل يدوي من الكابتن',
     };
   });
 

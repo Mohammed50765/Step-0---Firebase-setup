@@ -25,6 +25,9 @@ import {
   computeHeadToHead6v6,
   computeDuoChemistry,
   legacyPosToPosition6v6,
+  localizePositionInfo,
+  localizeTacticalRole,
+  localizeArchetype,
   type Position6v6,
   type ScoutAnswersMap,
   type ScoutEvaluationResult,
@@ -38,6 +41,15 @@ import {
   resolveShieldTierKey,
   getRoyalShieldMaterial,
 } from './royalCrystalShield';
+import {
+  getLang,
+  dirOf,
+  translateFoot,
+  translateStat6Short,
+  translateStat6Label,
+  LANG_CHANGED_EVENT,
+  type AppLang,
+} from './i18n';
 
 function esc(v: unknown): string {
   return String(v ?? '').replace(/[&<>"']/g, (c) => {
@@ -156,15 +168,34 @@ export function clearSavedScoutProgress(playerId?: string): void {
 }
 
 function ensureModalContainer(): HTMLElement {
+  const lang = getLang();
+  const dir = dirOf(lang);
   let modal = document.getElementById(MODAL_ID);
-  if (modal) return modal;
+  if (modal) {
+    modal.setAttribute('dir', dir);
+    modal.setAttribute(
+      'aria-label',
+      lang === 'en'
+        ? 'WELCOME TO MAYDAN — CREATE YOUR PLAYER CARD'
+        : 'أهلاً بك في ميدان — اصنع بطاقة لاعبك'
+    );
+    const boxEl = document.getElementById('maydanScoutDraftBox');
+    if (boxEl) boxEl.setAttribute('dir', dir);
+    return modal;
+  }
   modal = document.createElement('div');
   modal.id = MODAL_ID;
   modal.className = 'modal-bg hidden';
+  modal.setAttribute('dir', dir);
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
-  modal.setAttribute('aria-label', 'WELCOME TO MAYDAN — CREATE YOUR PLAYER CARD');
-  modal.innerHTML = `<div class="modal-box scout-draft-modal" id="maydanScoutDraftBox"></div>`;
+  modal.setAttribute(
+    'aria-label',
+    lang === 'en'
+      ? 'WELCOME TO MAYDAN — CREATE YOUR PLAYER CARD'
+      : 'أهلاً بك في ميدان — اصنع بطاقة لاعبك'
+  );
+  modal.innerHTML = `<div class="modal-box scout-draft-modal" id="maydanScoutDraftBox" dir="${dir}"></div>`;
   document.body.appendChild(modal);
   return modal;
 }
@@ -180,11 +211,13 @@ function buildLiveCrystalCardRevealHtml(params: {
   jersey: string;
   archetypeEn: string;
   archetypeAr: string;
-  roleNameAr: string;
+  roleName: string;
   stats6: Stats6;
   geometrySignature: ScoutEvaluationResult['tacticalRole']['geometrySignature'];
   signatureTraits: string[];
+  lang: AppLang;
 }): string {
+  const isEn = params.lang === 'en';
   const tierKey = resolveShieldTierKey(params.ovr);
   const mat = getRoyalShieldMaterial(tierKey);
   const interiorSvg = buildRoyalInteriorSvg(tierKey, params.geometrySignature)
@@ -200,14 +233,13 @@ function buildLiveCrystalCardRevealHtml(params: {
         .replace(/id="defPort/g, 'id="revealDefPort')
         .replace(/url\(#defPort/g, 'url(#revealDefPort')}</div>`;
 
-  const statsList = [
-    { lbl: 'سرعة PAC', val: params.stats6.PAC },
-    { lbl: 'مراوغة DRI', val: params.stats6.DRI },
-    { lbl: 'تسديد SHO', val: params.stats6.SHO },
-    { lbl: 'دفاع DEF', val: params.stats6.DEF },
-    { lbl: 'تمرير PAS', val: params.stats6.PAS },
-    { lbl: 'لياقة PHY', val: params.stats6.PHY },
-  ];
+  const statOrder: Array<keyof Stats6> = ['PAC', 'DRI', 'SHO', 'DEF', 'PAS', 'PHY'];
+  const statsList = statOrder.map((k) => ({
+    lbl: isEn
+      ? k
+      : `${translateStat6Short(k, 'ar')} ${k}`,
+    val: params.stats6[k],
+  }));
 
   const tierCssClass =
     tierKey === 'icon'
@@ -219,6 +251,12 @@ function buildLiveCrystalCardRevealHtml(params: {
           : tierKey === 'bronze'
             ? 'tier-bronze'
             : '';
+
+  const fallbackName = isEn ? 'MAYDAN Player' : 'لاعب ميدان';
+  const tierLabel = isEn ? mat.materialNameEn : mat.materialNameAr;
+  const archetypeDisplay = isEn
+    ? `<bdi dir="ltr">${esc(params.archetypeEn)}</bdi>`
+    : `<bdi dir="ltr">${esc(params.archetypeEn)}</bdi> • <bdi dir="rtl">${esc(params.archetypeAr)}</bdi>`;
 
   return `
     <div class="scout-reveal-card-stage">
@@ -232,10 +270,10 @@ function buildLiveCrystalCardRevealHtml(params: {
             <div class="shield-hero">
               <div class="shield-meta">
                 <div class="ovr">${params.ovr}</div>
-                <div class="form-arrow-pill form-flat">▬ مستقر</div>
+                <div class="form-arrow-pill form-flat">${isEn ? '▬ Steady' : '▬ مستقر'}</div>
                 <div class="shield-pos-tag">${esc(params.pos6v6)}</div>
                 <div class="shield-jersey-pill">#${esc(params.jersey || '10')}</div>
-                <div class="shield-tier-label">${esc(mat.materialNameAr)}</div>
+                <div class="shield-tier-label">${esc(tierLabel)}</div>
               </div>
               <div class="shield-portrait-halo" aria-hidden="true"></div>
               <div class="shield-portrait-wrap ${params.photo ? 'has-photo' : ''}">${portraitHtml}</div>
@@ -245,10 +283,10 @@ function buildLiveCrystalCardRevealHtml(params: {
 
             <div class="shield-nameplate">
               <div class="shield-name-row">
-                <div class="shield-player-name">${esc(params.playerName || 'لاعب ميدان')}</div>
+                <div class="shield-player-name">${esc(params.playerName || fallbackName)}</div>
               </div>
-              <div class="royal-archetype-line"><bdi dir="ltr">${esc(params.archetypeEn)}</bdi> • <bdi dir="rtl">${esc(params.archetypeAr)}</bdi></div>
-              <div class="royal-role-line">${esc(params.roleNameAr)} • بطاقة الكشّاف الملكية</div>
+              <div class="royal-archetype-line">${archetypeDisplay}</div>
+              <div class="royal-role-line">${esc(params.roleName)} • ${isEn ? 'Royal Scout Card' : 'بطاقة الكشّاف الملكية'}</div>
             </div>
 
             <div class="shield-diamond-divider" aria-hidden="true"><span class="shield-diamond-gem"></span></div>
@@ -274,9 +312,9 @@ function buildLiveCrystalCardRevealHtml(params: {
             <div class="shield-diamond-divider" aria-hidden="true"><span class="shield-diamond-gem"></span></div>
 
             <div class="grid-3 shield-footer-strip">
-              <div><span class="muted">المركز</span><div class="shield-footer-num">${esc(params.pos6v6)}</div></div>
-              <div><span class="muted">الميزانية</span><div class="shield-footer-num">360</div></div>
-              <div><span class="muted">الاتساق</span><div class="shield-footer-num accent">100%</div></div>
+              <div><span class="muted">${isEn ? 'Position' : 'المركز'}</span><div class="shield-footer-num">${esc(params.pos6v6)}</div></div>
+              <div><span class="muted">${isEn ? 'Budget' : 'الميزانية'}</span><div class="shield-footer-num">360</div></div>
+              <div><span class="muted">${isEn ? 'Consistency' : 'الاتساق'}</span><div class="shield-footer-num accent">100%</div></div>
             </div>
           </div>
         </div>
@@ -285,10 +323,17 @@ function buildLiveCrystalCardRevealHtml(params: {
   `;
 }
 
+let activeWizardLangCleanup: (() => void) | null = null;
+
 export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
   const modal = ensureModalContainer();
   const box = document.getElementById('maydanScoutDraftBox');
   if (!box) return;
+
+  if (activeWizardLangCleanup) {
+    activeWizardLangCleanup();
+    activeWizardLangCleanup = null;
+  }
 
   const mode: ScoutDraftMode = opts.mode || 'discover_dna';
   modal.classList.toggle('scout-fullscreen-onboarding', mode === 'first_entry');
@@ -300,9 +345,13 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
     getRolesForPosition(initPos)[0]?.id ||
     'cm_box_to_box';
 
+  const initialLang = getLang();
+  const rawSavedName = saved?.playerName ?? opts.playerName;
+  const fallbackInitName = initialLang === 'en' ? 'MAYDAN Player' : 'لاعب ميدان';
+
   const state: WizardState = {
     step: saved?.step && saved.step !== 'reveal' ? saved.step : 'position',
-    playerName: String(saved?.playerName ?? opts.playerName ?? 'لاعب ميدان'),
+    playerName: String(rawSavedName || fallbackInitName),
     pos6v6: initPos,
     secPos6v6: (saved?.secPos6v6 as Position6v6 | '') ?? opts.initialSecondaryPos6v6 ?? '',
     jersey: String(saved?.jersey ?? opts.initialJersey ?? '10'),
@@ -320,13 +369,17 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
     saveProgressToStorage(opts.playerId, state);
     modal.classList.add('hidden');
     modal.classList.remove('scout-fullscreen-onboarding');
+    if (activeWizardLangCleanup) {
+      activeWizardLangCleanup();
+      activeWizardLangCleanup = null;
+    }
   }
 
-  function getProgressPct(): number {
+  function getProgressPct(lang: AppLang): number {
     if (state.step === 'position') return 15;
     if (state.step === 'role') return 30;
     if (state.step === 'questions') {
-      const qs = buildScoutQuestionsForProfile(state.pos6v6, state.tacticalRoleId);
+      const qs = buildScoutQuestionsForProfile(state.pos6v6, state.tacticalRoleId, lang);
       return Math.round(32 + ((state.qIndex + 1) / qs.length) * 58);
     }
     return 100;
@@ -334,26 +387,53 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
 
   function render() {
     if (!box) return;
+    const lang = getLang();
+    const isEn = lang === 'en';
+    const dir = dirOf(lang);
+    modal.setAttribute('dir', dir);
+    box.setAttribute('dir', dir);
+
+    if (!saved?.playerName && !opts.playerName) {
+      if (isEn && state.playerName === 'لاعب ميدان') state.playerName = 'MAYDAN Player';
+      if (!isEn && state.playerName === 'MAYDAN Player') state.playerName = 'لاعب ميدان';
+    }
+
+    if (state.step === 'reveal' && state.result) {
+      state.result = evaluateScoutTest({
+        position6v6: state.pos6v6,
+        secondaryPos6v6: state.secPos6v6,
+        tacticalRoleId: state.tacticalRoleId,
+        answers: state.answers,
+        lang,
+      });
+    }
+
     saveProgressToStorage(opts.playerId, state);
-    const pct = getProgressPct();
+    const pct = getProgressPct(lang);
 
     const isFirstEntry = mode === 'first_entry';
     const kickerText = isFirstEntry
       ? 'WELCOME TO MAYDAN — CREATE YOUR PLAYER CARD'
       : 'MAYDAN PLAYER DNA • SCOUTING DRAFT';
     const titleText = isFirstEntry
-      ? '👑 أهلاً بك في ميدان — اصنع بطاقتك الكريستالية الملكية'
-      : '🧬 اكتشف حمضك الكروي وهويتك التكتيكية';
+      ? (isEn
+          ? '👑 Welcome to MAYDAN — Craft Your Royal Crystal Card'
+          : '👑 أهلاً بك في ميدان — اصنع بطاقتك الكريستالية الملكية')
+      : (isEn
+          ? '🧬 Discover Your Football DNA & Tactical Identity'
+          : '🧬 اكتشف حمضك الكروي وهويتك التكتيكية');
     const subTitleText = isFirstEntry
       ? 'Your Position. Your Tactical DNA. Your Signature Card.'
-      : 'مركزك • دورك التكتيكي • اختبار الكشّاف (9 مواقف) • مسودة 360 نقطة ذكية';
+      : (isEn
+          ? 'Your Position • Tactical Role • Scout Test (9 Situations) • Smart 360-pt Draft'
+          : 'مركزك • دورك التكتيكي • اختبار الكشّاف (9 مواقف) • مسودة 360 نقطة ذكية');
 
     const stepsBarHtml = `
-      <div class="scout-journey-pills" aria-label="مراحل صناعة البطاقة">
-        <span class="scout-journey-pill ${state.step === 'position' ? 'active' : 'done'}">1. الهوية والمركز</span>
-        <span class="scout-journey-pill ${state.step === 'role' ? 'active' : state.step === 'questions' || state.step === 'reveal' ? 'done' : ''}">2. الدور التكتيكي</span>
-        <span class="scout-journey-pill ${state.step === 'questions' ? 'active' : state.step === 'reveal' ? 'done' : ''}">3. اختبار الكشّاف</span>
-        <span class="scout-journey-pill ${state.step === 'reveal' ? 'active' : ''}">4. كشف البطاقة الملكية</span>
+      <div class="scout-journey-pills" aria-label="${isEn ? 'Card creation steps' : 'مراحل صناعة البطاقة'}">
+        <span class="scout-journey-pill ${state.step === 'position' ? 'active' : 'done'}">${isEn ? '1. Identity & Position' : '1. الهوية والمركز'}</span>
+        <span class="scout-journey-pill ${state.step === 'role' ? 'active' : state.step === 'questions' || state.step === 'reveal' ? 'done' : ''}">${isEn ? '2. Tactical Role' : '2. الدور التكتيكي'}</span>
+        <span class="scout-journey-pill ${state.step === 'questions' ? 'active' : state.step === 'reveal' ? 'done' : ''}">${isEn ? '3. Scout Test' : '3. اختبار الكشّاف'}</span>
+        <span class="scout-journey-pill ${state.step === 'reveal' ? 'active' : ''}">${isEn ? '4. Royal Card Reveal' : '4. كشف البطاقة الملكية'}</span>
       </div>
     `;
 
@@ -362,18 +442,18 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
         <div>
           <div class="scout-kicker" dir="ltr">${esc(kickerText)}</div>
           <h2 class="scout-title">${esc(titleText)}</h2>
-          <div class="scout-subtitle" dir="ltr">${esc(subTitleText)}</div>
+          <div class="scout-subtitle" dir="${isFirstEntry ? 'ltr' : dir}">${esc(subTitleText)}</div>
         </div>
         <div class="row" style="gap:6px;">
           ${
             isFirstEntry
-              ? `<button type="button" id="btnSkipFirstEntryOnboarding" class="icon-btn" style="font-size:0.75rem;padding:6px 10px;">تخطي الآن ⏭️</button>`
-              : `<button type="button" id="btnCloseScoutDraft" class="icon-btn" aria-label="إغلاق">✕</button>`
+              ? `<button type="button" id="btnSkipFirstEntryOnboarding" class="icon-btn" style="font-size:0.75rem;padding:6px 10px;">${isEn ? 'Skip Now ⏭️' : 'تخطي الآن ⏭️'}</button>`
+              : `<button type="button" id="btnCloseScoutDraft" class="icon-btn" aria-label="${isEn ? 'Close' : 'إغلاق'}">✕</button>`
           }
         </div>
       </div>
       ${stepsBarHtml}
-      <div class="scout-progress-track" aria-label="تقدم الاختبار">
+      <div class="scout-progress-track" aria-label="${isEn ? 'Test progress' : 'تقدم الاختبار'}">
         <div class="scout-progress-fill" style="width:${pct}%;"></div>
       </div>
     `;
@@ -381,34 +461,39 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
     let bodyHtml = '';
 
     if (state.step === 'position') {
+      const footOpts: Array<'يمين' | 'يسار' | 'كلتاهما'> = ['يمين', 'يسار', 'كلتاهما'];
       bodyHtml = `
         <div class="scout-step-head">
-          <span class="scout-step-pill">المرحلة 1 & 2 • الهوية الشخصية ومركزك في 6v6</span>
-          <p class="muted" style="margin:6px 0 0;font-size:0.8rem;">أدخل اسم البطاقة ورقم قميصك، ثم اختر مركزك الأساسي في ملعب السداسي 6v6 — بدون أي شرائط تمرير معقدة.</p>
+          <span class="scout-step-pill">${isEn ? 'Stage 1 & 2 • Personal Identity & 6v6 Position' : 'المرحلة 1 & 2 • الهوية الشخصية ومركزك في 6v6'}</span>
+          <p class="muted" style="margin:6px 0 0;font-size:0.8rem;">${isEn ? 'Enter your card name and kit number, then pick your primary 6v6 position — zero complex sliders.' : 'أدخل اسم البطاقة ورقم قميصك، ثم اختر مركزك الأساسي في ملعب السداسي 6v6 — بدون أي شرائط تمرير معقدة.'}</p>
         </div>
 
         <div class="grid-3 scout-identity-row" style="margin-bottom:12px;">
           <div>
-            <label class="muted" for="scoutPlayerName">اسم اللاعب على البطاقة</label>
-            <input id="scoutPlayerName" type="text" maxlength="32" value="${esc(state.playerName)}" placeholder="مثال: كابتن طارق" />
+            <label class="muted" for="scoutPlayerName">${isEn ? 'Player Name on Card' : 'اسم اللاعب على البطاقة'}</label>
+            <input id="scoutPlayerName" type="text" maxlength="32" value="${esc(state.playerName)}" placeholder="${isEn ? 'e.g., Captain Tariq' : 'مثال: كابتن طارق'}" />
           </div>
           <div>
-            <label class="muted" for="scoutJersey">رقم القميص (1–99)</label>
+            <label class="muted" for="scoutJersey">${isEn ? 'Kit Number (1–99)' : 'رقم القميص (1–99)'}</label>
             <input id="scoutJersey" type="number" min="1" max="99" value="${esc(state.jersey)}" />
           </div>
           <div>
-            <label class="muted" for="scoutFoot">القدم المفضلة</label>
+            <label class="muted" for="scoutFoot">${isEn ? 'Preferred Foot' : 'القدم المفضلة'}</label>
             <select id="scoutFoot">
-              <option value="يمين" ${state.foot === 'يمين' ? 'selected' : ''}>يمين</option>
-              <option value="يسار" ${state.foot === 'يسار' ? 'selected' : ''}>يسار</option>
-              <option value="كلتاهما" ${state.foot === 'كلتاهما' ? 'selected' : ''}>كلتاهما</option>
+              ${footOpts
+                .map(
+                  (f) =>
+                    `<option value="${f}" ${state.foot === f ? 'selected' : ''}>${esc(translateFoot(f, lang))}</option>`
+                )
+                .join('')}
             </select>
           </div>
         </div>
 
-        <div class="scout-step-lbl" style="font-weight:800;font-size:0.82rem;color:#EDD07A;margin-bottom:6px;">اختر مركزك الأساسي في 6v6 (Primary Position):</div>
-        <div class="scout-pos-grid" role="radiogroup" aria-label="المركز الأساسي">
-          ${POSITIONS_6V6.map((p) => {
+        <div class="scout-step-lbl" style="font-weight:800;font-size:0.82rem;color:#EDD07A;margin-bottom:6px;">${isEn ? 'Choose Your Primary 6v6 Position:' : 'اختر مركزك الأساسي في 6v6 (Primary Position):'}</div>
+        <div class="scout-pos-grid" role="radiogroup" aria-label="${isEn ? 'Primary position' : 'المركز الأساسي'}">
+          ${POSITIONS_6V6.map((rawPos) => {
+            const p = localizePositionInfo(rawPos, lang);
             const active = state.pos6v6 === p.code;
             return `
               <button type="button" data-pick-pos="${esc(p.code)}" class="scout-pos-card ${active ? 'active' : ''}" aria-pressed="${active}">
@@ -422,53 +507,53 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
 
         <div class="grid-4 scout-identity-row" style="margin-top:10px;">
           <div>
-            <label class="muted" for="scoutSecPos">المركز الثانوي (اختياري)</label>
+            <label class="muted" for="scoutSecPos">${isEn ? 'Secondary Position (Optional)' : 'المركز الثانوي (اختياري)'}</label>
             <select id="scoutSecPos">
-              <option value="">لا يوجد</option>
+              <option value="">${isEn ? 'None' : 'لا يوجد'}</option>
               ${POSITIONS_6V6.filter((p) => p.code !== state.pos6v6)
-                .map(
-                  (p) =>
-                    `<option value="${esc(p.code)}" ${state.secPos6v6 === p.code ? 'selected' : ''}>${esc(p.code)} — ${esc(p.labelAr)}</option>`
-                )
+                .map((rawPos) => {
+                  const p = localizePositionInfo(rawPos, lang);
+                  return `<option value="${esc(p.code)}" ${state.secPos6v6 === p.code ? 'selected' : ''}>${esc(p.code)} — ${esc(p.labelAr)}</option>`;
+                })
                 .join('')}
             </select>
           </div>
           <div>
-            <label class="muted" for="scoutAge">العمر (اختياري)</label>
+            <label class="muted" for="scoutAge">${isEn ? 'Age (Optional)' : 'العمر (اختياري)'}</label>
             <input id="scoutAge" type="number" min="10" max="70" value="${esc(state.age)}" placeholder="24" />
           </div>
           <div>
-            <label class="muted" for="scoutHeight">الطول cm (اختياري)</label>
+            <label class="muted" for="scoutHeight">${isEn ? 'Height cm (Optional)' : 'الطول cm (اختياري)'}</label>
             <input id="scoutHeight" type="number" min="130" max="220" value="${esc(state.height)}" placeholder="178" />
           </div>
           <div>
-            <label class="muted" for="scoutWeight">الوزن kg (اختياري)</label>
+            <label class="muted" for="scoutWeight">${isEn ? 'Weight kg (Optional)' : 'الوزن kg (اختياري)'}</label>
             <input id="scoutWeight" type="number" min="40" max="150" value="${esc(state.weight)}" placeholder="74" />
           </div>
         </div>
-        <p class="muted" style="font-size:0.72rem;margin:6px 0 0;">ملاحظة عادلة: رقم القميص يمنح بطاقتك حضوراً رمزياً فقط ولا يرفع OVR أو يغيّر أسلوب لعبك تلقائياً.</p>
+        <p class="muted" style="font-size:0.72rem;margin:6px 0 0;">${isEn ? 'Fair-play note: your kit number is purely visual and never inflates OVR or changes your tactical role.' : 'ملاحظة عادلة: رقم القميص يمنح بطاقتك حضوراً رمزياً فقط ولا يرفع OVR أو يغيّر أسلوب لعبك تلقائياً.'}</p>
 
         <div class="scout-nav-row">
           ${
             isFirstEntry
-              ? `<button type="button" id="btnScoutCancel" class="icon-btn">تخطي وإكمال البطاقة لاحقاً</button>`
-              : `<button type="button" id="btnScoutCancel" class="icon-btn">إلغاء</button>`
+              ? `<button type="button" id="btnScoutCancel" class="icon-btn">${isEn ? 'Skip & finish card later' : 'تخطي وإكمال البطاقة لاحقاً'}</button>`
+              : `<button type="button" id="btnScoutCancel" class="icon-btn">${isEn ? 'Cancel' : 'إلغاء'}</button>`
           }
-          <button type="button" id="btnScoutToRole" class="btn-primary">التالي: اختيار الدور التكتيكي ←</button>
+          <button type="button" id="btnScoutToRole" class="btn-primary">${isEn ? 'Next: Choose Tactical Role →' : 'التالي: اختيار الدور التكتيكي ←'}</button>
         </div>
       `;
     } else if (state.step === 'role') {
-      const roles = getRolesForPosition(state.pos6v6);
+      const roles = getRolesForPosition(state.pos6v6).map((r) => localizeTacticalRole(r, lang));
       if (!roles.some((r) => r.id === state.tacticalRoleId) && roles[0]) {
         state.tacticalRoleId = roles[0].id;
       }
       const activeRole = roles.find((r) => r.id === state.tacticalRoleId) || roles[0];
-      const posInfo = getPosition6v6Info(state.pos6v6);
+      const posInfo = localizePositionInfo(getPosition6v6Info(state.pos6v6), lang);
 
       bodyHtml = `
         <div class="scout-step-head">
-          <span class="scout-step-pill">المرحلة 3 • الدور التكتيكي (${esc(posInfo.code)} — ${esc(posInfo.labelAr)})</span>
-          <p class="muted" style="margin:6px 0 0;font-size:0.8rem;">نفس المركز يمكن لعبه بعقليات مختلفة تماماً — اختر الدور الأقرب لأسلوبك الحقيقي داخل الملعب.</p>
+          <span class="scout-step-pill">${isEn ? `Stage 3 • Tactical Role (${esc(posInfo.code)} — ${esc(posInfo.labelAr)})` : `المرحلة 3 • الدور التكتيكي (${esc(posInfo.code)} — ${esc(posInfo.labelAr)})`}</span>
+          <p class="muted" style="margin:6px 0 0;font-size:0.8rem;">${isEn ? 'The same position can be played with completely different mentalities — choose the role closest to your real pitch style.' : 'نفس المركز يمكن لعبه بعقليات مختلفة تماماً — اختر الدور الأقرب لأسلوبك الحقيقي داخل الملعب.'}</p>
         </div>
 
         <div class="scout-role-pills">
@@ -477,7 +562,7 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
               (r) => `
               <button type="button" data-pick-role="${esc(r.id)}" class="scout-role-chip ${r.id === activeRole.id ? 'active' : ''}">
                 <strong>${esc(r.nameAr)}</strong>
-                <span class="scout-role-en">${esc(r.nameEn)}</span>
+                ${isEn ? '' : `<span class="scout-role-en">${esc(r.nameEn)}</span>`}
               </button>
             `
             )
@@ -491,31 +576,31 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
             <div class="row between" style="gap:8px;margin-bottom:6px;">
               <div>
                 <div style="font-weight:900;color:#EDD07A;font-size:0.98rem;">${esc(activeRole.nameAr)}</div>
-                <div style="font-size:0.74rem;color:#CBD5E1;letter-spacing:0.05em;">${esc(activeRole.nameEn.toUpperCase())}</div>
+                ${isEn ? '' : `<div style="font-size:0.74rem;color:#CBD5E1;letter-spacing:0.05em;">${esc(activeRole.nameEn.toUpperCase())}</div>`}
               </div>
               <span class="badge">⚖️ ${esc(activeRole.weightSummaryAr)}</span>
             </div>
             <p style="margin:0 0 10px;font-size:0.82rem;color:#F3F4F6;">${esc(activeRole.shortAr)}</p>
             <div class="scout-duty-grid">
               <div class="scout-duty-box">
-                <div class="scout-duty-lbl">⚽ بالكرة (On-Ball)</div>
+                <div class="scout-duty-lbl">${isEn ? '⚽ On-Ball' : '⚽ بالكرة (On-Ball)'}</div>
                 <div>${esc(activeRole.onBallAr)}</div>
               </div>
               <div class="scout-duty-box">
-                <div class="scout-duty-lbl">🏃 بدون كرة (Off-Ball)</div>
+                <div class="scout-duty-lbl">${isEn ? '🏃 Off-Ball' : '🏃 بدون كرة (Off-Ball)'}</div>
                 <div>${esc(activeRole.offBallAr)}</div>
               </div>
               <div class="scout-duty-box">
-                <div class="scout-duty-lbl">🛡️ الواجب الدفاعي</div>
+                <div class="scout-duty-lbl">${isEn ? '🛡️ Defensive Duties' : '🛡️ الواجب الدفاعي'}</div>
                 <div>${esc(activeRole.defensiveDutiesAr)}</div>
               </div>
               <div class="scout-duty-box">
-                <div class="scout-duty-lbl">🎯 اللاعب المثالي للدور</div>
+                <div class="scout-duty-lbl">${isEn ? '🎯 Ideal Role Profile' : '🎯 اللاعب المثالي للدور'}</div>
                 <div>${esc(activeRole.idealPlayerAr)}</div>
               </div>
             </div>
             <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap;">
-              ${activeRole.coreTraitsAr.map((t) => `<span class="badge">✦ ${esc(t)}</span>`).join('')}
+              ${activeRole.coreTraitsAr.map((tr) => `<span class="badge">✦ ${esc(tr)}</span>`).join('')}
             </div>
           </div>
         `
@@ -523,28 +608,29 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
         }
 
         <div class="scout-nav-row">
-          <button type="button" id="btnScoutBackPos" class="icon-btn">→ السابق</button>
-          <button type="button" id="btnScoutStartQuestions" class="btn-primary">ابدأ اختبار الكشّاف (9 مواقف) ←</button>
+          <button type="button" id="btnScoutBackPos" class="icon-btn">${isEn ? '← Back' : '→ السابق'}</button>
+          <button type="button" id="btnScoutStartQuestions" class="btn-primary">${isEn ? 'Start Scout Test (9 Situations) →' : 'ابدأ اختبار الكشّاف (9 مواقف) ←'}</button>
         </div>
       `;
     } else if (state.step === 'questions') {
-      const qs = buildScoutQuestionsForProfile(state.pos6v6, state.tacticalRoleId);
+      const qs = buildScoutQuestionsForProfile(state.pos6v6, state.tacticalRoleId, lang);
       if (state.qIndex >= qs.length) state.qIndex = 0;
       const q = qs[state.qIndex] || qs[0];
       const selectedOptId = state.answers[q.id] || '';
       const isLast = state.qIndex === qs.length - 1;
+      const badgeLabel = isEn ? q.typeBadgeEn : `${q.typeBadgeAr} • ${q.typeBadgeEn}`;
 
       bodyHtml = `
         <div class="scout-step-head">
           <div class="row between" style="gap:8px;">
-            <span class="scout-step-pill">${esc(q.typeBadgeAr)} • ${esc(q.typeBadgeEn)}</span>
-            <span class="muted" style="font-size:0.76rem;font-weight:800;">موقف ${state.qIndex + 1} من ${qs.length}</span>
+            <span class="scout-step-pill">${esc(badgeLabel)}</span>
+            <span class="muted" style="font-size:0.76rem;font-weight:800;">${isEn ? `Situation ${state.qIndex + 1} of ${qs.length}` : `موقف ${state.qIndex + 1} من ${qs.length}`}</span>
           </div>
           <h3 class="scout-q-prompt">${esc(q.promptAr)}</h3>
           <p class="muted" style="margin:4px 0 0;font-size:0.76rem;">${esc(q.contextAr)}</p>
         </div>
 
-        <div class="scout-options-list" role="radiogroup" aria-label="خيارات الموقف التكتيكي">
+        <div class="scout-options-list" role="radiogroup" aria-label="${isEn ? 'Tactical situation options' : 'خيارات الموقف التكتيكي'}">
           ${q.options
             .map((o, idx) => {
               const active = selectedOptId === o.id;
@@ -563,41 +649,46 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
         </div>
 
         <div class="scout-nav-row">
-          <button type="button" id="btnScoutPrevQ" class="icon-btn">→ السابق</button>
+          <button type="button" id="btnScoutPrevQ" class="icon-btn">${isEn ? '← Previous' : '→ السابق'}</button>
           <button type="button" id="btnScoutNextQ" class="btn-primary" ${selectedOptId ? '' : 'disabled'}>
-            ${isLast ? '👑 كشف الحمض الكروي وبطاقتك الكريستالية' : 'الموقف التالي ←'}
+            ${
+              isLast
+                ? (isEn ? '👑 Reveal DNA & Royal Crystal Card' : '👑 كشف الحمض الكروي وبطاقتك الكريستالية')
+                : (isEn ? 'Next Situation →' : 'الموقف التالي ←')
+            }
           </button>
         </div>
       `;
     } else if (state.step === 'reveal' && state.result) {
       const r = state.result;
-      const arch = r.primaryArchetype;
+      const arch = localizeArchetype(r.primaryArchetype, lang);
+      const roleLoc = localizeTacticalRole(r.tacticalRole, lang);
       const s6 = r.draftedStats6;
-      const statsArr: Array<{ k: keyof Stats6; lbl: string; val: number; oldVal?: number }> = [
-        { k: 'PAC', lbl: 'السرعة PAC', val: s6.PAC, oldVal: opts.existingStats6?.PAC },
-        { k: 'DRI', lbl: 'المراوغة DRI', val: s6.DRI, oldVal: opts.existingStats6?.DRI },
-        { k: 'SHO', lbl: 'التسديد SHO', val: s6.SHO, oldVal: opts.existingStats6?.SHO },
-        { k: 'DEF', lbl: 'الدفاع DEF', val: s6.DEF, oldVal: opts.existingStats6?.DEF },
-        { k: 'PAS', lbl: 'التمرير PAS', val: s6.PAS, oldVal: opts.existingStats6?.PAS },
-        { k: 'PHY', lbl: 'اللياقة PHY', val: s6.PHY, oldVal: opts.existingStats6?.PHY },
-      ];
+      const statKeys: Array<keyof Stats6> = ['PAC', 'DRI', 'SHO', 'DEF', 'PAS', 'PHY'];
+      const statsArr: Array<{ k: keyof Stats6; lbl: string; val: number; oldVal?: number }> = statKeys.map((k) => ({
+        k,
+        lbl: `${translateStat6Label(k, lang)} ${k}`,
+        val: s6[k],
+        oldVal: opts.existingStats6?.[k],
+      }));
 
       const signatureTraits = (arch.signatureTraitsAr && arch.signatureTraitsAr.length)
         ? arch.signatureTraitsAr
-        : r.tacticalRole.coreTraitsAr;
+        : roleLoc.coreTraitsAr;
 
       const liveCardHtml = buildLiveCrystalCardRevealHtml({
-        playerName: state.playerName || opts.playerName || 'لاعب ميدان',
+        playerName: state.playerName || opts.playerName || (isEn ? 'MAYDAN Player' : 'لاعب ميدان'),
         photo: opts.playerPhoto,
         ovr: r.roleWeightedOvr,
         pos6v6: r.position6v6,
         jersey: state.jersey || '10',
         archetypeEn: arch.titleEn,
         archetypeAr: arch.titleAr,
-        roleNameAr: r.tacticalRole.nameAr,
+        roleName: isEn ? roleLoc.nameEn : roleLoc.nameAr,
         stats6: s6,
         geometrySignature: r.tacticalRole.geometrySignature,
         signatureTraits,
+        lang,
       });
 
       const showOldPlayerComparison = Boolean(opts.hasExistingCustomStats && opts.existingStats6);
@@ -606,7 +697,7 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
         <div class="scout-reveal-master-grid">
           <!-- Step 7: Live Royal Crystal Card Reveal -->
           <div class="scout-reveal-card-col">
-            <div class="scout-step-pill" style="margin-bottom:8px;display:inline-block;">👑 ROYAL CRYSTAL CARD REVEAL • بطاقتك الملكية</div>
+            <div class="scout-step-pill" style="margin-bottom:8px;display:inline-block;">${isEn ? '👑 ROYAL CRYSTAL CARD REVEAL' : '👑 ROYAL CRYSTAL CARD REVEAL • بطاقتك الملكية'}</div>
             ${liveCardHtml}
           </div>
 
@@ -615,32 +706,32 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
             <div class="scout-reveal-banner">
               <div class="scout-reveal-emoji">${esc(arch.emoji)}</div>
               <div class="scout-reveal-en" dir="ltr">${esc(arch.titleEn)}</div>
-              <h3 class="scout-reveal-ar">${esc(arch.titleAr)}</h3>
+              ${isEn ? '' : `<h3 class="scout-reveal-ar">${esc(arch.titleAr)}</h3>`}
               <div class="scout-reveal-meta">
-                <span class="badge">${esc(r.position6v6)} • ${esc(r.tacticalRole.nameAr)}</span>
-                <span class="badge">OVR ابتدائي: <strong>${r.roleWeightedOvr}</strong></span>
-                <span class="badge">اتساق القرار: ${r.consistencyScore}%</span>
+                <span class="badge">${esc(r.position6v6)} • ${esc(isEn ? roleLoc.nameEn : roleLoc.nameAr)}</span>
+                <span class="badge">${isEn ? 'Starting OVR:' : 'OVR ابتدائي:'} <strong>${r.roleWeightedOvr}</strong></span>
+                <span class="badge">${isEn ? `Decision Consistency: ${r.consistencyScore}%` : `اتساق القرار: ${r.consistencyScore}%`}</span>
               </div>
               <p style="margin:8px 0 0;font-size:0.82rem;color:#E5E7EB;">${esc(arch.tacticalDefAr)}</p>
             </div>
 
             <div class="scout-reveal-grid">
               <div class="scout-duty-box">
-                <div class="scout-duty-lbl">💪 نقطة القوة الرئيسية (Main Strength)</div>
+                <div class="scout-duty-lbl">${isEn ? '💪 Main Strength' : '💪 نقطة القوة الرئيسية (Main Strength)'}</div>
                 <div>${esc(r.tacticalSignatureAr)}</div>
               </div>
               <div class="scout-duty-box" style="border-color:rgba(244,63,94,0.34);">
-                <div class="scout-duty-lbl" style="color:#fda4af;">⚠️ نقطة الضعف للتطوير (Main Weakness)</div>
+                <div class="scout-duty-lbl" style="color:#fda4af;">${isEn ? '⚠️ Main Weakness to Grow' : '⚠️ نقطة الضعف للتطوير (Main Weakness)'}</div>
                 <div>${esc(r.weaknessAr)}</div>
               </div>
               <div class="scout-duty-box">
-                <div class="scout-duty-lbl">⚡ أبرز 3 PlayStyles وسمات مفتوحة</div>
+                <div class="scout-duty-lbl">${isEn ? '⚡ Top 3 Unlocked PlayStyles' : '⚡ أبرز 3 PlayStyles وسمات مفتوحة'}</div>
                 <div class="row" style="gap:5px;flex-wrap:wrap;margin-top:4px;">
                   ${signatureTraits.slice(0, 3).map((tr, i) => `<span class="badge">${i === 0 ? '⚡ ' : '✦ '}${esc(tr)}</span>`).join('')}
                 </div>
               </div>
               <div class="scout-duty-box">
-                <div class="scout-duty-lbl">🏟️ أفضل بيئة تكتيكية لك</div>
+                <div class="scout-duty-lbl">${isEn ? '🏟️ Best Tactical Environment' : '🏟️ أفضل بيئة تكتيكية لك'}</div>
                 <div>${esc(arch.bestEnvironmentAr)}</div>
               </div>
             </div>
@@ -648,20 +739,20 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
             ${
               r.gkTraitsAr.length
                 ? `<div class="scout-duty-box" style="margin-top:8px;">
-                     <div class="scout-duty-lbl">🧤 سمات الحراسة التخصصية</div>
-                     <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px;">${r.gkTraitsAr.map((t) => `<span class="badge">${esc(t)}</span>`).join('')}</div>
+                     <div class="scout-duty-lbl">${isEn ? '🧤 Specialist Goalkeeping Traits' : '🧤 سمات الحراسة التخصصية'}</div>
+                     <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px;">${r.gkTraitsAr.map((tr) => `<span class="badge">${esc(tr)}</span>`).join('')}</div>
                    </div>`
                 : ''
             }
 
             <div class="scout-drafted-box">
               <div class="row between" style="margin-bottom:6px;flex-wrap:wrap;gap:4px;">
-                <strong style="color:#EDD07A;font-size:0.82rem;">📊 مسودة الإحصائيات التلقائية (360 نقطة مضبوطة)</strong>
-                <span class="muted" style="font-size:0.72rem;">مجموع = 360 • مشتقة من مركزك ودورك وإجاباتك</span>
+                <strong style="color:#EDD07A;font-size:0.82rem;">${isEn ? '📊 Automated Attribute Draft (Exact 360 pts)' : '📊 مسودة الإحصائيات التلقائية (360 نقطة مضبوطة)'}</strong>
+                <span class="muted" style="font-size:0.72rem;">${isEn ? 'Sum = 360 • Derived from position, role & answers' : 'مجموع = 360 • مشتقة من مركزك ودورك وإجاباتك'}</span>
               </div>
               ${
                 showOldPlayerComparison
-                  ? `<div class="muted" style="font-size:0.73rem;margin-bottom:6px;color:#FDE68A;">🛡️ حماية بطاقتك الحالية: لديك توزيع سابق محفوظ (OVR ${opts.existingOvr || '—'}). يمكنك اعتماد المسودة الجديدة أو حفظ هويتك التكتيكية فقط مع الإبقاء على أرقامك الحالية دون تغيير.</div>`
+                  ? `<div class="muted" style="font-size:0.73rem;margin-bottom:6px;color:#FDE68A;">${isEn ? `🛡️ Card Protection: You already have saved stats (OVR ${opts.existingOvr || '—'}). You can apply the new draft or save only your Tactical DNA while keeping your current numbers unchanged.` : `🛡️ حماية بطاقتك الحالية: لديك توزيع سابق محفوظ (OVR ${opts.existingOvr || '—'}). يمكنك اعتماد المسودة الجديدة أو حفظ هويتك التكتيكية فقط مع الإبقاء على أرقامك الحالية دون تغيير.`}</div>`
                   : ''
               }
               <div class="scout-drafted-stats">
@@ -674,7 +765,7 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
                       ${st.val}
                       ${
                         showOldPlayerComparison && typeof st.oldVal === 'number'
-                          ? `<span class="muted" style="font-size:0.68rem;font-weight:600;"> (الحالي: ${st.oldVal})</span>`
+                          ? `<span class="muted" style="font-size:0.68rem;font-weight:600;"> (${isEn ? 'Current' : 'الحالي'}: ${st.oldVal})</span>`
                           : ''
                       }
                     </strong>
@@ -688,15 +779,19 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
         </div>
 
         <div class="scout-nav-row" style="flex-wrap:wrap;margin-top:14px;">
-          <button type="button" id="btnScoutRedoQ" class="icon-btn">→ مراجعة الإجابات</button>
+          <button type="button" id="btnScoutRedoQ" class="icon-btn">${isEn ? '← Review Answers' : '→ مراجعة الإجابات'}</button>
           <div class="row" style="gap:8px;flex-wrap:wrap;">
             ${
               showOldPlayerComparison
-                ? `<button type="button" id="btnScoutKeepOldStats" class="icon-btn" style="border-color:rgba(216,178,86,0.45);color:#FEF3C7;">🧬 حفظ الهوية والاحتفاظ بأرقامي الحالية</button>`
-                : `<button type="button" id="btnScoutApplyManual" class="icon-btn">⚙️ فتح محرر البطاقة المتقدم</button>`
+                ? `<button type="button" id="btnScoutKeepOldStats" class="icon-btn" style="border-color:rgba(216,178,86,0.45);color:#FEF3C7;">${isEn ? '🧬 Save DNA & Keep Current Stats' : '🧬 حفظ الهوية والاحتفاظ بأرقامي الحالية'}</button>`
+                : `<button type="button" id="btnScoutApplyManual" class="icon-btn">${isEn ? '⚙️ Open Advanced Card Editor' : '⚙️ فتح محرر البطاقة المتقدم'}</button>`
             }
             <button type="button" id="btnScoutApplyCard" class="btn-primary">
-              ${isFirstEntry ? '👑 حفظ البطاقة والدخول إلى ميدان (Save & Enter MAYDAN)' : '👑 اعتماد المسودة وتحديث بطاقتي الملكية'}
+              ${
+                isFirstEntry
+                  ? (isEn ? '👑 Save & Enter MAYDAN' : '👑 حفظ البطاقة والدخول إلى ميدان (Save & Enter MAYDAN)')
+                  : (isEn ? '👑 Apply Draft & Update Royal Card' : '👑 اعتماد المسودة وتحديث بطاقتي الملكية')
+              }
             </button>
           </div>
         </div>
@@ -710,12 +805,20 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
     document.getElementById('btnSkipFirstEntryOnboarding')?.addEventListener('click', async () => {
       modal.classList.add('hidden');
       modal.classList.remove('scout-fullscreen-onboarding');
+      if (activeWizardLangCleanup) {
+        activeWizardLangCleanup();
+        activeWizardLangCleanup = null;
+      }
       await opts.onSkipFirstEntry?.();
     });
     document.getElementById('btnScoutCancel')?.addEventListener('click', async () => {
       if (isFirstEntry && opts.onSkipFirstEntry) {
         modal.classList.add('hidden');
         modal.classList.remove('scout-fullscreen-onboarding');
+        if (activeWizardLangCleanup) {
+          activeWizardLangCleanup();
+          activeWizardLangCleanup = null;
+        }
         await opts.onSkipFirstEntry();
       } else {
         closeModal();
@@ -782,7 +885,7 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
         render();
       });
     } else if (state.step === 'questions') {
-      const qs = buildScoutQuestionsForProfile(state.pos6v6, state.tacticalRoleId);
+      const qs = buildScoutQuestionsForProfile(state.pos6v6, state.tacticalRoleId, lang);
       const q = qs[state.qIndex] || qs[0];
       box.querySelectorAll<HTMLButtonElement>('[data-pick-opt]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -809,6 +912,7 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
             secondaryPos6v6: state.secPos6v6,
             tacticalRoleId: state.tacticalRoleId,
             answers: state.answers,
+            lang: getLang(),
           });
           state.step = 'reveal';
           render();
@@ -817,7 +921,7 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
     } else if (state.step === 'reveal' && state.result) {
       const finalRes = state.result;
       document.getElementById('btnScoutRedoQ')?.addEventListener('click', () => {
-        const qs = buildScoutQuestionsForProfile(state.pos6v6, state.tacticalRoleId);
+        const qs = buildScoutQuestionsForProfile(state.pos6v6, state.tacticalRoleId, getLang());
         state.qIndex = qs.length - 1;
         state.step = 'questions';
         render();
@@ -826,9 +930,14 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
         clearSavedScoutProgress(opts.playerId);
         modal.classList.add('hidden');
         modal.classList.remove('scout-fullscreen-onboarding');
+        if (activeWizardLangCleanup) {
+          activeWizardLangCleanup();
+          activeWizardLangCleanup = null;
+        }
+        const curLang = getLang();
         await opts.onApply({
           result: finalRes,
-          playerName: (state.playerName || opts.playerName || 'لاعب ميدان').trim(),
+          playerName: (state.playerName || opts.playerName || (curLang === 'en' ? 'MAYDAN Player' : 'لاعب ميدان')).trim(),
           jersey: state.jersey || '10',
           foot: state.foot || 'يمين',
           age: state.age,
@@ -842,6 +951,16 @@ export function openScoutDraftModal(opts: ScoutDraftLaunchOptions): void {
       document.getElementById('btnScoutApplyManual')?.addEventListener('click', () => applyHandler(true, true));
       document.getElementById('btnScoutKeepOldStats')?.addEventListener('click', () => applyHandler(false, false));
     }
+  }
+
+  if (typeof window !== 'undefined') {
+    const onLangChanged = () => {
+      if (!modal.classList.contains('hidden')) {
+        render();
+      }
+    };
+    window.addEventListener(LANG_CHANGED_EVENT, onLangChanged);
+    activeWizardLangCleanup = () => window.removeEventListener(LANG_CHANGED_EVENT, onLangChanged);
   }
 
   modal.classList.remove('hidden');
@@ -881,12 +1000,30 @@ export interface SocialHubInput {
   onToast?: (msg: string) => void;
 }
 
+let lastSocialHubMount: { container: HTMLElement; input: SocialHubInput } | null = null;
+let socialHubLangListenerBound = false;
+
 export function renderSocialDnaHub(container: HTMLElement | null, input: SocialHubInput): void {
   if (!container) return;
+  lastSocialHubMount = { container, input };
+  if (!socialHubLangListenerBound && typeof window !== 'undefined') {
+    socialHubLangListenerBound = true;
+    window.addEventListener(LANG_CHANGED_EVENT, () => {
+      if (lastSocialHubMount && lastSocialHubMount.container.isConnected) {
+        renderSocialDnaHub(lastSocialHubMount.container, lastSocialHubMount.input);
+      }
+    });
+  }
+
+  const lang = getLang();
+  const isEn = lang === 'en';
+  container.setAttribute('dir', dirOf(lang));
+
   const p = input.player;
-  const role =
+  const rawRole =
     getTacticalRoleById(p.tacticalRoleId) ||
     getRolesForPosition(p.position6v6)[0];
+  const role = localizeTacticalRole(rawRole, lang);
 
   const syntheticArchetype = {
     id: p.archetypeId || 'tempo_architect',
@@ -905,10 +1042,11 @@ export function renderSocialDnaHub(container: HTMLElement | null, input: SocialH
   const guess = buildGuessMyDnaChallenge({
     playerName: p.name,
     position6v6: p.position6v6,
-    tacticalRole: role,
+    tacticalRole: rawRole,
     archetype: syntheticArchetype,
     stats6: p.stats6,
     ovr: p.finalOvr,
+    lang,
   });
 
   const selfVsTeam = computeSelfVsTeamDiff({
@@ -916,6 +1054,7 @@ export function renderSocialDnaHub(container: HTMLElement | null, input: SocialH
     peerAvg10: p.peerAvg10,
     captainScore10: p.captainScore10,
     verifiedMatches: p.verifiedMatches,
+    lang,
   });
 
   const others = input.teammates.filter((t) => t.id !== p.id);
@@ -924,7 +1063,8 @@ export function renderSocialDnaHub(container: HTMLElement | null, input: SocialH
   const duo = mate
     ? computeDuoChemistry(
         { name: p.name, position6v6: p.position6v6, tacticalRoleId: p.tacticalRoleId, stats6: p.stats6, skills: p.skills },
-        { name: mate.name, position6v6: mate.position6v6, tacticalRoleId: mate.tacticalRoleId, stats6: mate.stats6, skills: mate.skills }
+        { name: mate.name, position6v6: mate.position6v6, tacticalRoleId: mate.tacticalRoleId, stats6: mate.stats6, skills: mate.skills },
+        lang
       )
     : null;
 
@@ -933,37 +1073,37 @@ export function renderSocialDnaHub(container: HTMLElement | null, input: SocialH
       <!-- 1. Guess My DNA -->
       <div class="item-box social-dna-panel">
         <div class="row between" style="margin-bottom:6px;">
-          <strong style="color:#EDD07A;">🧬 تحدّي خمّن حمضي الكروي</strong>
+          <strong style="color:#EDD07A;">${isEn ? '🧬 Guess My Football DNA' : '🧬 تحدّي خمّن حمضي الكروي'}</strong>
           <span class="badge">Guess My DNA</span>
         </div>
-        <p class="muted" style="font-size:0.74rem;margin:0 0 8px;">شارك تلميحات أسلوبك مع فريقك دون كشف لقبك أو دورك التكتيكي، ودعهم يخمّنون!</p>
+        <p class="muted" style="font-size:0.74rem;margin:0 0 8px;">${isEn ? 'Share tactical clues with your squad without spoiling your archetype or role — let them guess!' : 'شارك تلميحات أسلوبك مع فريقك دون كشف لقبك أو دورك التكتيكي، ودعهم يخمّنون!'}</p>
         <div class="scout-clue-list">
           ${guess.cluesAr.map((c) => `<div class="scout-clue-item">• ${esc(c)}</div>`).join('')}
         </div>
         <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap;">
-          <button type="button" id="btnCopyGuessDna" class="btn-primary" style="flex:1;min-height:38px;font-size:0.76rem;padding:6px 10px;">📋 نسخ التحدّي للمشاركة</button>
-          <button type="button" id="btnRevealGuessAns" class="icon-btn" style="min-height:38px;font-size:0.74rem;">👁️ إظهار الإجابة</button>
+          <button type="button" id="btnCopyGuessDna" class="btn-primary" style="flex:1;min-height:38px;font-size:0.76rem;padding:6px 10px;">${isEn ? '📋 Copy Challenge to Share' : '📋 نسخ التحدّي للمشاركة'}</button>
+          <button type="button" id="btnRevealGuessAns" class="icon-btn" style="min-height:38px;font-size:0.74rem;">${isEn ? '👁️ Reveal Answer' : '👁️ إظهار الإجابة'}</button>
         </div>
         <div id="guessDnaAnsBox" class="hidden" style="margin-top:6px;padding:7px 9px;border-radius:10px;background:rgba(216,178,86,0.12);border:1px solid rgba(216,178,86,0.34);font-size:0.75rem;color:#FEF3C7;">
-          🔑 الإجابة الصحيحة: <strong>${esc(guess.answerHintAr)}</strong>
+          ${isEn ? '🔑 Answer:' : '🔑 الإجابة الصحيحة:'} <strong>${esc(guess.answerHintAr)}</strong>
         </div>
       </div>
 
       <!-- 2. Self vs Team -->
       <div class="item-box social-dna-panel">
         <div class="row between" style="margin-bottom:6px;">
-          <strong style="color:#EDD07A;">⚖️ نظرتي مقابل نظرة الفريق</strong>
+          <strong style="color:#EDD07A;">${isEn ? '⚖️ Self vs Team Perception' : '⚖️ نظرتي مقابل نظرة الفريق'}</strong>
           <span class="badge">Self vs Team</span>
         </div>
         <div style="font-weight:800;font-size:0.84rem;color:#FFFDF5;margin-bottom:4px;">${esc(selfVsTeam.headlineAr)}</div>
         <p class="muted" style="font-size:0.75rem;margin:0 0 8px;">${esc(selfVsTeam.summaryAr)}</p>
         <div class="grid-2" style="gap:6px;margin-bottom:8px;">
           <div class="scout-stat-chip">
-            <span class="muted" style="font-size:0.7rem;">تقييمك الذاتي</span>
+            <span class="muted" style="font-size:0.7rem;">${isEn ? 'Self Rating' : 'تقييمك الذاتي'}</span>
             <strong style="color:#EDD07A;font-size:0.98rem;">${selfVsTeam.selfOvr}</strong>
           </div>
           <div class="scout-stat-chip">
-            <span class="muted" style="font-size:0.7rem;">انطباع الفريق</span>
+            <span class="muted" style="font-size:0.7rem;">${isEn ? 'Team Perception' : 'انطباع الفريق'}</span>
             <strong style="color:#93C5FD;font-size:0.98rem;">${selfVsTeam.teamPerceptionScore !== null ? selfVsTeam.teamPerceptionScore : '—'}</strong>
           </div>
         </div>
@@ -974,8 +1114,8 @@ export function renderSocialDnaHub(container: HTMLElement | null, input: SocialH
       <div class="item-box social-dna-panel" style="grid-column:1 / -1;">
         <div class="row between" style="gap:8px;margin-bottom:8px;">
           <div>
-            <strong style="color:#EDD07A;">🤝 كيمياء الثنائي داخل الملعب (Duo Chemistry)</strong>
-            <div class="muted" style="font-size:0.73rem;">اكتشف أكثر زميل يكمل أسلوبك التكتيكي في 6v6</div>
+            <strong style="color:#EDD07A;">${isEn ? '🤝 On-Pitch Duo Chemistry' : '🤝 كيمياء الثنائي داخل الملعب (Duo Chemistry)'}</strong>
+            <div class="muted" style="font-size:0.73rem;">${isEn ? 'Find the teammate whose 6v6 tactical style complements yours best' : 'اكتشف أكثر زميل يكمل أسلوبك التكتيكي في 6v6'}</div>
           </div>
           ${
             others.length
@@ -993,7 +1133,7 @@ export function renderSocialDnaHub(container: HTMLElement | null, input: SocialH
               <div class="row" style="gap:9px;">
                 <span style="font-size:1.45rem;">${esc(duo.emoji)}</span>
                 <div>
-                  <div style="font-weight:900;color:#EDD07A;font-size:0.92rem;">${esc(duo.duoTitleAr)} <span style="font-size:0.72rem;opacity:0.85;">(${esc(duo.duoTitleEn)})</span></div>
+                  <div style="font-weight:900;color:#EDD07A;font-size:0.92rem;">${esc(isEn ? duo.duoTitleEn : duo.duoTitleAr)} ${isEn ? '' : `<span style="font-size:0.72rem;opacity:0.85;">(${esc(duo.duoTitleEn)})</span>`}</div>
                   <div class="muted" style="font-size:0.74rem;">${esc(p.name)} (${esc(p.position6v6)}) + ${esc(mate.name)} (${esc(mate.position6v6)})</div>
                 </div>
               </div>
@@ -1003,7 +1143,7 @@ export function renderSocialDnaHub(container: HTMLElement | null, input: SocialH
             <div style="margin-top:5px;font-size:0.75rem;color:#FDE68A;">⚡ ${esc(duo.comboPlay6v6Ar)}</div>
           </div>
         `
-            : `<div class="muted" style="font-size:0.76rem;">انضم لفريق فيه لاعبون آخرون لاكتشاف كيمياء الثنائيات.</div>`
+            : `<div class="muted" style="font-size:0.76rem;">${isEn ? 'Join a squad with teammates to unlock Duo Chemistry.' : 'انضم لفريق فيه لاعبون آخرون لاكتشاف كيمياء الثنائيات.'}</div>`
         }
       </div>
     </div>
@@ -1014,9 +1154,17 @@ export function renderSocialDnaHub(container: HTMLElement | null, input: SocialH
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(guess.shareTextAr);
       }
-      input.onToast?.('تم نسخ تحدّي «خمّن حمضي الكروي» — شاركه مع فريقك الآن 🧬');
+      input.onToast?.(
+        isEn
+          ? 'Copied "Guess My DNA" challenge — share it with your squad now 🧬'
+          : 'تم نسخ تحدّي «خمّن حمضي الكروي» — شاركه مع فريقك الآن 🧬'
+      );
     } catch {
-      input.onToast?.('تحدّي الحمض الكروي جاهز للمشاركة 🧬');
+      input.onToast?.(
+        isEn
+          ? 'Football DNA challenge ready to share 🧬'
+          : 'تحدّي الحمض الكروي جاهز للمشاركة 🧬'
+      );
     }
   });
 
@@ -1038,14 +1186,16 @@ export function buildHeadToHead6AxisHtml(
   playerA: PlayerCompareInput,
   playerB: PlayerCompareInput
 ): string {
-  const res = computeHeadToHead6v6(playerA, playerB);
-  const duo = computeDuoChemistry(playerA, playerB);
+  const lang = getLang();
+  const isEn = lang === 'en';
+  const res = computeHeadToHead6v6(playerA, playerB, lang);
+  const duo = computeDuoChemistry(playerA, playerB, lang);
 
   return `
-    <div class="item-box" style="margin:8px 0 0;border-color:rgba(216,178,86,0.3);">
+    <div class="item-box" dir="${dirOf(lang)}" style="margin:8px 0 0;border-color:rgba(216,178,86,0.3);">
       <div class="row between" style="margin-bottom:8px;">
-        <strong style="color:#EDD07A;font-size:0.84rem;">⚔️ مقارنة تكتيكية (6 محاور حقيقية في 6v6)</strong>
-        <span class="badge">${esc(duo.emoji)} كيمياء الثنائي: ${duo.score}%</span>
+        <strong style="color:#EDD07A;font-size:0.84rem;">${isEn ? '⚔️ Tactical Comparison (6 Core 6v6 Axes)' : '⚔️ مقارنة تكتيكية (6 محاور حقيقية في 6v6)'}</strong>
+        <span class="badge">${esc(duo.emoji)} ${isEn ? `Duo Chemistry: ${duo.score}%` : `كيمياء الثنائي: ${duo.score}%`}</span>
       </div>
       <div class="h2h-axes-list">
         ${res.axes
@@ -1054,7 +1204,7 @@ export function buildHeadToHead6AxisHtml(
           <div class="h2h-axis-row">
             <span class="h2h-val ${ax.edge === 'A' ? 'lead' : ''}">${ax.valA}</span>
             <div class="h2h-bar-center">
-              <div class="h2h-lbl">${esc(ax.labelAr)} <span class="muted" style="font-size:0.66rem;">${esc(ax.labelEn)}</span></div>
+              <div class="h2h-lbl">${esc(isEn ? ax.labelEn : ax.labelAr)} ${isEn ? '' : `<span class="muted" style="font-size:0.66rem;">${esc(ax.labelEn)}</span>`}</div>
               <div class="h2h-split-track">
                 <div class="h2h-fill-a" style="width:${Math.round((ax.valA / (ax.valA + ax.valB)) * 100)}%;"></div>
                 <div class="h2h-fill-b" style="width:${Math.round((ax.valB / (ax.valA + ax.valB)) * 100)}%;"></div>
@@ -1067,7 +1217,7 @@ export function buildHeadToHead6AxisHtml(
           .join('')}
       </div>
       <div class="muted" style="margin-top:8px;font-size:0.74rem;color:#E5E7EB;">🧭 ${esc(res.summaryAr)}</div>
-      <div class="muted" style="margin-top:4px;font-size:0.72rem;color:#FDE68A;">🤝 كثنائي معاً: <strong>${esc(duo.duoTitleAr)}</strong> — ${esc(duo.whyItWorksAr)}</div>
+      <div class="muted" style="margin-top:4px;font-size:0.72rem;color:#FDE68A;">🤝 ${isEn ? 'As a duo:' : 'كثنائي معاً:'} <strong>${esc(isEn ? duo.duoTitleEn : duo.duoTitleAr)}</strong> — ${esc(duo.whyItWorksAr)}</div>
     </div>
   `;
 }

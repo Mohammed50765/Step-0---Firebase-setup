@@ -245,23 +245,242 @@ export function resolveAuthPersistenceMode(storage?: StorageLikeReader | null): 
   return isTrustedDeviceAuthEnabled(storage) ? 'local' : 'session';
 }
 
+export interface TrustedDeviceAuthPreferenceResult {
+  enabled: boolean;
+  mode: AuthPersistenceMode;
+  persisted: boolean;
+  storageError?: string;
+}
+
+export type AuthPersistenceLayer = 'browserLocal' | 'indexedDBLocal' | 'browserSession';
+
+export interface AuthPersistenceApplyResult {
+  enabled: boolean;
+  mode: AuthPersistenceMode;
+  requestedMode: AuthPersistenceMode;
+  persisted: boolean;
+  applied: boolean;
+  fellBackToSession: boolean;
+  layer?: AuthPersistenceLayer;
+  errorCode?: string;
+  warningMessageAr?: string;
+  warningMessageEn?: string;
+}
+
 export function setTrustedDeviceAuthPreference(
   enabled: boolean,
-  storage?: StorageLikeWriter | null
-): { enabled: boolean; mode: AuthPersistenceMode } {
+  storage?: (StorageLikeWriter & Partial<StorageLikeReader>) | null
+): TrustedDeviceAuthPreferenceResult {
+  const wantEnabled = Boolean(enabled);
   const store = storage === undefined ? getDefaultLocalStorage() : storage;
-  if (store) {
-    try {
-      if (enabled) {
-        store.setItem(TRUSTED_DEVICE_AUTH_PREF_KEY, 'true');
-      } else {
-        store.removeItem(TRUSTED_DEVICE_AUTH_PREF_KEY);
-      }
-    } catch {
-      // Ignore storage write errors in restricted contexts
-    }
+  if (!store) {
+    return {
+      enabled: false,
+      mode: 'session',
+      persisted: false,
+      storageError: 'storage_unavailable',
+    };
   }
-  return { enabled: Boolean(enabled), mode: enabled ? 'local' : 'session' };
+  try {
+    if (wantEnabled) {
+      store.setItem(TRUSTED_DEVICE_AUTH_PREF_KEY, 'true');
+      if (typeof store.getItem === 'function') {
+        const verified = store.getItem(TRUSTED_DEVICE_AUTH_PREF_KEY) === 'true';
+        if (!verified) {
+          return {
+            enabled: false,
+            mode: 'session',
+            persisted: false,
+            storageError: 'storage_write_unverified',
+          };
+        }
+      }
+      return { enabled: true, mode: 'local', persisted: true };
+    } else {
+      store.removeItem(TRUSTED_DEVICE_AUTH_PREF_KEY);
+      if (typeof store.getItem === 'function') {
+        const stillEnabled = store.getItem(TRUSTED_DEVICE_AUTH_PREF_KEY) === 'true';
+        if (stillEnabled) {
+          return {
+            enabled: true,
+            mode: 'local',
+            persisted: false,
+            storageError: 'storage_remove_unverified',
+          };
+        }
+      }
+      return { enabled: false, mode: 'session', persisted: true };
+    }
+  } catch (err: unknown) {
+    const errMsg =
+      err && typeof err === 'object' && 'name' in err
+        ? String((err as { name?: unknown }).name || 'storage_error')
+        : err instanceof Error
+          ? err.message
+          : 'storage_error';
+    return {
+      enabled: false,
+      mode: 'session',
+      persisted: false,
+      storageError: errMsg || 'storage_error',
+    };
+  }
+}
+
+function extractPersistenceErrorCode(err: unknown): string {
+  if (err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string') {
+    return (err as { code: string }).code;
+  }
+  if (err instanceof Error && err.message) return err.message;
+  return 'persistence_error';
+}
+
+/**
+ * Pure, dependency-injected orchestrator for Firebase Auth persistence.
+ * Ensures the persisted preference in localStorage NEVER contradicts the active Firebase Auth mode,
+ * and never reports success when local persistence fails or falls back to temporary session mode.
+ * Completely independent from Firestore persistentLocalCache() (`TRUSTED_DEVICE_CACHE_PREF_KEY`).
+ */
+export async function orchestrateAuthPersistencePreference(
+  rememberOnTrustedDevice: boolean,
+  applyLayer: (layer: AuthPersistenceLayer) => Promise<void>,
+  storage?: (StorageLikeWriter & Partial<StorageLikeReader>) | null
+): Promise<AuthPersistenceApplyResult> {
+  const wantLocal = Boolean(rememberOnTrustedDevice);
+  const requestedMode: AuthPersistenceMode = wantLocal ? 'local' : 'session';
+
+  if (wantLocal) {
+    const pref = setTrustedDeviceAuthPreference(true, storage);
+    if (!pref.persisted) {
+      let sessionApplied = false;
+      try {
+        await applyLayer('browserSession');
+        sessionApplied = true;
+      } catch {
+        sessionApplied = false;
+      }
+      return {
+        enabled: false,
+        mode: 'session',
+        requestedMode: 'local',
+        persisted: false,
+        applied: sessionApplied,
+        fellBackToSession: true,
+        ...(sessionApplied ? { layer: 'browserSession' as const } : {}),
+        errorCode: pref.storageError || 'storage_unavailable',
+        warningMessageAr:
+          'تعذّر حفظ خيار تذكّر الدخول على هذا المتصفح (قد يكون التخزين المحلي مقيداً أو الوضع الخاص مفعّلاً). سيستمر الدخول مؤقتاً لهذه الجلسة فقط.',
+        warningMessageEn:
+          'Could not save "Remember Me" in this browser (storage may be restricted or Private Mode enabled). Sign-in will stay temporary for this session only.',
+      };
+    }
+
+    let lastErrCode = '';
+    for (const layer of ['browserLocal', 'indexedDBLocal'] as const) {
+      try {
+        await applyLayer(layer);
+        return {
+          enabled: true,
+          mode: 'local',
+          requestedMode: 'local',
+          persisted: true,
+          applied: true,
+          fellBackToSession: false,
+          layer,
+        };
+      } catch (err) {
+        lastErrCode = extractPersistenceErrorCode(err);
+      }
+    }
+
+    // Local persistence failed across both local layers -> fall back to session and reconcile preference
+    setTrustedDeviceAuthPreference(false, storage);
+    let sessionApplied = false;
+    try {
+      await applyLayer('browserSession');
+      sessionApplied = true;
+    } catch (err) {
+      lastErrCode = lastErrCode || extractPersistenceErrorCode(err);
+    }
+    return {
+      enabled: false,
+      mode: 'session',
+      requestedMode: 'local',
+      persisted: false,
+      applied: sessionApplied,
+      fellBackToSession: true,
+      ...(sessionApplied ? { layer: 'browserSession' as const } : {}),
+      errorCode: lastErrCode || 'persistence_local_unavailable',
+      warningMessageAr:
+        'تعذّر تفعيل بقاء تسجيل الدخول الدائم في هذا المتصفح، لذا تم التحويل تلقائياً إلى وضع الجلسة المؤقتة الآمن (ينتهي الدخول بإغلاق المتصفح).',
+      warningMessageEn:
+        'Persistent sign-in could not be enabled in this browser, so it automatically fell back to temporary session mode.',
+    };
+  }
+
+  // Requested temporary session mode (default shared-device privacy mode)
+  const pref = setTrustedDeviceAuthPreference(false, storage);
+  let lastErrCode = pref.storageError || '';
+  try {
+    await applyLayer('browserSession');
+    return {
+      enabled: false,
+      mode: 'session',
+      requestedMode: 'session',
+      persisted: pref.persisted,
+      applied: true,
+      fellBackToSession: false,
+      layer: 'browserSession',
+      ...(pref.storageError ? { errorCode: pref.storageError } : {}),
+    };
+  } catch (err) {
+    lastErrCode = extractPersistenceErrorCode(err);
+  }
+
+  // Extreme browser restriction where sessionStorage persistence is unavailable
+  try {
+    await applyLayer('browserLocal');
+    return {
+      enabled: false,
+      mode: 'local',
+      requestedMode: 'session',
+      persisted: pref.persisted,
+      applied: true,
+      fellBackToSession: false,
+      layer: 'browserLocal',
+      errorCode: lastErrCode || 'persistence_session_unavailable',
+      warningMessageAr:
+        'لم يدعم هذا المتصفح وضع الجلسة المؤقتة؛ تذكّر تسجيل الخروج يدوياً عند الانتهاء على الأجهزة المشتركة.',
+      warningMessageEn:
+        'This browser does not support temporary session persistence; remember to sign out manually on shared devices.',
+    };
+  } catch (err) {
+    return {
+      enabled: false,
+      mode: 'session',
+      requestedMode: 'session',
+      persisted: pref.persisted,
+      applied: false,
+      fellBackToSession: false,
+      errorCode: lastErrCode || extractPersistenceErrorCode(err),
+      warningMessageAr: 'تعذّر ضبط وضع استمرارية الجلسة في المتصفح؛ سيتم استخدام الوضع الافتراضي الآمن.',
+      warningMessageEn: 'Could not configure browser session persistence; using safe default.',
+    };
+  }
+}
+
+export async function bootAuthPersistence(
+  applyLayer: (layer: AuthPersistenceLayer) => Promise<void>,
+  storage?: (StorageLikeWriter & Partial<StorageLikeReader>) | null
+): Promise<AuthPersistenceApplyResult> {
+  const reader: StorageLikeReader | null | undefined =
+    storage === undefined
+      ? undefined
+      : storage && typeof storage.getItem === 'function'
+        ? { getItem: (k: string) => storage.getItem!(k) }
+        : null;
+  const preferredLocal = isTrustedDeviceAuthEnabled(reader);
+  return orchestrateAuthPersistencePreference(preferredLocal, applyLayer, storage);
 }
 
 /**

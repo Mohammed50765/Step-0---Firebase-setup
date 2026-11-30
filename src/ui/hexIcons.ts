@@ -161,8 +161,10 @@ export interface HexAttendanceMetrics {
  */
 export function computeHexAttendanceSegments(
   confirmedRaw: number,
-  totalRaw: number
+  totalRaw: number,
+  lang: 'ar' | 'en' = 'ar'
 ): HexAttendanceMetrics {
+  const isEn = lang === 'en';
   const confirmed = Math.max(0, Math.floor(Number.isFinite(confirmedRaw) ? confirmedRaw : 0));
   const total = Math.max(0, Math.floor(Number.isFinite(totalRaw) ? totalRaw : 0));
 
@@ -174,7 +176,7 @@ export function computeHexAttendanceSegments(
       pct: 0,
       litSegments: 0,
       isComplete: false,
-      statusLabelAr: 'أضف لاعبين لبدء متابعة الحضور',
+      statusLabelAr: isEn ? 'Add players to track attendance' : 'أضف لاعبين لبدء متابعة الحضور',
     };
   }
 
@@ -190,17 +192,17 @@ export function computeHexAttendanceSegments(
     litSegments = Math.max(1, Math.min(5, Math.round(ratio * 6)));
   }
 
-  let statusLabelAr = 'بانتظار تأكيدات اللاعبين';
+  let statusLabelAr = isEn ? 'Waiting for player confirmations' : 'بانتظار تأكيدات اللاعبين';
   if (confirmed >= total) {
-    statusLabelAr = 'اكتمال حضور الفريق بالكامل';
+    statusLabelAr = isEn ? 'Full squad confirmed' : 'اكتمال حضور الفريق بالكامل';
   } else if (confirmed >= 6) {
-    statusLabelAr = 'نصاب السداسي مكتمل وجاهز للعب';
+    statusLabelAr = isEn ? '6v6 core quorum ready' : 'نصاب السداسي مكتمل وجاهز للعب';
   } else if (confirmed > 0) {
     const remainingFor6 = Math.max(0, Math.min(total, 6) - confirmed);
     statusLabelAr =
       remainingFor6 > 0
-        ? `باقي ${remainingFor6} لاكتمال النصاب الأساسي`
-        : 'جاري استكمال بقية الردود';
+        ? (isEn ? `${remainingFor6} more for core 6v6 quorum` : `باقي ${remainingFor6} لاكتمال النصاب الأساسي`)
+        : (isEn ? 'Collecting remaining replies' : 'جاري استكمال بقية الردود');
   }
 
   return {
@@ -231,9 +233,16 @@ const HEX_RING_SEGMENTS: ReadonlyArray<{ x1: number; y1: number; x2: number; y2:
  * Renders the Live 6-Edge Attendance Hexagon SVG (72×72 viewBox).
  * Accessible: pairs visual edges with exact aria-label & companion numeric fraction outside SVG.
  */
-export function renderLiveHexAttendanceSvg(confirmed: number, total: number): string {
-  const m = computeHexAttendanceSegments(confirmed, total);
-  const ariaLabel = `مؤشر الحضور السداسي: ${m.confirmed} من ${m.total} لاعب (${m.pct}%)`;
+export function renderLiveHexAttendanceSvg(
+  confirmed: number,
+  total: number,
+  lang: 'ar' | 'en' = 'ar'
+): string {
+  const m = computeHexAttendanceSegments(confirmed, total, lang);
+  const ariaLabel =
+    lang === 'en'
+      ? `HEX-6 attendance gauge: ${m.confirmed} of ${m.total} players (${m.pct}%)`
+      : `مؤشر الحضور السداسي: ${m.confirmed} من ${m.total} لاعب (${m.pct}%)`;
 
   const edgesHtml = HEX_RING_SEGMENTS.map((seg, idx) => {
     const isLit = idx < m.litSegments;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   TRUSTED_DEVICE_AUTH_PREF_KEY,
   TRUSTED_DEVICE_CACHE_PREF_KEY,
+  bootAuthPersistence,
   classifyAccountCleanupError,
   classifyConnectionError,
   collectAccountDeletionTeamCandidates,
@@ -10,6 +11,7 @@ import {
   isTrustedDeviceAuthEnabled,
   isTrustedDeviceCacheEnabled,
   isValidRecaptchaSiteKey,
+  orchestrateAuthPersistencePreference,
   planTeamAccountCleanup,
   purgePersistentTeamSnapshots,
   resolveAuthPersistenceMode,
@@ -337,6 +339,152 @@ test('scrubAllAccountLocalCaches purges scout draft progress, v1 read notificati
   assert.equal(ls.getItem('maydan_tunnel_sound_pref_v1'), '1');
   assert.equal(ls.getItem('maydan_lang'), 'ar');
 });
+
+test('setTrustedDeviceAuthPreference detects blocked or read-only storage instead of failing silently', () => {
+  const blockedStorage: StorageLikeFull = {
+    length: 0,
+    key: () => null,
+    getItem: () => null,
+    setItem: () => {
+      throw new Error('QuotaExceededError: private browsing');
+    },
+    removeItem: () => {
+      throw new Error('SecurityError');
+    },
+    clear: () => {},
+  };
+
+  const res = setTrustedDeviceAuthPreference(true, blockedStorage);
+  assert.equal(res.enabled, false);
+  assert.equal(res.mode, 'session');
+  assert.equal(res.persisted, false);
+  assert.ok(res.storageError);
+
+  // Storage that silently ignores writes (read-back verification fails)
+  const silentNoopStorage: StorageLikeFull = {
+    length: 0,
+    key: () => null,
+    getItem: () => null,
+    setItem: () => {},
+    removeItem: () => {},
+    clear: () => {},
+  };
+  const noopRes = setTrustedDeviceAuthPreference(true, silentNoopStorage);
+  assert.equal(noopRes.enabled, false);
+  assert.equal(noopRes.persisted, false);
+  assert.equal(noopRes.storageError, 'storage_write_unverified');
+});
+
+test('orchestrateAuthPersistencePreference toggles cleanly between session and local without affecting Firestore cache preference', async () => {
+  const ls = makeMemoryStorage();
+  const appliedLayers: string[] = [];
+
+  // 1. Default is session-only
+  assert.equal(isTrustedDeviceAuthEnabled(ls), false);
+  assert.equal(isTrustedDeviceCacheEnabled(ls), false);
+
+  // 2. Opt-in to local ("Remember Me" checked)
+  const onRes = await orchestrateAuthPersistencePreference(
+    true,
+    async (layer) => {
+      appliedLayers.push(layer);
+    },
+    ls
+  );
+  assert.equal(onRes.enabled, true);
+  assert.equal(onRes.mode, 'local');
+  assert.equal(onRes.persisted, true);
+  assert.equal(onRes.applied, true);
+  assert.equal(onRes.fellBackToSession, false);
+  assert.equal(onRes.layer, 'browserLocal');
+  assert.equal(ls.getItem(TRUSTED_DEVICE_AUTH_PREF_KEY), 'true');
+  // Strict isolation: Firestore persistent cache key must remain untouched!
+  assert.equal(isTrustedDeviceCacheEnabled(ls), false);
+  assert.equal(resolveFirestoreCacheMode(ls), 'memory');
+
+  // 3. Opt-out back to session ("Remember Me" unchecked)
+  const offRes = await orchestrateAuthPersistencePreference(
+    false,
+    async (layer) => {
+      appliedLayers.push(layer);
+    },
+    ls
+  );
+  assert.equal(offRes.enabled, false);
+  assert.equal(offRes.mode, 'session');
+  assert.equal(offRes.applied, true);
+  assert.equal(offRes.fellBackToSession, false);
+  assert.equal(offRes.layer, 'browserSession');
+  assert.equal(ls.getItem(TRUSTED_DEVICE_AUTH_PREF_KEY), null);
+  assert.deepEqual(appliedLayers, ['browserLocal', 'browserSession']);
+});
+
+test('orchestrateAuthPersistencePreference tries indexedDBLocal fallback and reconciles stored pref to false when all local layers fail', async () => {
+  const ls = makeMemoryStorage();
+  const calls1: string[] = [];
+
+  // Case A: browserLocal fails, indexedDBLocal succeeds -> stays local
+  const idbRes = await orchestrateAuthPersistencePreference(
+    true,
+    async (layer) => {
+      calls1.push(layer);
+      if (layer === 'browserLocal') throw { code: 'auth/web-storage-unsupported', message: 'localStorage unavailable' };
+    },
+    ls
+  );
+  assert.equal(idbRes.enabled, true);
+  assert.equal(idbRes.mode, 'local');
+  assert.equal(idbRes.layer, 'indexedDBLocal');
+  assert.equal(idbRes.fellBackToSession, false);
+  assert.equal(ls.getItem(TRUSTED_DEVICE_AUTH_PREF_KEY), 'true');
+  assert.deepEqual(calls1, ['browserLocal', 'indexedDBLocal']);
+
+  // Case B: both browserLocal and indexedDBLocal fail -> falls back to session AND reconciles stored pref!
+  const calls2: string[] = [];
+  const fallbackRes = await orchestrateAuthPersistencePreference(
+    true,
+    async (layer) => {
+      calls2.push(layer);
+      if (layer === 'browserLocal' || layer === 'indexedDBLocal') {
+        throw { code: 'auth/operation-not-supported-in-this-environment', message: 'Restricted storage' };
+      }
+    },
+    ls
+  );
+  assert.equal(fallbackRes.enabled, false);
+  assert.equal(fallbackRes.mode, 'session');
+  assert.equal(fallbackRes.requestedMode, 'local');
+  assert.equal(fallbackRes.fellBackToSession, true);
+  assert.equal(fallbackRes.layer, 'browserSession');
+  assert.ok(fallbackRes.warningMessageAr && fallbackRes.warningMessageAr.length > 10);
+  // Stored preference MUST be reconciled so checkbox and localStorage match actual Firebase mode
+  assert.equal(isTrustedDeviceAuthEnabled(ls), false);
+  assert.equal(ls.getItem(TRUSTED_DEVICE_AUTH_PREF_KEY), null);
+  assert.deepEqual(calls2, ['browserLocal', 'indexedDBLocal', 'browserSession']);
+});
+
+test('bootAuthPersistence honors persisted local preference on reload and reconciles if browser later blocks local storage', async () => {
+  const ls = makeMemoryStorage({ [TRUSTED_DEVICE_AUTH_PREF_KEY]: 'true' });
+
+  // Normal reload with persisted preference
+  const okBoot = await bootAuthPersistence(async () => {}, ls);
+  assert.equal(okBoot.enabled, true);
+  assert.equal(okBoot.mode, 'local');
+  assert.equal(okBoot.fellBackToSession, false);
+  assert.equal(isTrustedDeviceAuthEnabled(ls), true);
+
+  // Reload in restricted browser -> reconciles stored preference to false & returns warning
+  const fallbackBoot = await bootAuthPersistence(async (layer) => {
+    if (layer === 'browserLocal' || layer === 'indexedDBLocal') {
+      throw new Error('SecurityError');
+    }
+  }, ls);
+  assert.equal(fallbackBoot.enabled, false);
+  assert.equal(fallbackBoot.mode, 'session');
+  assert.equal(fallbackBoot.fellBackToSession, true);
+  assert.equal(isTrustedDeviceAuthEnabled(ls), false);
+});
+
 
 
 

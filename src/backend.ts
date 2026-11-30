@@ -34,13 +34,13 @@ import {
 import {
   applyAuthPersistencePreference,
   auth,
-  authPersistenceReady,
   db,
   deleteUser,
   diagnoseConnection,
   disableTrustedDeviceCacheSafely,
   getAppCheckStatus,
   getAuthPersistenceMode,
+  getLastAuthPersistenceResult,
   getLocalCacheMode,
   getRedirectResult,
   googleProvider,
@@ -51,6 +51,7 @@ import {
   setTrustedDeviceCachePreference,
   signInWithRedirect,
   testConnection,
+  waitForAuthPersistence,
 } from './firebase';
 import {
   classifyAccountCleanupError,
@@ -63,8 +64,13 @@ import {
   type AccountCleanupFailure,
   type AccountDeletionTeamSnapshot,
   type AppCheckStatus,
+  type AuthPersistenceApplyResult,
   type AuthPersistenceMode,
 } from './localCachePrivacy';
+import {
+  confirmMatchSession as computeConfirmMatchSession,
+  type MatchSessionDoc,
+} from './votingEngine';
 import './teamMultiplayer';
 import {
   applyReportConfirmation,
@@ -126,9 +132,11 @@ import {
   validateInviteForJoin,
   type SmartInviteRecord,
 } from './invitations';
+import { getLang } from './i18n';
 import {
   isQuotaExceededError,
   QUOTA_EXCEEDED_ARABIC_MSG,
+  QUOTA_EXCEEDED_EN_MSG,
   quotaMonitor,
 } from './quotaMonitor';
 import { resolveEffectivePlayerName, sanitizePlayerDisplayName } from './authFlow';
@@ -223,6 +231,10 @@ function stripForbiddenHealthFields<T extends Record<string, unknown>>(obj: T): 
 }
 
 function normalizeTeamDocToSettings(teamId: string, d: Record<string, unknown>): Record<string, unknown> {
+  const en = getLang() === 'en';
+  const defaultAppName = en ? 'MAYDAN 6v6' : 'ميدان 6v6';
+  const defaultTeamName = en ? '6-a-Side Squad' : 'فريق السداسي';
+  const defaultCurrency = en ? 'SAR' : 'ريال';
   const joinMode = sanitizeJoinMode(d.joinMode ?? (d.requireApproval === false ? 'instant' : 'approval'));
   const lineupPublishMode = sanitizeLineupPublishMode(d.lineupPublishMode ?? d.lineupPermission);
   const founderUid = String(d.founderUid || d.creatorUid || '');
@@ -230,8 +242,8 @@ function normalizeTeamDocToSettings(teamId: string, d: Record<string, unknown>):
     ...d,
     id: teamId,
     teamId,
-    appName: clampStr(d.appName || 'ميدان 6v6', 60) || 'ميدان 6v6',
-    teamName: clampStr(d.teamName || 'فريق السداسي', 80) || 'فريق السداسي',
+    appName: clampStr(d.appName || defaultAppName, 60) || defaultAppName,
+    teamName: clampStr(d.teamName || defaultTeamName, 80) || defaultTeamName,
     primaryColor: sanitizeHexColor(d.primaryColor, ROYAL_PRIMARY),
     secondaryColor: sanitizeHexColor(d.secondaryColor, ROYAL_SECONDARY),
     logo: typeof d.logo === 'string' ? d.logo : '',
@@ -242,7 +254,7 @@ function normalizeTeamDocToSettings(teamId: string, d: Record<string, unknown>):
     requireApproval: joinMode === 'approval',
     lineupPublishMode,
     lineupPermission: lineupPublishMode,
-    defaultCurrency: clampStr(d.defaultCurrency || 'ريال', 20) || 'ريال',
+    defaultCurrency: clampStr(d.defaultCurrency || defaultCurrency, 20) || defaultCurrency,
     defaultPitchCost: Math.max(0, Number(d.defaultPitchCost || 0)),
     maxMembersPerTeam: Math.max(6, Math.min(100, Number(d.maxMembersPerTeam || DEFAULT_MAX_MEMBERS_PER_TEAM))),
     memberCount: Math.max(0, Number(d.memberCount || 0)),
@@ -277,6 +289,8 @@ class MaydanBackendService {
   evolutionLedgerHasMore = false;
   matchSessionsLastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
   matchSessionsHasMore = false;
+  private tabReadyPromises: Record<string, Promise<void>> = {};
+  private homeContextCache: { teamId: string; uid: string; loadedAtMs: number } | null = null;
 
   /**
    * Cursor-based paginated reader using documentId() ordering (requires zero composite indexes
@@ -344,7 +358,7 @@ class MaydanBackendService {
   onAuthChange(cb: (fbUser: User | null) => void): Unsubscribe {
     let innerUnsub: Unsubscribe | null = null;
     let cancelled = false;
-    void authPersistenceReady.finally(() => {
+    void waitForAuthPersistence().finally(() => {
       if (cancelled) return;
       innerUnsub = onAuthStateChanged(auth, cb);
     });
@@ -355,18 +369,21 @@ class MaydanBackendService {
   }
 
   async consumeRedirectResult(): Promise<{ user: User | null; errorAr?: string }> {
-    await authPersistenceReady;
+    await waitForAuthPersistence();
     try {
       const res = await getRedirectResult(auth);
       return { user: res?.user ?? null };
     } catch (err: unknown) {
+      const en = getLang() === 'en';
       const code = (err && typeof err === 'object' && 'code' in err)
         ? String((err as { code?: unknown }).code || '')
         : '';
       if (code === 'auth/unauthorized-domain') {
         return {
           user: null,
-          errorAr: 'النطاق الحالي غير مضاف في إعدادات Firebase Auth (Authorized domains). افتح عبر chromatic-instrument-dpz3c.firebaseapp.com أو أضف النطاق في وحدة التحكم.',
+          errorAr: en
+            ? 'This domain is not added in Firebase Auth (Authorized domains). Open via chromatic-instrument-dpz3c.firebaseapp.com or add the domain in the console.'
+            : 'النطاق الحالي غير مضاف في إعدادات Firebase Auth (Authorized domains). افتح عبر chromatic-instrument-dpz3c.firebaseapp.com أو أضف النطاق في وحدة التحكم.',
         };
       }
       return { user: null };
@@ -374,7 +391,8 @@ class MaydanBackendService {
   }
 
   async signInWithGoogle(): Promise<User | null> {
-    await authPersistenceReady;
+    await waitForAuthPersistence();
+    const en = getLang() === 'en';
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       return cred.user;
@@ -392,16 +410,26 @@ class MaydanBackendService {
       }
       if (code === 'auth/unauthorized-domain') {
         throw new Error(
-          'تعذّر تسجيل الدخول: هذا النطاق غير مصرّح به في Firebase Auth. أضف النطاق الحالي إلى Authorized domains أو افتح عبر chromatic-instrument-dpz3c.firebaseapp.com.'
+          en
+            ? 'Sign-in failed: this domain is not authorized in Firebase Auth. Add it to Authorized domains or open chromatic-instrument-dpz3c.firebaseapp.com.'
+            : 'تعذّر تسجيل الدخول: هذا النطاق غير مصرّح به في Firebase Auth. أضف النطاق الحالي إلى Authorized domains أو افتح عبر chromatic-instrument-dpz3c.firebaseapp.com.'
         );
       }
       if (code === 'auth/popup-closed-by-user') {
-        throw new Error('تم إغلاق نافذة تسجيل الدخول قبل الإتمام.');
+        throw new Error(
+          en ? 'The sign-in window was closed before completion.' : 'تم إغلاق نافذة تسجيل الدخول قبل الإتمام.'
+        );
       }
       if (code === 'auth/network-request-failed') {
-        throw new Error('تعذّر الاتصال بخدمة Google — تحقّق من الشبكة وأعد المحاولة.');
+        throw new Error(
+          en
+            ? 'Could not reach Google services — check your connection and try again.'
+            : 'تعذّر الاتصال بخدمة Google — تحقّق من الشبكة وأعد المحاولة.'
+        );
       }
-      throw new Error('تعذّر إتمام تسجيل الدخول بحساب Google، حاول مجدداً.');
+      throw new Error(
+        en ? 'Could not complete Google Sign-In. Please try again.' : 'تعذّر إتمام تسجيل الدخول بحساب Google، حاول مجدداً.'
+      );
     }
   }
 
@@ -422,13 +450,17 @@ class MaydanBackendService {
     return getAuthPersistenceMode();
   }
 
+  getLastAuthPersistenceResult(): AuthPersistenceApplyResult | null {
+    return getLastAuthPersistenceResult();
+  }
+
   isTrustedDeviceAuthEnabled(): boolean {
     return isTrustedDeviceAuthEnabled();
   }
 
   async applyAuthPersistencePreference(
     rememberOnTrustedDevice: boolean
-  ): Promise<{ enabled: boolean; mode: AuthPersistenceMode }> {
+  ): Promise<AuthPersistenceApplyResult> {
     return applyAuthPersistencePreference(rememberOnTrustedDevice);
   }
 
@@ -485,6 +517,8 @@ class MaydanBackendService {
     this.evolutionLedgerHasMore = false;
     this.matchSessionsLastDoc = null;
     this.matchSessionsHasMore = false;
+    this.tabReadyPromises = {};
+    this.homeContextCache = null;
     scrubAllAccountLocalCaches();
     try {
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
@@ -614,10 +648,10 @@ class MaydanBackendService {
   ): void {
     if (isQuotaExceededError(err)) {
       quotaMonitor.markQuotaExceeded(true);
-      onError(QUOTA_EXCEEDED_ARABIC_MSG);
+      onError(getLang() === 'en' ? QUOTA_EXCEEDED_EN_MSG : QUOTA_EXCEEDED_ARABIC_MSG);
       return;
     }
-    onError('تعذّر تحديث بعض البيانات من الخادم.');
+    onError(getLang() === 'en' ? 'Could not refresh some data from the server.' : 'تعذّر تحديث بعض البيانات من الخادم.');
     try {
       handleFirestoreError(err, op, path);
     } catch {
@@ -628,7 +662,7 @@ class MaydanBackendService {
   private handleWriteError(err: unknown, op: OperationType, path: string): never {
     if (isQuotaExceededError(err)) {
       quotaMonitor.markQuotaExceeded(true);
-      throw new Error(QUOTA_EXCEEDED_ARABIC_MSG);
+      throw new Error(getLang() === 'en' ? QUOTA_EXCEEDED_EN_MSG : QUOTA_EXCEEDED_ARABIC_MSG);
     }
     handleFirestoreError(err, op, path);
   }
@@ -710,10 +744,14 @@ class MaydanBackendService {
       detail?: string;
     } = { code: 'not_found' };
 
+    const en = getLang() === 'en';
+    const quotaMsg = en ? QUOTA_EXCEEDED_EN_MSG : QUOTA_EXCEEDED_ARABIC_MSG;
     if (!fbUser.emailVerified) {
       captainDiagnostic = {
         code: 'email_unverified',
-        detail: 'البريد الإلكتروني للحساب غير موثّق (emailVerified=false)، فتمنع القواعد قراءة admins/{uid}.',
+        detail: en
+          ? 'Account email is not verified (emailVerified=false), so rules block reading admins/{uid}.'
+          : 'البريد الإلكتروني للحساب غير موثّق (emailVerified=false)، فتمنع القواعد قراءة admins/{uid}.',
       };
     } else {
       try {
@@ -724,7 +762,7 @@ class MaydanBackendService {
       } catch (err) {
         if (isQuotaExceededError(err)) {
           quotaMonitor.markQuotaExceeded(true);
-          throw new Error(QUOTA_EXCEEDED_ARABIC_MSG);
+          throw new Error(quotaMsg);
         }
         isPlatformOwner = false;
         const errMsg = err instanceof Error ? err.message : String(err);
@@ -750,7 +788,7 @@ class MaydanBackendService {
     } catch (err) {
       if (isQuotaExceededError(err)) {
         quotaMonitor.markQuotaExceeded(true);
-        throw new Error(QUOTA_EXCEEDED_ARABIC_MSG);
+        throw new Error(quotaMsg);
       }
       console.warn('users/{uid} read notice:', err instanceof Error ? err.message : String(err));
     }
@@ -797,7 +835,7 @@ class MaydanBackendService {
       const preferredTid = sanitizeTeamId(userDoc?.activeTeamId);
       const chosen =
         activeMultiTeams.find((t) => t.id === preferredTid) || activeMultiTeams[0];
-      const sortedTeams = sortActiveTeamsList(activeMultiTeams, chosen.id);
+      const sortedTeams = sortActiveTeamsList(activeMultiTeams, chosen.id, getLang());
       this.activeStorageMode = 'multi';
       this.activeTeamId = chosen.id;
       this.activeTeams = sortedTeams;
@@ -915,8 +953,8 @@ class MaydanBackendService {
             // fallback to invite/default metadata if team doc is unavailable
           }
           const teamBrand = {
-            teamName: tData.teamName || 'فريق السداسي',
-            appName: tData.appName || 'ميدان 6v6',
+            teamName: tData.teamName || (en ? '6-a-Side Squad' : 'فريق السداسي'),
+            appName: tData.appName || (en ? 'MAYDAN 6v6' : 'ميدان 6v6'),
             primaryColor: tData.primaryColor || ROYAL_PRIMARY,
             secondaryColor: tData.secondaryColor || ROYAL_SECONDARY,
             logo: tData.logo || '',
@@ -1233,12 +1271,16 @@ class MaydanBackendService {
     record?: SmartInviteRecord;
     statusInfo?: ReturnType<typeof computeInviteStatus>;
   }> {
+    const lang = getLang();
+    const en = lang === 'en';
     const code = sanitizeInviteCode(rawCode);
     if (!code) {
       return {
         exists: false,
         valid: false,
-        errorAr: 'كود الدعوة غير صالح (يجب أن يكون بالصيغة MDN-XXXX-XXXX)',
+        errorAr: en
+          ? 'Invalid invite code (must follow format MDN-XXXX-XXXX)'
+          : 'كود الدعوة غير صالح (يجب أن يكون بالصيغة MDN-XXXX-XXXX)',
       };
     }
 
@@ -1247,7 +1289,9 @@ class MaydanBackendService {
       return {
         exists: false,
         valid: false,
-        errorAr: 'يرجى تسجيل الدخول بحساب Google أولاً للتحقق من كود الدعوة',
+        errorAr: en
+          ? 'Please sign in with Google first to verify the invite code'
+          : 'يرجى تسجيل الدخول بحساب Google أولاً للتحقق من كود الدعوة',
       };
     }
 
@@ -1258,7 +1302,7 @@ class MaydanBackendService {
         return {
           exists: false,
           valid: false,
-          errorAr: 'كود الدعوة غير صحيح أو غير موجود',
+          errorAr: en ? 'Invite code is invalid or not found' : 'كود الدعوة غير صحيح أو غير موجود',
         };
       }
       const record = normalizeInviteRecord({ code, ...snap.data() });
@@ -1266,10 +1310,10 @@ class MaydanBackendService {
         return {
           exists: false,
           valid: false,
-          errorAr: 'كود الدعوة غير صالح',
+          errorAr: en ? 'Invalid invite code' : 'كود الدعوة غير صالح',
         };
       }
-      const statusInfo = computeInviteStatus(record);
+      const statusInfo = computeInviteStatus(record, Date.now(), lang);
       return {
         exists: true,
         valid: statusInfo.status === 'active',
@@ -1283,14 +1327,16 @@ class MaydanBackendService {
         return {
           exists: false,
           valid: false,
-          errorAr: QUOTA_EXCEEDED_ARABIC_MSG,
+          errorAr: en ? QUOTA_EXCEEDED_EN_MSG : QUOTA_EXCEEDED_ARABIC_MSG,
         };
       }
       console.warn('inspectInviteCode error:', err instanceof Error ? err.message : String(err));
       return {
         exists: false,
         valid: false,
-        errorAr: 'تعذّر التحقق من كود الدعوة حالياً — تحقق من الشبكة وأعد المحاولة.',
+        errorAr: en
+          ? 'Could not verify the invite code right now — check your network and try again.'
+          : 'تعذّر التحقق من كود الدعوة حالياً — تحقق من الشبكة وأعد المحاولة.',
       };
     }
   }
@@ -1306,15 +1352,24 @@ class MaydanBackendService {
     hasExistingPersonalTeam?: boolean;
     confirmedTeamSwitch?: boolean;
   }): Promise<{ joinedDirectly: boolean; teamName?: string; teamId?: string }> {
+    const lang = getLang();
+    const en = lang === 'en';
     const fbUser = auth.currentUser;
     if (!fbUser || !fbUser.emailVerified) {
-      throw new Error('يرجى تسجيل الدخول بحساب Google أولاً');
+      throw new Error(en ? 'Please sign in with Google first' : 'يرجى تسجيل الدخول بحساب Google أولاً');
     }
 
     const code = sanitizeInviteCode(input.inviteCode);
-    if (!code) throw new Error('كود الدعوة غير صالح (يجب أن يكون 8 خانات على الأقل)');
+    if (!code) {
+      throw new Error(
+        en
+          ? 'Invalid invite code (must be at least 8 characters)'
+          : 'كود الدعوة غير صالح (يجب أن يكون 8 خانات على الأقل)'
+      );
+    }
 
-    const cleanName = clampStr(input.name || fbUser.displayName || 'لاعب جديد', 80) || 'لاعب جديد';
+    const defaultNewPlayer = en ? 'New Player' : 'لاعب جديد';
+    const cleanName = clampStr(input.name || fbUser.displayName || defaultNewPlayer, 80) || defaultNewPlayer;
     const cleanJersey = Math.round(clampNum(input.jersey, 1, 99, 7));
     const cleanPos = sanitizePrimaryPos(input.primaryPos);
     const cleanStats6 = sanitizeStats6(input.stats6);
@@ -1330,7 +1385,7 @@ class MaydanBackendService {
       this.handleWriteError(err, OperationType.GET, `inviteCodes/${code}`);
     }
     if (!preInviteSnap.exists()) {
-      throw new Error('كود الدعوة غير صحيح أو غير موجود');
+      throw new Error(en ? 'Invite code is invalid or not found' : 'كود الدعوة غير صحيح أو غير موجود');
     }
     const targetTeamId = sanitizeTeamId(preInviteSnap.data().teamId) || TEAM_ID;
 
@@ -1357,30 +1412,41 @@ class MaydanBackendService {
           const uData = userSnap.exists() ? userSnap.data() : {};
           const currentJoined = Array.isArray(uData.teamIds) ? (uData.teamIds as string[]) : joinedTeamIds;
 
-          const quotaCheck = checkTeamQuotaEligibility({
-            action: 'join',
-            joinedTeamIds: currentJoined,
-            targetTeamId,
-            maxMembersPerTeam: DEFAULT_MAX_MEMBERS_PER_TEAM,
-            currentMemberCount: 0,
-          });
+          const quotaCheck = checkTeamQuotaEligibility(
+            {
+              action: 'join',
+              joinedTeamIds: currentJoined,
+              targetTeamId,
+              maxMembersPerTeam: DEFAULT_MAX_MEMBERS_PER_TEAM,
+              currentMemberCount: 0,
+            },
+            lang
+          );
           if (!quotaCheck.allowed) {
-            throw new Error(quotaCheck.errorAr || 'لا يمكن الانضمام لهذا الفريق حالياً.');
+            throw new Error(
+              quotaCheck.errorAr || (en ? 'Cannot join this team right now.' : 'لا يمكن الانضمام لهذا الفريق حالياً.')
+            );
           }
 
           const rawInvite = inviteSnap.exists() ? { code, ...inviteSnap.data() } : null;
           const hasPendingRequest = jrSnap.exists() && jrSnap.data().status === 'pending';
 
-          const validation = validateInviteForJoin({
-            invite: rawInvite,
-            applicantUid: fbUser.uid,
-            existingPlayers: memberSnap.exists() ? [{ id: fbUser.uid, ownerUid: fbUser.uid }] : [],
-            existingJoinRequestStatus: hasPendingRequest ? 'pending' : null,
-            hasExistingPersonalTeam: Boolean(input.hasExistingPersonalTeam),
-            confirmedTeamSwitch: Boolean(input.confirmedTeamSwitch),
-          });
+          const validation = validateInviteForJoin(
+            {
+              invite: rawInvite,
+              applicantUid: fbUser.uid,
+              existingPlayers: memberSnap.exists() ? [{ id: fbUser.uid, ownerUid: fbUser.uid }] : [],
+              existingJoinRequestStatus: hasPendingRequest ? 'pending' : null,
+              hasExistingPersonalTeam: Boolean(input.hasExistingPersonalTeam),
+              confirmedTeamSwitch: Boolean(input.confirmedTeamSwitch),
+            },
+            lang
+          );
           if (!validation.valid || !validation.normalizedInvite) {
-            throw new Error(validation.errorMessageAr || 'كود الدعوة غير صالح أو منتهي الصلاحية');
+            throw new Error(
+              validation.errorMessageAr ||
+                (en ? 'Invite code is invalid or expired' : 'كود الدعوة غير صالح أو منتهي الصلاحية')
+            );
           }
 
           const inviteData = inviteSnap.data() || {};
@@ -1390,7 +1456,8 @@ class MaydanBackendService {
             : inviteData.joinMode === 'instant' || inviteData.requireApproval === false
               ? false
               : inviteData.requireApproval !== false;
-          const teamName = clampStr(inviteData.teamName || 'فريق السداسي', 80) || 'فريق السداسي';
+          const fallbackTeam = en ? '6-a-Side Squad' : 'فريق السداسي';
+          const teamName = clampStr(inviteData.teamName || fallbackTeam, 80) || fallbackTeam;
 
           if ('maxUses' in inviteData && 'usedCount' in inviteData) {
             const maxUses = Math.max(1, Number(inviteData.maxUses || 1));
@@ -1535,23 +1602,30 @@ class MaydanBackendService {
         const rawInvite = inviteSnap.exists() ? { code, ...inviteSnap.data() } : null;
         const hasPendingRequest = jrSnap.exists() && jrSnap.data().status === 'pending';
 
-        const validation = validateInviteForJoin({
-          invite: rawInvite,
-          applicantUid: fbUser.uid,
-          existingPlayers: playerSnap.exists() ? [{ id: fbUser.uid, ownerUid: fbUser.uid }] : [],
-          existingJoinRequestStatus: hasPendingRequest ? 'pending' : null,
-          hasExistingPersonalTeam: Boolean(input.hasExistingPersonalTeam),
-          confirmedTeamSwitch: Boolean(input.confirmedTeamSwitch),
-        });
+        const validation = validateInviteForJoin(
+          {
+            invite: rawInvite,
+            applicantUid: fbUser.uid,
+            existingPlayers: playerSnap.exists() ? [{ id: fbUser.uid, ownerUid: fbUser.uid }] : [],
+            existingJoinRequestStatus: hasPendingRequest ? 'pending' : null,
+            hasExistingPersonalTeam: Boolean(input.hasExistingPersonalTeam),
+            confirmedTeamSwitch: Boolean(input.confirmedTeamSwitch),
+          },
+          lang
+        );
 
         if (!validation.valid || !validation.normalizedInvite) {
-          throw new Error(validation.errorMessageAr || 'كود الدعوة غير صالح أو منتهي الصلاحية');
+          throw new Error(
+            validation.errorMessageAr ||
+              (en ? 'Invite code is invalid or expired' : 'كود الدعوة غير صالح أو منتهي الصلاحية')
+          );
         }
 
         const inviteData = inviteSnap.data() || {};
         const isMemberShareCode = inviteData.isMemberShareCode === true;
         const requireApproval = isMemberShareCode ? true : Boolean(inviteData.requireApproval);
-        const teamName = clampStr(inviteData.teamName || 'فريق السداسي', 80) || 'فريق السداسي';
+        const fallbackTeam = en ? '6-a-Side Squad' : 'فريق السداسي';
+        const teamName = clampStr(inviteData.teamName || fallbackTeam, 80) || fallbackTeam;
 
         if ('maxUses' in inviteData && 'usedCount' in inviteData) {
           const maxUses = Math.max(1, Number(inviteData.maxUses || 1));
@@ -2398,6 +2472,66 @@ class MaydanBackendService {
   }
 
   /**
+   * Bounded, cost-safe one-shot loader for Home (#tab-team) action context.
+   * Reuses existing paginated team-scoped queries (zero extra permanent onSnapshot listeners)
+   * with a short per-(uid, teamId) cooldown so repeated tab switches don't waste Spark reads.
+   */
+  private async loadHomeActionContext(state: BackendState, force = false): Promise<void> {
+    const uid = this.activeUid;
+    const tid = this.isMultiMode() ? this.activeTeamId : TEAM_ID;
+    if (!uid) return;
+    const now = Date.now();
+    const isFresh =
+      !force &&
+      this.homeContextCache &&
+      this.homeContextCache.uid === uid &&
+      this.homeContextCache.teamId === tid &&
+      now - this.homeContextCache.loadedAtMs < 15000 &&
+      Array.isArray(state.matchSessions) &&
+      Array.isArray(state.reports);
+    if (isFresh) return;
+
+    this.homeContextCache = { teamId: tid, uid, loadedAtMs: now };
+    const tasks: Array<Promise<unknown>> = [
+      this.refreshMatchSessionsPage(state, false),
+      this.refreshReportsPage(state, false),
+    ];
+    if (this.isMultiMode()) {
+      tasks.push(this.refreshMyPrivateRecords(state));
+    } else {
+      const readinessQ = this.activeIsCaptain
+        ? query(collection(db, 'readiness'), where('teamId', '==', TEAM_ID), limit(30))
+        : query(collection(db, 'readiness'), where('ownerUid', '==', uid), limit(15));
+      tasks.push(
+        getDocs(readinessQ)
+          .then((snap) => {
+            quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
+            state.readiness = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            if (this.activeOnUpdate) this.activeOnUpdate();
+          })
+          .catch((err) => {
+            if (isQuotaExceededError(err)) quotaMonitor.markQuotaExceeded(true);
+          })
+      );
+    }
+    await Promise.allSettled(tasks);
+  }
+
+  /**
+   * Deterministically waits for a tab's async data load (used by Home & Notification deep-links).
+   */
+  async ensureTabDataLoaded(tabId: string, timeoutMs = 4500): Promise<void> {
+    const pending = this.tabReadyPromises[tabId];
+    if (!pending) return;
+    await Promise.race([
+      pending.catch(() => undefined),
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  }
+
+  /**
    * Lazy Per-Tab Listener Manager:
    * In Multi-Team mode keeps permanent/live tab listeners strictly <= 3 total across the app
    * (live ONLY on team/tactics/ready attendance & tactics; everything else uses limit(20) one-shot pagination).
@@ -2539,25 +2673,32 @@ class MaydanBackendService {
       switch (tabId) {
         case 'team': {
           subMultiAttendanceAndPitch(true);
-          void loadOneShotPitchPayments();
-          void this.refreshMultiMembers(state);
-          void this.refreshEvolutionProfiles(state);
+          this.tabReadyPromises.team = Promise.allSettled([
+            loadOneShotPitchPayments(),
+            this.refreshMultiMembers(state),
+            this.refreshEvolutionProfiles(state),
+            this.loadHomeActionContext(state, false),
+          ]).then(() => undefined);
           break;
         }
         case 'fifa': {
-          void this.refreshReportsPage(state, false);
-          void this.refreshPeerRatingStats(state);
-          void this.refreshAttendance(state);
-          void this.refreshAdminRatings(state);
-          void this.refreshMyPrivateRecords(state);
-          void loadOneShotMatchSessions();
-          void this.refreshEvolutionProfiles(state);
-          void this.refreshMyEvolutionLedger(state);
+          this.tabReadyPromises.fifa = Promise.allSettled([
+            this.refreshReportsPage(state, false),
+            this.refreshPeerRatingStats(state),
+            this.refreshAttendance(state),
+            this.refreshAdminRatings(state),
+            this.refreshMyPrivateRecords(state),
+            loadOneShotMatchSessions(),
+            this.refreshEvolutionProfiles(state),
+            this.refreshMyEvolutionLedger(state),
+          ]).then(() => undefined);
           break;
         }
         case 'live': {
-          void this.refreshReportsPage(state, false);
-          void loadOneShotMatchSessions();
+          this.tabReadyPromises.live = Promise.allSettled([
+            this.refreshReportsPage(state, false),
+            loadOneShotMatchSessions(),
+          ]).then(() => undefined);
           break;
         }
         case 'tactics': {
@@ -2606,9 +2747,11 @@ class MaydanBackendService {
         }
         case 'ready': {
           subMultiAttendanceAndPitch(false);
-          void loadOneShotPitchPayments();
-          void this.refreshMyPrivateRecords(state);
-          void this.refreshReportsPage(state, false);
+          this.tabReadyPromises.ready = Promise.allSettled([
+            loadOneShotPitchPayments(),
+            this.refreshMyPrivateRecords(state),
+            this.refreshReportsPage(state, false),
+          ]).then(() => undefined);
           break;
         }
         case 'stats': {
@@ -2850,22 +2993,31 @@ class MaydanBackendService {
         subPitchHub();
         subPlayerPhotosTeam();
         subPendingJoinRequests();
-        void this.refreshEvolutionProfiles(state);
+        this.tabReadyPromises.team = Promise.allSettled([
+          this.refreshEvolutionProfiles(state),
+          this.loadHomeActionContext(state, false),
+        ]).then(() => undefined);
         break;
       }
       case 'fifa': {
         subReports();
         subMatchSessions();
-        void this.refreshPeerRatingStats(state);
-        void this.refreshAttendance(state);
-        void this.refreshAdminRatings(state);
-        void this.refreshEvolutionProfiles(state);
-        void this.refreshMyEvolutionLedger(state);
+        this.tabReadyPromises.fifa = Promise.allSettled([
+          this.refreshPeerRatingStats(state),
+          this.refreshAttendance(state),
+          this.refreshAdminRatings(state),
+          this.refreshEvolutionProfiles(state),
+          this.refreshMyEvolutionLedger(state),
+        ]).then(() => undefined);
         break;
       }
       case 'live': {
         subReports();
         subMatchSessions();
+        this.tabReadyPromises.live = Promise.allSettled([
+          this.refreshReportsPage(state, false),
+          this.refreshMatchSessionsPage(state, false),
+        ]).then(() => undefined);
         break;
       }
       case 'tactics': {
@@ -2988,17 +3140,22 @@ class MaydanBackendService {
     payload: Record<string, unknown>,
     currentUser: Record<string, unknown>
   ): Promise<Record<string, unknown> | void> {
+    const lang = getLang();
+    const en = lang === 'en';
     const uid = this.activeUid || auth.currentUser?.uid;
-    if (!uid) throw new Error('يرجى تسجيل الدخول أولاً');
+    if (!uid) throw new Error(en ? 'Please sign in first' : 'يرجى تسجيل الدخول أولاً');
     const isMulti = this.isMultiMode();
     const tid = this.activeTeamId;
 
     switch (action) {
       case 'displayName': {
         const playerId = String(currentUser.id || uid);
-        const check = sanitizePlayerDisplayName(payload.name);
+        const check = sanitizePlayerDisplayName(payload.name, lang);
         if (!check.valid) {
-          throw new Error(check.errorAr || 'أدخل الاسم الظاهر في الملعب (حرفان على الأقل)');
+          throw new Error(
+            check.errorAr ||
+              (en ? 'Enter your pitch display name (at least 2 characters)' : 'أدخل الاسم الظاهر في الملعب (حرفان على الأقل)')
+          );
         }
         try {
           if (isMulti) {
@@ -3022,10 +3179,10 @@ class MaydanBackendService {
 
       case 'profile': {
         const playerId = String(currentUser.id || uid);
-        const nameCheck = sanitizePlayerDisplayName(payload.name ?? currentUser.name);
+        const nameCheck = sanitizePlayerDisplayName(payload.name ?? currentUser.name, lang);
         const safeName = nameCheck.valid
           ? nameCheck.name
-          : clampStr(currentUser.name, 80) || 'لاعب';
+          : clampStr(currentUser.name, 80) || (en ? 'Player' : 'لاعب');
 
         if (isMulti) {
           const cleanPhoto = 'photo' in payload
@@ -3243,7 +3400,7 @@ class MaydanBackendService {
 
       case 'addPlayer': {
         if (!this.activeIsCaptain) {
-          throw new Error('إضافة لاعب للقائمة متاحة للكابتن فقط');
+          throw new Error(en ? 'Adding roster players is restricted to the Captain' : 'إضافة لاعب للقائمة متاحة للكابتن فقط');
         }
         const id = String(payload.id || makeId('p')).replace(/[^a-zA-Z0-9_-]/g, '');
         if (isMulti) {
@@ -3251,7 +3408,11 @@ class MaydanBackendService {
           const maxM = Math.max(6, Math.min(100, Number(teamMeta.maxMembersPerTeam || DEFAULT_MAX_MEMBERS_PER_TEAM)));
           const curM = Math.max(this.activeState?.players?.length || 0, Number(teamMeta.memberCount || 0));
           if (curM >= maxM) {
-            throw new Error(`اكتمل عدد أعضاء الفريق حالياً (الحد الأقصى ${maxM} لاعباً).`);
+            throw new Error(
+              en
+                ? `This team is currently full (max ${maxM} players).`
+                : `اكتمل عدد أعضاء الفريق حالياً (الحد الأقصى ${maxM} لاعباً).`
+            );
           }
           const batch = writeBatch(db);
           batch.set(doc(db, 'teams', tid, 'members', id), {
@@ -3259,7 +3420,7 @@ class MaydanBackendService {
             uid: id,
             ownerUid: '',
             teamId: tid,
-            name: clampStr(payload.name, 80) || 'لاعب',
+            name: clampStr(payload.name, 80) || (en ? 'Player' : 'لاعب'),
             role: 'member',
             isOrganizer: false,
             jersey: Math.round(clampNum(payload.jersey, 0, 99, 7)),
@@ -3301,7 +3462,7 @@ class MaydanBackendService {
             id,
             teamId: TEAM_ID,
             ownerUid: '',
-            name: clampStr(payload.name, 80) || 'لاعب',
+            name: clampStr(payload.name, 80) || (en ? 'Player' : 'لاعب'),
             role: 'player',
             jersey: Math.round(clampNum(payload.jersey, 0, 99, 7)),
             age: Math.round(clampNum(payload.age, 10, 70, 18)),
@@ -3330,10 +3491,10 @@ class MaydanBackendService {
 
       case 'approvePlayer': {
         if (!this.activeIsCaptain) {
-          throw new Error('قبول طلبات الانضمام متاح للكابتن فقط');
+          throw new Error(en ? 'Approving join requests is restricted to the Captain' : 'قبول طلبات الانضمام متاح للكابتن فقط');
         }
         const applicantUid = String(payload.uid || payload.id || '');
-        if (!applicantUid) throw new Error('معرّف الطلب غير صالح');
+        if (!applicantUid) throw new Error(en ? 'Invalid request ID' : 'معرّف الطلب غير صالح');
         const cleanStats6 = sanitizeStats6(payload.stats6);
         const cleanRoleOverride = sanitizeRoleOverride(payload.roleOverride);
         const cleanReferredBy = sanitizeReferralCode(payload.referredBy);
@@ -3343,7 +3504,11 @@ class MaydanBackendService {
           const maxM = Math.max(6, Math.min(100, Number(teamMeta.maxMembersPerTeam || DEFAULT_MAX_MEMBERS_PER_TEAM)));
           const curM = Math.max(this.activeState?.players?.length || 0, Number(teamMeta.memberCount || 0));
           if (curM >= maxM) {
-            throw new Error(`اكتمل عدد أعضاء الفريق حالياً (الحد الأقصى ${maxM} لاعباً).`);
+            throw new Error(
+              en
+                ? `This team is currently full (max ${maxM} players).`
+                : `اكتمل عدد أعضاء الفريق حالياً (الحد الأقصى ${maxM} لاعباً).`
+            );
           }
           const batch = writeBatch(db);
           batch.update(doc(db, 'teams', tid, 'joinRequests', applicantUid), {
@@ -3466,7 +3631,7 @@ class MaydanBackendService {
 
       case 'rejectPlayer': {
         if (!this.activeIsCaptain) {
-          throw new Error('رفض طلبات الانضمام متاح للكابتن فقط');
+          throw new Error(en ? 'Rejecting join requests is restricted to the Captain' : 'رفض طلبات الانضمام متاح للكابتن فقط');
         }
         const applicantUid = String(payload.id || payload.uid || '');
         if (!applicantUid) return;
@@ -3670,7 +3835,11 @@ class MaydanBackendService {
 
       case 'match': {
         if (!this.isTeamOrganizer(uid)) {
-          throw new Error('تسجيل نتيجة المباراة الرسمية متاح لمؤسس الفريق والمنظّمين فقط');
+          throw new Error(
+            en
+              ? 'Recording official match results is restricted to the Founder and organizers'
+              : 'تسجيل نتيجة المباراة الرسمية متاح لمؤسس الفريق والمنظّمين فقط'
+          );
         }
         const id = String(payload.id || makeId('m')).replace(/[^a-zA-Z0-9_-]/g, '');
         const ourScore = Math.round(clampNum(payload.ourScore, 0, 99, 0));
@@ -3680,7 +3849,7 @@ class MaydanBackendService {
           await setDoc(matchRef, {
             teamId: tid,
             date: sanitizeDateStr(payload.date),
-            opponent: clampStr(payload.opponent, 80) || 'خصم',
+            opponent: clampStr(payload.opponent, 80) || (en ? 'Opponent' : 'خصم'),
             ourScore,
             oppScore,
             result: ourScore > oppScore ? 'فوز' : ourScore < oppScore ? 'خسارة' : 'تعادل',
@@ -3697,21 +3866,24 @@ class MaydanBackendService {
       case 'report': {
         const nowMs = Date.now();
         const playerId = String(currentUser.id || uid).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128) || uid;
-        const playerName = clampStr(payload.playerName || currentUser.name, 80) || 'لاعب';
-        const opponent = clampStr(payload.opponent, 80) || 'خصم';
+        const playerName = clampStr(payload.playerName || currentUser.name, 80) || (en ? 'Player' : 'لاعب');
+        const opponent = clampStr(payload.opponent, 80) || (en ? 'Opponent' : 'خصم');
         const goalsNum = Number(payload.goals ?? 0);
         const assistsNum = Number(payload.assists ?? 0);
         const minutesNum = Number(payload.minutes ?? 50);
 
-        const initialCheck = evaluateReportSubmissionGuard({
-          goals: goalsNum,
-          assists: assistsNum,
-          minutes: minutesNum,
-          goalsConceded: payload.goalsConceded,
-          nowMs,
-        });
+        const initialCheck = evaluateReportSubmissionGuard(
+          {
+            goals: goalsNum,
+            assists: assistsNum,
+            minutes: minutesNum,
+            goalsConceded: payload.goalsConceded,
+            nowMs,
+          },
+          lang
+        );
         if (!initialCheck.allowed) {
-          throw new Error(initialCheck.errorAr || 'بيانات التقرير غير صالحة');
+          throw new Error(initialCheck.errorAr || (en ? 'Invalid report data' : 'بيانات التقرير غير صالحة'));
         }
 
         const sid = String(payload.matchSessionId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
@@ -3734,23 +3906,37 @@ class MaydanBackendService {
             const sessSnap = sessionRef ? await tx.get(sessionRef) : null;
 
             if (sid && existingRepSnap?.exists()) {
-              throw new Error('لقد قمت بتسجيل تقرير لهذه المباراة الرسمية مسبقاً.');
+              throw new Error(
+                en
+                  ? 'You have already submitted a report for this official match.'
+                  : 'لقد قمت بتسجيل تقرير لهذه المباراة الرسمية مسبقاً.'
+              );
             }
 
             let linkedSession: Record<string, unknown> | null = null;
             if (sid) {
               if (!sessSnap || !sessSnap.exists()) {
-                throw new Error('جلسة المباراة المختارة غير موجودة.');
+                throw new Error(
+                  en ? 'The selected match session was not found.' : 'جلسة المباراة المختارة غير موجودة.'
+                );
               }
               linkedSession = sessSnap.data() as Record<string, unknown>;
               if (String(linkedSession.status || '') !== 'verified') {
-                throw new Error('يجب أن تكون جلسة المباراة موثّقة قبل ربط التقرير بها.');
+                throw new Error(
+                  en
+                    ? 'The match session must be verified before linking a report to it.'
+                    : 'يجب أن تكون جلسة المباراة موثّقة قبل ربط التقرير بها.'
+                );
               }
               const participants = Array.isArray(linkedSession.participantIds)
                 ? (linkedSession.participantIds as unknown[]).map((x) => String(x))
                 : [];
               if (!participants.includes(playerId)) {
-                throw new Error('اسمك غير مدرج ضمن المشاركين في هذه المباراة الرسمية.');
+                throw new Error(
+                  en
+                    ? 'Your name is not listed among participants in this official match.'
+                    : 'اسمك غير مدرج ضمن المشاركين في هذه المباراة الرسمية.'
+                );
               }
             }
 
@@ -3763,18 +3949,24 @@ class MaydanBackendService {
                   : Number(d.lastReportAtMs || 0);
               lastMs = Math.max(tsMillis, Number(d.lastReportAtMs || 0));
             }
-            const txCheck = evaluateReportSubmissionGuard({
-              goals: goalsNum,
-              assists: assistsNum,
-              minutes: minutesNum,
-              goalsConceded: linkedSession ? linkedSession.oppScore : payload.goalsConceded,
-              lastReportAtMs: lastMs,
-              nowMs,
-            });
+            const txCheck = evaluateReportSubmissionGuard(
+              {
+                goals: goalsNum,
+                assists: assistsNum,
+                minutes: minutesNum,
+                goalsConceded: linkedSession ? linkedSession.oppScore : payload.goalsConceded,
+                lastReportAtMs: lastMs,
+                nowMs,
+              },
+              lang
+            );
             if (!txCheck.allowed) {
+              const mins = Math.ceil(REPORT_COOLDOWN_MS / 60000);
               throw new Error(
                 txCheck.errorAr ||
-                  `حماية نقاط الخبرة: انتظر ${Math.ceil(REPORT_COOLDOWN_MS / 60000)} دقيقة بين التقارير.`
+                  (en
+                    ? `XP Protection: wait ${mins} minutes between reports.`
+                    : `حماية نقاط الخبرة: انتظر ${mins} دقيقة بين التقارير.`)
               );
             }
 
@@ -3783,10 +3975,18 @@ class MaydanBackendService {
             if (linkedSession) {
               const ourScore = Math.max(0, Math.floor(Number(linkedSession.ourScore || 0)));
               if (finalGoals > ourScore) {
-                throw new Error(`عدد أهدافك (${finalGoals}) لا يمكن أن يتجاوز أهداف الفريق (${ourScore}) في هذه المباراة.`);
+                throw new Error(
+                  en
+                    ? `Your goals (${finalGoals}) cannot exceed team goals (${ourScore}) in this match.`
+                    : `عدد أهدافك (${finalGoals}) لا يمكن أن يتجاوز أهداف الفريق (${ourScore}) في هذه المباراة.`
+                );
               }
               if (finalAssists > ourScore) {
-                throw new Error(`عدد تمريراتك الحاسمة (${finalAssists}) لا يمكن أن يتجاوز أهداف الفريق (${ourScore}).`);
+                throw new Error(
+                  en
+                    ? `Your assists (${finalAssists}) cannot exceed team goals (${ourScore}).`
+                    : `عدد تمريراتك الحاسمة (${finalAssists}) لا يمكن أن يتجاوز أهداف الفريق (${ourScore}).`
+                );
               }
             }
 
@@ -3828,6 +4028,7 @@ class MaydanBackendService {
             });
             tx.set(reportRef, reportDoc);
           });
+          this.homeContextCache = null;
           if (isMulti) await this.refreshReportsPage(undefined, false);
         } catch (err) {
           if (err instanceof Error && !err.message.includes('Missing or insufficient permissions')) {
@@ -3840,13 +4041,13 @@ class MaydanBackendService {
 
       case 'confirmReport': {
         const reportId = String(payload.reportId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
-        if (!reportId) throw new Error('معرّف التقرير غير صالح');
+        if (!reportId) throw new Error(en ? 'Invalid report ID' : 'معرّف التقرير غير صالح');
         const repRef = isMulti ? doc(db, 'teams', tid, 'reports', reportId) : doc(db, 'reports', reportId);
         try {
           await runTransaction(db, async (tx) => {
             const snap = await tx.get(repRef);
             if (!snap.exists()) {
-              throw new Error('لم يتم العثور على التقرير');
+              throw new Error(en ? 'Report not found' : 'لم يتم العثور على التقرير');
             }
             const data = snap.data();
             const check = applyReportConfirmation(
@@ -3855,10 +4056,11 @@ class MaydanBackendService {
                 playerId: String(data.playerId || ''),
                 confirmedByUids: Array.isArray(data.confirmedByUids) ? (data.confirmedByUids as string[]) : [],
               },
-              uid
+              uid,
+              lang
             );
             if (!check.ok) {
-              throw new Error(check.errorAr || 'لا يمكنك توثيق هذا التقرير');
+              throw new Error(check.errorAr || (en ? 'Cannot verify this report' : 'لا يمكنك توثيق هذا التقرير'));
             }
             if (check.alreadyConfirmed) return;
             tx.update(repRef, {
@@ -3867,6 +4069,7 @@ class MaydanBackendService {
               updatedAt: serverTimestamp(),
             });
           });
+          this.homeContextCache = null;
           if (isMulti) await this.refreshReportsPage(undefined, false);
         } catch (err) {
           if (err instanceof Error && !err.message.includes('Missing or insufficient permissions')) {
@@ -3879,13 +4082,13 @@ class MaydanBackendService {
 
       case 'deleteReport': {
         const reportId = String(payload.reportId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 160);
-        if (!reportId) throw new Error('معرّف التقرير غير صالح');
+        if (!reportId) throw new Error(en ? 'Invalid report ID' : 'معرّف التقرير غير صالح');
         const repRef = isMulti ? doc(db, 'teams', tid, 'reports', reportId) : doc(db, 'reports', reportId);
         const nowMs = Date.now();
         try {
           await runTransaction(db, async (tx) => {
             const repSnap = await tx.get(repRef);
-            if (!repSnap.exists()) throw new Error('التقرير غير موجود');
+            if (!repSnap.exists()) throw new Error(en ? 'Report not found' : 'التقرير غير موجود');
             const rep = repSnap.data();
             const sid = String(rep.matchSessionId || '').trim();
             const pid = String(rep.playerId || '').trim();
@@ -3941,9 +4144,15 @@ class MaydanBackendService {
 
       case 'claimEvolutionXp': {
         const matchSessionId = String(payload.matchSessionId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
-        if (!matchSessionId) throw new Error('معرّف جلسة المباراة غير صالح');
+        if (!matchSessionId) throw new Error(en ? 'Invalid match session ID' : 'معرّف جلسة المباراة غير صالح');
         const playerId = String(currentUser.id || uid);
-        if (playerId !== uid) throw new Error('يمكن للاعب استلام نقاط التطور لحسابه الشخصي فقط.');
+        if (playerId !== uid) {
+          throw new Error(
+            en
+              ? 'Players can only claim evolution XP for their own account.'
+              : 'يمكن للاعب استلام نقاط التطور لحسابه الشخصي فقط.'
+          );
+        }
         const ledgerId = buildEvolutionLedgerId(matchSessionId, playerId);
         const nowMs = Date.now();
 
@@ -3970,13 +4179,19 @@ class MaydanBackendService {
               tx.get(ledgerRef),
             ]);
             if (ledSnap.exists()) {
-              throw new Error('تم استلام XP لهذه المباراة مسبقاً.');
+              throw new Error(
+                en ? 'XP has already been claimed for this match.' : 'تم استلام XP لهذه المباراة مسبقاً.'
+              );
             }
             if (!repSnap.exists() || repSnap.data().verified !== true) {
-              throw new Error('يجب أن يكون تقرير المباراة موثّقاً أولاً.');
+              throw new Error(
+                en ? 'The match report must be verified first.' : 'يجب أن يكون تقرير المباراة موثّقاً أولاً.'
+              );
             }
             if (!sessSnap.exists() || sessSnap.data().status !== 'verified') {
-              throw new Error('جلسة المباراة المرتبطة غير موثّقة.');
+              throw new Error(
+                en ? 'The linked match session is not verified.' : 'جلسة المباراة المرتبطة غير موثّقة.'
+              );
             }
             const rep = repSnap.data();
             const sess = sessSnap.data();
@@ -4062,7 +4277,13 @@ class MaydanBackendService {
 
       case 'saveEvolutionGrowth': {
         const playerId = String(currentUser.id || uid);
-        if (playerId !== uid) throw new Error('يمكن للاعب تطوير بطاقته الشخصية فقط.');
+        if (playerId !== uid) {
+          throw new Error(
+            en
+              ? 'Players can only upgrade their own card.'
+              : 'يمكن للاعب تطوير بطاقته الشخصية فقط.'
+          );
+        }
         const proposed = payload.growthStats as Partial<Stats6> | undefined;
         const memberRef = isMulti ? doc(db, 'teams', tid, 'members', playerId) : doc(db, 'players', playerId);
         const evoRef = isMulti
@@ -4073,22 +4294,30 @@ class MaydanBackendService {
         try {
           await runTransaction(db, async (tx) => {
             const [memSnap, evoSnap] = await Promise.all([tx.get(memberRef), tx.get(evoRef)]);
-            if (!memSnap.exists()) throw new Error('ملف اللاعب غير موجود.');
+            if (!memSnap.exists()) throw new Error(en ? 'Player profile not found.' : 'ملف اللاعب غير موجود.');
             const baseStats6 = sanitizeStats6(memSnap.data().stats6);
             if (!baseStats6) {
-              throw new Error('احفظ بطاقتك الأساسية (360 نقطة) أولاً قبل صرف نقاط التطور.');
+              throw new Error(
+                en
+                  ? 'Save your base card (360 pts) first before spending AP.'
+                  : 'احفظ بطاقتك الأساسية (360 نقطة) أولاً قبل صرف نقاط التطور.'
+              );
             }
             if (!evoSnap.exists()) {
-              throw new Error('لم تكسب نقاط تطور (AP) بعد.');
+              throw new Error(en ? 'You have not earned any AP yet.' : 'لم تكسب نقاط تطور (AP) بعد.');
             }
             const prev = normalizeEvolutionProfile(evoSnap.data() as Partial<EvolutionProfile>, playerId);
-            const check = validateEvolutionAllocation(baseStats6, proposed, prev.xpEarned, prev.xpRevoked);
+            const check = validateEvolutionAllocation(baseStats6, proposed, prev.xpEarned, prev.xpRevoked, lang);
             if (!check.valid) {
-              throw new Error(check.errors[0] || 'توزيع نقاط التطور غير صالح.');
+              throw new Error(check.errors[0] || (en ? 'Invalid AP allocation.' : 'توزيع نقاط التطور غير صالح.'));
             }
             for (const k of STAT6_KEYS) {
               if (check.sanitizedGrowth[k] < prev.growthStats[k]) {
-                throw new Error('لخفض مهارة تم حفظها مسبقاً، استخدم زر إعادة التوزيع (Respec).');
+                throw new Error(
+                  en
+                    ? 'To lower a saved attribute, use the Respec button.'
+                    : 'لخفض مهارة تم حفظها مسبقاً، استخدم زر إعادة التوزيع (Respec).'
+                );
               }
             }
             tx.update(evoRef, {
@@ -4110,7 +4339,11 @@ class MaydanBackendService {
 
       case 'respecEvolution': {
         const playerId = String(currentUser.id || uid);
-        if (playerId !== uid) throw new Error('يمكن للاعب إعادة توزيع نقاطه الشخصية فقط.');
+        if (playerId !== uid) {
+          throw new Error(
+            en ? 'Players can only respec their own points.' : 'يمكن للاعب إعادة توزيع نقاطه الشخصية فقط.'
+          );
+        }
         const evoRef = isMulti
           ? doc(db, 'teams', tid, 'evolutionProfiles', playerId)
           : doc(db, 'evolutionProfiles', playerId);
@@ -4118,9 +4351,13 @@ class MaydanBackendService {
         try {
           await runTransaction(db, async (tx) => {
             const evoSnap = await tx.get(evoRef);
-            if (!evoSnap.exists()) throw new Error('لا توجد نقاط تطور لإعادة توزيعها.');
+            if (!evoSnap.exists()) {
+              throw new Error(
+                en ? 'No evolution points to respec.' : 'لا توجد نقاط تطور لإعادة توزيعها.'
+              );
+            }
             const prev = normalizeEvolutionProfile(evoSnap.data() as Partial<EvolutionProfile>, playerId);
-            const check = canRespecEvolution(prev, nowMs);
+            const check = canRespecEvolution(prev, nowMs, lang);
             if (!check.allowed) throw new Error(check.reasonAr);
             tx.update(evoRef, {
               spentAp: 0,
@@ -4145,9 +4382,9 @@ class MaydanBackendService {
       case 'peerRating': {
         const targetId = String(payload.targetId || '').replace(/[^a-zA-Z0-9_-]/g, '');
         const score = Math.round(clampNum(payload.score, 1, 10, 7));
-        if (!targetId) throw new Error('اختر لاعباً للتقييم');
+        if (!targetId) throw new Error(en ? 'Select a player to rate' : 'اختر لاعباً للتقييم');
         if (targetId === uid || targetId === String(currentUser.id || '')) {
-          throw new Error('لا يمكنك تقييم نفسك');
+          throw new Error(en ? 'You cannot rate yourself' : 'لا يمكنك تقييم نفسك');
         }
         const ballotId = `${targetId}__${uid}`;
         const ballotRef = isMulti ? doc(db, 'teams', tid, 'peerRatings', ballotId) : doc(db, 'peerRatings', ballotId);
@@ -4203,11 +4440,15 @@ class MaydanBackendService {
 
       case 'adminRating': {
         if (!this.activeIsCaptain) {
-          throw new Error('تقييم الكابتن الرسمي متاح لمؤسس الفريق فقط');
+          throw new Error(
+            en ? 'Official Captain rating is restricted to the team founder' : 'تقييم الكابتن الرسمي متاح لمؤسس الفريق فقط'
+          );
         }
         const targetId = String(payload.targetId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
         const score = Math.round(clampNum(payload.score, 1, 10, 7));
-        if (!targetId) throw new Error('اختر لاعباً لتسجيل تقييم الكابتن');
+        if (!targetId) {
+          throw new Error(en ? 'Select a player to record Captain rating' : 'اختر لاعباً لتسجيل تقييم الكابتن');
+        }
         const arRef = isMulti ? doc(db, 'teams', tid, 'adminRatings', targetId) : doc(db, 'adminRatings', targetId);
         try {
           await setDoc(arRef, {
@@ -4258,7 +4499,11 @@ class MaydanBackendService {
           lineupPerm === 'all' ||
           orgUids.includes(uid);
         if (!canPublish) {
-          throw new Error('نشر التشكيلة الرسمية مقتصر حالياً على منشئ الفريق ومنظّمي التشكيلة');
+          throw new Error(
+            en
+              ? 'Publishing the official lineup is currently restricted to the founder and organizers'
+              : 'نشر التشكيلة الرسمية مقتصر حالياً على منشئ الفريق ومنظّمي التشكيلة'
+          );
         }
         const rawSlots = (payload.slots && typeof payload.slots === 'object'
           ? payload.slots
@@ -4272,7 +4517,7 @@ class MaydanBackendService {
           }
         }
         const nextFormation = sanitizeFormation(payload.formation);
-        const pubByName = clampStr(payload.publishedByName || currentUser.name || 'لاعب', 80) || 'لاعب';
+        const pubByName = clampStr(payload.publishedByName || currentUser.name || (en ? 'Player' : 'لاعب'), 80) || (en ? 'Player' : 'لاعب');
         const pubAtMs = Date.now();
         const tacticsRef = isMulti ? doc(db, 'teams', tid, 'tactics', 'current') : doc(db, 'tactics', 'current');
         try {
@@ -4320,17 +4565,23 @@ class MaydanBackendService {
           lineupPerm === 'all' ||
           orgUids.includes(uid);
         if (!canPublish) {
-          throw new Error('التراجع عن نشر التشكيلة متاح لمنشئ الفريق والمنظّمين فقط');
+          throw new Error(
+            en
+              ? 'Undoing lineup publish is restricted to the founder and organizers'
+              : 'التراجع عن نشر التشكيلة متاح لمنشئ الفريق والمنظّمين فقط'
+          );
         }
         const tacticsRef = isMulti ? doc(db, 'teams', tid, 'tactics', 'current') : doc(db, 'tactics', 'current');
         try {
           let restored: TacticsSnapshotRecord | null = null;
           await runTransaction(db, async (tx) => {
             const snap = await tx.get(tacticsRef);
-            if (!snap.exists()) throw new Error('لا توجد تشكيلة سابقة للتراجع إليها');
+            if (!snap.exists()) {
+              throw new Error(en ? 'No previous lineup found to restore' : 'لا توجد تشكيلة سابقة للتراجع إليها');
+            }
             const prev = snap.data().previousSnapshot as TacticsSnapshotRecord | undefined;
             if (!prev || typeof prev !== 'object') {
-              throw new Error('لا توجد نسخة سابقة محفوظة للتراجع');
+              throw new Error(en ? 'No saved previous snapshot to undo' : 'لا توجد نسخة سابقة محفوظة للتراجع');
             }
             restored = {
               formation: sanitizeFormation(prev.formation),
@@ -4374,7 +4625,11 @@ class MaydanBackendService {
 
       case 'leaveTeam': {
         if (this.activeIsCaptain) {
-          throw new Error('منشئ الفريق لا يمكنه المغادرة مباشرة — انقل القيادة لعضو آخر أولاً أو استخدم حذف الفريق.');
+          throw new Error(
+            en
+              ? 'The team founder cannot leave directly — transfer leadership to another member first or delete the team.'
+              : 'منشئ الفريق لا يمكنه المغادرة مباشرة — انقل القيادة لعضو آخر أولاً أو استخدم حذف الفريق.'
+          );
         }
         if (isMulti) {
           const remainingIds = this.activeTeams.map((t) => t.id).filter((id) => id !== tid);
@@ -4424,18 +4679,24 @@ class MaydanBackendService {
         const isDesignatedOrganizer = !this.activeIsCaptain && orgUids.includes(uid);
 
         if (!this.activeIsCaptain && !isDesignatedOrganizer) {
-          throw new Error('تعديل إعدادات وهوية الفريق متاح لمؤسس الفريق والمنظّمين فقط');
+          throw new Error(
+            en
+              ? 'Editing team settings and identity is restricted to the Founder and organizers'
+              : 'تعديل إعدادات وهوية الفريق متاح لمؤسس الفريق والمنظّمين فقط'
+          );
         }
 
-        const teamName = clampStr(payload.teamName || curSettings.teamName || 'فريق السداسي', 80) || 'فريق السداسي';
+        const fallbackTeam = en ? '6-a-Side Squad' : 'فريق السداسي';
+        const fallbackCurr = en ? 'SAR' : 'ريال';
+        const teamName = clampStr(payload.teamName || curSettings.teamName || fallbackTeam, 80) || fallbackTeam;
         const lineupPublishMode = sanitizeLineupPublishMode(payload.lineupPublishMode ?? payload.lineupPermission);
-        const defaultCurrency = clampStr(payload.defaultCurrency || curSettings.defaultCurrency || 'ريال', 20) || 'ريال';
+        const defaultCurrency = clampStr(payload.defaultCurrency || curSettings.defaultCurrency || fallbackCurr, 20) || fallbackCurr;
         const defaultPitchCost = Math.round(clampNum(payload.defaultPitchCost ?? curSettings.defaultPitchCost, 0, 100000, 0) * 10) / 10;
 
         if (isMulti) {
-          const logoCheck = sanitizeTeamLogo50Kb(payload.logo !== undefined ? payload.logo : curSettings.logo);
+          const logoCheck = sanitizeTeamLogo50Kb(payload.logo !== undefined ? payload.logo : curSettings.logo, lang);
           if (!logoCheck.ok) {
-            throw new Error(logoCheck.errorAr || 'حجم شعار الفريق يتجاوز 50 كيلوبايت');
+            throw new Error(logoCheck.errorAr || (en ? 'Team logo exceeds 50 KB' : 'حجم شعار الفريق يتجاوز 50 كيلوبايت'));
           }
           const logo = logoCheck.dataUrl;
 
@@ -4742,7 +5003,11 @@ class MaydanBackendService {
       case 'createSmartInvite':
       case 'rotateInviteCode': {
         if (!this.activeIsCaptain) {
-          throw new Error('إنشاء وتدوير دعوات الفريق متاح لمؤسس الفريق فقط');
+          throw new Error(
+            en
+              ? 'Creating and rotating team invites is restricted to the team founder'
+              : 'إنشاء وتدوير دعوات الفريق متاح لمؤسس الفريق فقط'
+          );
         }
         const currSettings = (this.activeState?.settings || {}) as Record<string, unknown>;
         const isMemberShareCode = payload.isMemberShareCode === true;
@@ -4755,8 +5020,10 @@ class MaydanBackendService {
             ? payload.requireApproval
             : teamJoinMode === 'approval';
         const joinMode = requireApproval ? 'approval' : 'instant';
-        const teamName = clampStr(payload.teamName || currSettings.teamName || 'فريق السداسي', 80) || 'فريق السداسي';
-        const appName = clampStr(payload.appName || currSettings.appName || 'ميدان 6v6', 60) || 'ميدان 6v6';
+        const fallbackTeam = en ? '6-a-Side Squad' : 'فريق السداسي';
+        const fallbackApp = en ? 'MAYDAN 6v6' : 'ميدان 6v6';
+        const teamName = clampStr(payload.teamName || currSettings.teamName || fallbackTeam, 80) || fallbackTeam;
+        const appName = clampStr(payload.appName || currSettings.appName || fallbackApp, 60) || fallbackApp;
         const primaryColor = sanitizeHexColor(payload.primaryColor || currSettings.primaryColor, ROYAL_PRIMARY);
 
         const smartRec = createSmartInvitationRecord(
@@ -4778,7 +5045,8 @@ class MaydanBackendService {
                 ? payload.durationDays
                 : undefined,
           },
-          { isFirebaseMode: true, isCaptainSession: this.activeIsCaptain }
+          { isFirebaseMode: true, isCaptainSession: this.activeIsCaptain },
+          lang
         );
 
         const newCode = smartRec.code;
@@ -4852,10 +5120,14 @@ class MaydanBackendService {
 
       case 'revokeSmartInvite': {
         if (!this.activeIsCaptain) {
-          throw new Error('إلغاء دعوات الفريق متاح لمؤسس الفريق فقط');
+          throw new Error(
+            en
+              ? 'Revoking team invites is restricted to the team founder'
+              : 'إلغاء دعوات الفريق متاح لمؤسس الفريق فقط'
+          );
         }
         const targetCode = sanitizeInviteCode(payload.code || payload.inviteCode);
-        if (!targetCode) throw new Error('كود الدعوة غير صالح');
+        if (!targetCode) throw new Error(en ? 'Invalid invite code' : 'كود الدعوة غير صالح');
         const batch = writeBatch(db);
         batch.update(doc(db, 'inviteCodes', targetCode), {
           active: false,
@@ -4884,7 +5156,11 @@ class MaydanBackendService {
 
       case 'updateRole': {
         if (!this.activeIsCaptain) {
-          throw new Error('تغيير صلاحيات اللاعبين متاح لمؤسس الفريق فقط');
+          throw new Error(
+            en
+              ? 'Changing player roles is restricted to the team founder'
+              : 'تغيير صلاحيات اللاعبين متاح لمؤسس الفريق فقط'
+          );
         }
         const targetId = String(payload.id || '');
         const ownerUid = String(payload.ownerUid || '');
@@ -4939,16 +5215,23 @@ class MaydanBackendService {
 
       case 'pitchSession': {
         if (!this.isTeamOrganizer(uid)) {
-          throw new Error('تعديل موعد المباراة والقَطّة متاح لمؤسس الفريق والمنظّمين فقط');
+          throw new Error(
+            en
+              ? 'Updating match schedule and pitch split is restricted to the Founder and organizers'
+              : 'تعديل موعد المباراة والقَطّة متاح لمؤسس الفريق والمنظّمين فقط'
+          );
         }
+        const fallbackTitle = en ? 'Weekly 6v6 Match' : 'مباراة السداسي الأسبوعية';
+        const fallbackVenue = en ? '6v6 Pitch' : 'ملعب السداسي';
+        const fallbackCurr = en ? 'SAR' : 'ريال';
         const sessionDoc = {
           teamId: tid,
-          title: clampStr(payload.title || 'مباراة السداسي الأسبوعية', 80) || 'مباراة السداسي الأسبوعية',
+          title: clampStr(payload.title || fallbackTitle, 80) || fallbackTitle,
           matchDate: sanitizeDateStr(payload.matchDate),
           matchTime: sanitizeTimeStr(payload.matchTime, '20:30'),
-          venue: clampStr(payload.venue || 'ملعب السداسي', 80) || 'ملعب السداسي',
+          venue: clampStr(payload.venue || fallbackVenue, 80) || fallbackVenue,
           totalCost: Math.round(clampNum(payload.totalCost, 0, 100000, 0) * 10) / 10,
-          currency: clampStr(payload.currency || 'ريال', 20) || 'ريال',
+          currency: clampStr(payload.currency || fallbackCurr, 20) || fallbackCurr,
           confirmedCount: Math.round(clampNum(payload.confirmedCount, 0, 100, 0)),
           paidCount: Math.round(clampNum(payload.paidCount, 0, 100, 0)),
           paidTotal: Math.round(clampNum(payload.paidTotal, 0, 100000, 0) * 10) / 10,
@@ -4967,13 +5250,20 @@ class MaydanBackendService {
 
       case 'pitchPayment': {
         if (!this.isTeamOrganizer(uid)) {
-          throw new Error('تحديث حالة دفع القَطّة متاح لمؤسس الفريق والمنظّمين فقط');
+          throw new Error(
+            en
+              ? 'Updating pitch payment status is restricted to the Founder and organizers'
+              : 'تحديث حالة دفع القَطّة متاح لمؤسس الفريق والمنظّمين فقط'
+          );
         }
         const pay = (payload.payment || {}) as Record<string, unknown>;
         const sess = (payload.session || {}) as Record<string, unknown>;
         const playerId = String(pay.playerId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
-        if (!playerId) throw new Error('معرّف اللاعب غير صالح');
+        if (!playerId) throw new Error(en ? 'Invalid player ID' : 'معرّف اللاعب غير صالح');
         const paymentId = `current__${playerId}`;
+        const fallbackTitle = en ? 'Weekly 6v6 Match' : 'مباراة السداسي الأسبوعية';
+        const fallbackVenue = en ? '6v6 Pitch' : 'ملعب السداسي';
+        const fallbackCurr = en ? 'SAR' : 'ريال';
 
         const batch = writeBatch(db);
         const payRef = isMulti
@@ -4988,19 +5278,19 @@ class MaydanBackendService {
           sessionId: 'current',
           playerId,
           ownerUid: String(pay.ownerUid || playerId).slice(0, 128),
-          playerName: clampStr(pay.playerName || 'لاعب', 80) || 'لاعب',
+          playerName: clampStr(pay.playerName || (en ? 'Player' : 'لاعب'), 80) || (en ? 'Player' : 'لاعب'),
           amount: Math.round(clampNum(pay.amount, 0, 10000, 0) * 10) / 10,
           paid: Boolean(pay.paid),
           updatedAt: serverTimestamp(),
         });
         batch.set(sessRef, {
           teamId: tid,
-          title: clampStr(sess.title || 'مباراة السداسي الأسبوعية', 80) || 'مباراة السداسي الأسبوعية',
+          title: clampStr(sess.title || fallbackTitle, 80) || fallbackTitle,
           matchDate: sanitizeDateStr(sess.matchDate),
           matchTime: sanitizeTimeStr(sess.matchTime, '20:30'),
-          venue: clampStr(sess.venue || 'ملعب السداسي', 80) || 'ملعب السداسي',
+          venue: clampStr(sess.venue || fallbackVenue, 80) || fallbackVenue,
           totalCost: Math.round(clampNum(sess.totalCost, 0, 100000, 0) * 10) / 10,
-          currency: clampStr(sess.currency || 'ريال', 20) || 'ريال',
+          currency: clampStr(sess.currency || fallbackCurr, 20) || fallbackCurr,
           confirmedCount: Math.round(clampNum(sess.confirmedCount, 0, 100, 0)),
           paidCount: Math.round(clampNum(sess.paidCount, 0, 100, 0)),
           paidTotal: Math.round(clampNum(sess.paidTotal, 0, 100000, 0) * 10) / 10,
@@ -5016,12 +5306,16 @@ class MaydanBackendService {
 
       case 'importBackup': {
         if (!this.activeIsCaptain) {
-          throw new Error('استيراد النسخة الاحتياطية متاح للكابتن فقط');
+          throw new Error(en ? 'Importing backups is restricted to the Captain' : 'استيراد النسخة الاحتياطية متاح للكابتن فقط');
         }
         if (isMulti) {
-          throw new Error('استيراد النسخ الكاملة متاح من معالج الترقية أو وضع الفريق الواحد.');
+          throw new Error(
+            en
+              ? 'Full backup import is available from the upgrade wizard or single-team mode.'
+              : 'استيراد النسخ الكاملة متاح من معالج الترقية أو وضع الفريق الواحد.'
+          );
         }
-        const clean = sanitizeBackupImport(payload.raw);
+        const clean = sanitizeBackupImport(payload.raw, lang);
         await this.importCleanBackupToFirestore(clean, uid);
         return;
       }
@@ -5042,7 +5336,7 @@ class MaydanBackendService {
           id,
           teamId: tid,
           date: sanitizeDateStr(payload.date),
-          opponent: clampStr(payload.opponent, 80) || 'خصم',
+          opponent: clampStr(payload.opponent, 80) || (en ? 'Opponent' : 'خصم'),
           pitchMode: sanitizePitchMode(payload.pitchMode),
           ourScore,
           oppScore,
@@ -5070,27 +5364,48 @@ class MaydanBackendService {
 
       case 'confirmMatchSession': {
         const sessionId = String(payload.sessionId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
-        if (!sessionId) throw new Error('معرّف المباراة غير صالح');
-        const confirmers = Array.isArray(payload.confirmers)
-          ? payload.confirmers.map((x) => String(x || ''))
-          : [uid];
-        const status = payload.status === 'verified' ? 'verified' : 'draft';
-        const votingOpen = status === 'verified';
+        if (!sessionId) throw new Error(en ? 'Invalid match ID' : 'معرّف المباراة غير صالح');
         const msRef = isMulti ? doc(db, 'teams', tid, 'matchSessions', sessionId) : doc(db, 'matchSessions', sessionId);
         try {
-          await updateDoc(msRef, {
-            confirmers,
-            status,
-            votingOpen,
-            updatedAt: serverTimestamp(),
+          let updatedSess: MatchSessionDoc | null = null;
+          await runTransaction(db, async (tx) => {
+            const snap = await tx.get(msRef);
+            if (!snap.exists()) {
+              throw new Error(en ? 'Match session not found.' : 'جلسة المباراة غير موجودة.');
+            }
+            const raw = { id: snap.id, ...snap.data() } as unknown as MatchSessionDoc;
+            const check = computeConfirmMatchSession(raw, uid, lang);
+            if (!check.ok) {
+              throw new Error(check.error || (en ? 'Cannot verify this match.' : 'تعذّر تأكيد هذه المباراة.'));
+            }
+            updatedSess = check.session;
+            tx.update(msRef, {
+              confirmers: check.session.confirmers,
+              status: check.session.status,
+              votingOpen: check.session.votingOpen,
+              updatedAt: serverTimestamp(),
+            });
           });
-          if (isMulti && this.activeState) {
+          this.homeContextCache = null;
+          if (updatedSess && this.activeState) {
+            const committed: MatchSessionDoc = updatedSess;
             this.activeState.matchSessions = (this.activeState.matchSessions || []).map((s) =>
-              s.id === sessionId ? { ...s, confirmers, status, votingOpen } : s
+              s.id === sessionId
+                ? {
+                    ...s,
+                    confirmers: committed.confirmers,
+                    status: committed.status,
+                    votingOpen: committed.votingOpen,
+                  }
+                : s
             );
             if (this.activeOnUpdate) this.activeOnUpdate();
           }
+          return updatedSess ? (updatedSess as unknown as Record<string, unknown>) : undefined;
         } catch (err) {
+          if (err instanceof Error && !err.message.includes('Missing or insufficient permissions')) {
+            throw err;
+          }
           this.handleWriteError(err, OperationType.UPDATE, isMulti ? `teams/${tid}/matchSessions/${sessionId}` : `matchSessions/${sessionId}`);
         }
         return;
@@ -5098,10 +5413,14 @@ class MaydanBackendService {
 
       case 'cancelMatchSession': {
         if (!this.activeIsCaptain) {
-          throw new Error('إلغاء جلسة المباراة الموثّقة متاح للكابتن أو المؤسس فقط.');
+          throw new Error(
+            en
+              ? 'Cancelling a verified match session is restricted to the Captain or Founder.'
+              : 'إلغاء جلسة المباراة الموثّقة متاح للكابتن أو المؤسس فقط.'
+          );
         }
         const sessionId = String(payload.sessionId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
-        if (!sessionId) throw new Error('معرّف المباراة غير صالح');
+        if (!sessionId) throw new Error(en ? 'Invalid match ID' : 'معرّف المباراة غير صالح');
         const msRef = isMulti ? doc(db, 'teams', tid, 'matchSessions', sessionId) : doc(db, 'matchSessions', sessionId);
         try {
           await updateDoc(msRef, {
@@ -5189,8 +5508,18 @@ class MaydanBackendService {
             }
             await batch.commit();
           }
-          if (isMulti && this.activeState) {
-            await this.refreshMatchVoteTallies(this.activeState);
+          this.homeContextCache = null;
+          if (this.activeState) {
+            this.activeState.matchSessions = (this.activeState.matchSessions || []).map((s) => {
+              if (s.id !== sessionId) return s;
+              const prevVoters = Array.isArray(s.voterUids) ? (s.voterUids as string[]) : [];
+              const nextVoters = prevVoters.includes(uid) ? prevVoters : [...prevVoters, uid];
+              return { ...s, voterUids: nextVoters };
+            });
+            if (isMulti) {
+              await this.refreshMatchVoteTallies(this.activeState);
+            }
+            if (this.activeOnUpdate) this.activeOnUpdate();
           }
         } catch (err) {
           this.handleWriteError(err, OperationType.WRITE, isMulti ? `teams/${tid}/matchVoteBallots/${sessionId}` : `matchVoteBallots/${sessionId}`);
@@ -5204,17 +5533,21 @@ class MaydanBackendService {
           ? payload.verifierUids.map((x) => String(x || '').replace(/[^a-zA-Z0-9_-]/g, '')).slice(0, 2)
           : [];
         if (verifierUids.length !== 2 || verifierUids[0] === verifierUids[1] || verifierUids.includes(uid)) {
-          throw new Error('يجب اختيار زميلين مختلفين غيرك للتحقق من المهمة');
+          throw new Error(
+            en
+              ? 'You must select two different teammates (other than yourself) to verify the mission'
+              : 'يجب اختيار زميلين مختلفين غيرك للتحقق من المهمة'
+          );
         }
         const mcRef = isMulti ? doc(db, 'teams', tid, 'missionClaims', id) : doc(db, 'missionClaims', id);
         const mcDoc = {
           id,
           teamId: tid,
           missionId: String(payload.missionId || 'clean_sheet'),
-          missionTitle: clampStr(payload.missionTitle, 80) || 'مهمة الفريق',
+          missionTitle: clampStr(payload.missionTitle, 80) || (en ? 'Team Mission' : 'مهمة الفريق'),
           xpReward: Math.round(clampNum(payload.xpReward, 10, 100, 30)),
           claimantUid: uid,
-          claimantName: clampStr(payload.claimantName || currentUser.name, 80) || 'لاعب',
+          claimantName: clampStr(payload.claimantName || currentUser.name, 80) || (en ? 'Player' : 'لاعب'),
           note: clampStr(payload.note, 200),
           verifierUids,
           approverUids: [],
@@ -5237,7 +5570,7 @@ class MaydanBackendService {
 
       case 'verifyMissionClaim': {
         const claimId = String(payload.claimId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
-        if (!claimId) throw new Error('معرّف المهمة غير صالح');
+        if (!claimId) throw new Error(en ? 'Invalid mission ID' : 'معرّف المهمة غير صالح');
         const approverUids = Array.isArray(payload.approverUids)
           ? payload.approverUids.map((x) => String(x || ''))
           : [];
@@ -5268,13 +5601,19 @@ class MaydanBackendService {
 
       case 'saveLibraryArticle': {
         if (!this.activeIsCaptain) {
-          throw new Error('إدارة المكتبة الكروية العالمية متاحة للكابتن فقط');
+          throw new Error(
+            en ? 'Managing the Football Library is restricted to the Captain' : 'إدارة المكتبة الكروية العالمية متاحة للكابتن فقط'
+          );
         }
         const artId = String(payload.id || makeId('lib')).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
-        if (!artId) throw new Error('معرّف المقال غير صالح');
+        if (!artId) throw new Error(en ? 'Invalid article ID' : 'معرّف المقال غير صالح');
         const rawUrl = String(payload.sourceUrl || '').trim();
         if (!/^https:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+$/.test(rawUrl) || rawUrl.length > 300) {
-          throw new Error('رابط المصدر يجب أن يبدأ بـ https:// ويكون صالحاً');
+          throw new Error(
+            en
+              ? 'Source URL must be valid and start with https://'
+              : 'رابط المصدر يجب أن يبدأ بـ https:// ويكون صالحاً'
+          );
         }
         const allowedCategories = new Set([
           'التكتيكات والخطط',
@@ -5350,10 +5689,10 @@ class MaydanBackendService {
 
       case 'deleteLibraryArticle': {
         if (!this.activeIsCaptain) {
-          throw new Error('حذف المقالات متاح للكابتن فقط');
+          throw new Error(en ? 'Deleting articles is restricted to the Captain' : 'حذف المقالات متاح للكابتن فقط');
         }
         const artId = String(payload.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
-        if (!artId) throw new Error('معرّف المقال غير صالح');
+        if (!artId) throw new Error(en ? 'Invalid article ID' : 'معرّف المقال غير صالح');
         const docRef = isMulti ? doc(db, 'teams', tid, 'footballLibrary', artId) : doc(db, 'footballLibrary', artId);
         try {
           await deleteDoc(docRef);
@@ -5366,7 +5705,7 @@ class MaydanBackendService {
 
       case 'wipeReset': {
         if (!this.activeIsCaptain) {
-          throw new Error('مسح البيانات متاح للكابتن فقط');
+          throw new Error(en ? 'Wiping data is restricted to the Captain' : 'مسح البيانات متاح للكابتن فقط');
         }
         if (isMulti) {
           await this.softDeleteMultiTeam(tid);
@@ -5410,7 +5749,9 @@ class MaydanBackendService {
 
   async setAllowNewTeams(allow: boolean): Promise<void> {
     if (!this.isPlatformOwner) {
-      throw new Error('هذا الإعداد متاح لمالك المنصة فقط');
+      throw new Error(
+        getLang() === 'en' ? 'This setting is restricted to the platform owner' : 'هذا الإعداد متاح لمالك المنصة فقط'
+      );
     }
     try {
       await setDoc(
@@ -5440,9 +5781,15 @@ class MaydanBackendService {
     jersey?: number;
     primaryPos?: string;
   }): Promise<{ teamId: string; team: MultiTeamMeta }> {
+    const lang = getLang();
+    const en = lang === 'en';
     const fbUser = auth.currentUser;
     if (!fbUser || !fbUser.emailVerified) {
-      throw new Error('يرجى تسجيل الدخول بحساب Google أولاً لإنشاء فريق');
+      throw new Error(
+        en
+          ? 'Please sign in with Google first to create a team'
+          : 'يرجى تسجيل الدخول بحساب Google أولاً لإنشاء فريق'
+      );
     }
     const uid = fbUser.uid;
     const cfg = await this.fetchPlatformConfig();
@@ -5452,26 +5799,33 @@ class MaydanBackendService {
     const ownedIds = Array.isArray(uData.ownedTeamIds) ? (uData.ownedTeamIds as string[]) : [];
     const joinedIds = Array.isArray(uData.teamIds) ? (uData.teamIds as string[]) : [];
 
-    const elig = checkTeamQuotaEligibility({
-      action: 'create',
-      ownedTeamIds: ownedIds,
-      joinedTeamIds: joinedIds,
-      allowNewTeams: cfg.allowNewTeams,
-    });
+    const elig = checkTeamQuotaEligibility(
+      {
+        action: 'create',
+        ownedTeamIds: ownedIds,
+        joinedTeamIds: joinedIds,
+        allowNewTeams: cfg.allowNewTeams,
+      },
+      lang
+    );
     if (!elig.allowed) {
-      throw new Error(elig.errorAr || 'لا يمكن إنشاء فريق جديد حالياً');
+      throw new Error(
+        elig.errorAr || (en ? 'Cannot create a new team right now' : 'لا يمكن إنشاء فريق جديد حالياً')
+      );
     }
 
-    const teamId = generateMultiTeamId();
+    const teamId = generateMultiTeamId(lang);
     const joinMode = sanitizeJoinMode(input.joinMode);
     const requireApproval = joinMode === 'approval';
     const lineupPublishMode = sanitizeLineupPublishMode(input.lineupPublishMode);
-    const teamName = clampStr(input.teamName || 'فريق السداسي', 40) || 'فريق السداسي';
+    const fallbackTeam = en ? '6-a-Side Squad' : 'فريق السداسي';
+    const fallbackApp = en ? 'MAYDAN 6v6' : 'ميدان 6v6';
+    const teamName = clampStr(input.teamName || fallbackTeam, 40) || fallbackTeam;
     const primaryColor = sanitizeHexColor(input.primaryColor, ROYAL_PRIMARY);
     const secondaryColor = sanitizeHexColor(input.secondaryColor, ROYAL_SECONDARY);
-    const logoCheck = sanitizeTeamLogo50Kb(input.logo || '');
+    const logoCheck = sanitizeTeamLogo50Kb(input.logo || '', lang);
     if (!logoCheck.ok) {
-      throw new Error(logoCheck.errorAr || 'حجم الشعار يتجاوز 50 كيلوبايت');
+      throw new Error(logoCheck.errorAr || (en ? 'Team logo exceeds 50 KB' : 'حجم الشعار يتجاوز 50 كيلوبايت'));
     }
 
     const authCtx = { isFirebaseMode: true, isCaptainSession: true };
@@ -5479,7 +5833,7 @@ class MaydanBackendService {
       {
         teamId,
         teamName,
-        appName: 'ميدان 6v6',
+        appName: fallbackApp,
         primaryColor,
         joinMode,
         requireApproval,
@@ -5488,13 +5842,14 @@ class MaydanBackendService {
         maxUses: 25,
         durationDays: 14,
       },
-      authCtx
+      authCtx,
+      lang
     );
     const memberShareInvite = createSmartInvitationRecord(
       {
         teamId,
         teamName,
-        appName: 'ميدان 6v6',
+        appName: fallbackApp,
         primaryColor,
         joinMode: 'approval',
         requireApproval: true,
@@ -5503,30 +5858,37 @@ class MaydanBackendService {
         maxUses: 100,
         durationDays: 90,
       },
-      authCtx
+      authCtx,
+      lang
     );
 
-    const payload = buildDefaultTeamCreatePayload({
-      teamId,
-      teamName,
-      founderUid: uid,
-      defaultCurrency: input.defaultCurrency,
-      defaultPitchCost: input.defaultPitchCost,
-      primaryColor,
-      secondaryColor,
-      logo: logoCheck.dataUrl,
-      joinMode,
-      lineupPublishMode,
-      inviteCode: mainInvite.code,
-      memberShareCode: memberShareInvite.code,
-    });
+    const payload = buildDefaultTeamCreatePayload(
+      {
+        teamId,
+        teamName,
+        founderUid: uid,
+        defaultCurrency: input.defaultCurrency,
+        defaultPitchCost: input.defaultPitchCost,
+        primaryColor,
+        secondaryColor,
+        logo: logoCheck.dataUrl,
+        joinMode,
+        lineupPublishMode,
+        inviteCode: mainInvite.code,
+        memberShareCode: memberShareInvite.code,
+      },
+      lang
+    );
 
-    const { name: creatorDisplayName } = resolveEffectivePlayerName({
-      savedName: input.playerName || '',
-      googleDisplayName: fbUser.displayName,
-      email: fbUser.email,
-      fallback: 'مؤسس الفريق',
-    });
+    const { name: creatorDisplayName } = resolveEffectivePlayerName(
+      {
+        savedName: input.playerName || '',
+        googleDisplayName: fbUser.displayName,
+        email: fbUser.email,
+        fallback: en ? 'Team Founder' : 'مؤسس الفريق',
+      },
+      lang
+    );
 
     const batch = writeBatch(db);
     batch.set(doc(db, 'teams', teamId), {
@@ -5652,7 +6014,7 @@ class MaydanBackendService {
       this.activeStorageMode = 'multi';
       this.activeTeamId = teamId;
       this.activeIsCaptain = true;
-      this.activeTeams = sortActiveTeamsList([...this.activeTeams, payload], teamId);
+      this.activeTeams = sortActiveTeamsList([...this.activeTeams, payload], teamId, lang);
       return { teamId, team: payload };
     } catch (err) {
       this.handleWriteError(err, OperationType.WRITE, `teams/${teamId}`);
@@ -5660,12 +6022,15 @@ class MaydanBackendService {
   }
 
   async switchActiveTeam(teamId: string): Promise<{ teamId: string; isCaptain: boolean }> {
+    const en = getLang() === 'en';
     const uid = this.activeUid || auth.currentUser?.uid;
     const cleanId = sanitizeTeamId(teamId);
-    if (!uid || !cleanId) throw new Error('معرّف الفريق غير صالح');
+    if (!uid || !cleanId) throw new Error(en ? 'Invalid team ID' : 'معرّف الفريق غير صالح');
     const target = this.activeTeams.find((t) => t.id === cleanId && !t.deletedAt);
     if (!target) {
-      throw new Error('لست عضواً في هذا الفريق أو تم حذفه');
+      throw new Error(
+        en ? 'You are not a member of this team or it has been deleted' : 'لست عضواً في هذا الفريق أو تم حذفه'
+      );
     }
     this.stopListeners();
     try {
@@ -5689,18 +6054,27 @@ class MaydanBackendService {
   }
 
   async transferTeamFounder(newFounderUid: string): Promise<void> {
+    const en = getLang() === 'en';
     const uid = this.activeUid || auth.currentUser?.uid;
     if (!uid || !this.isMultiMode() || !this.activeIsCaptain) {
-      throw new Error('نقل قيادة الفريق متاح للمؤسس الحالي فقط');
+      throw new Error(
+        en
+          ? 'Transferring team leadership is restricted to the current Founder'
+          : 'نقل قيادة الفريق متاح للمؤسس الحالي فقط'
+      );
     }
     const targetUid = String(newFounderUid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
     if (!targetUid || targetUid === uid) {
-      throw new Error('اختر عضواً آخر من الفريق لنقل القيادة إليه');
+      throw new Error(
+        en
+          ? 'Select another team member to transfer leadership to'
+          : 'اختر عضواً آخر من الفريق لنقل القيادة إليه'
+      );
     }
     const tid = this.activeTeamId;
     const targetSnap = await getDoc(doc(db, 'teams', tid, 'members', targetUid));
     if (!targetSnap.exists()) {
-      throw new Error('العضو المختار غير موجود في الفريق');
+      throw new Error(en ? 'Selected member was not found in the team' : 'العضو المختار غير موجود في الفريق');
     }
 
     const batch = writeBatch(db);
@@ -5744,10 +6118,11 @@ class MaydanBackendService {
   }
 
   async softDeleteMultiTeam(teamId?: string): Promise<void> {
+    const en = getLang() === 'en';
     const uid = this.activeUid || auth.currentUser?.uid;
     const tid = sanitizeTeamId(teamId || this.activeTeamId);
     if (!uid || !tid || tid === TEAM_ID) {
-      throw new Error('معرّف الفريق غير صالح للحذف');
+      throw new Error(en ? 'Invalid team ID for deletion' : 'معرّف الفريق غير صالح للحذف');
     }
     const remainingIds = this.activeTeams.map((t) => t.id).filter((id) => id !== tid);
     const batch = writeBatch(db);
@@ -5776,10 +6151,15 @@ class MaydanBackendService {
   }
 
   async deleteMyPrivateTeamData(teamId?: string): Promise<number> {
+    const en = getLang() === 'en';
     const uid = this.activeUid || auth.currentUser?.uid;
     const tid = sanitizeTeamId(teamId || this.activeTeamId);
     if (!uid || !tid || tid === TEAM_ID) {
-      throw new Error('حذف البيانات الخاصة من هذا المسار متاح لفرق المنصة');
+      throw new Error(
+        en
+          ? 'Deleting private data from this path is only available for platform teams'
+          : 'حذف البيانات الخاصة من هذا المسار متاح لفرق المنصة'
+      );
     }
     const privRes = await this.fetchAllDocsPaginated(
       collection(db, 'teams', tid, 'members', uid, 'private'),
@@ -5846,10 +6226,11 @@ class MaydanBackendService {
     failedSteps: AccountCleanupFailure[];
     messageAr: string;
   }> {
+    const en = getLang() === 'en';
     const fbUser = auth.currentUser;
     const uid = fbUser?.uid || this.activeUid;
     if (!fbUser || !uid) {
-      throw new Error('يرجى تسجيل الدخول أولاً لحذف الحساب.');
+      throw new Error(en ? 'Please sign in first to delete your account.' : 'يرجى تسجيل الدخول أولاً لحذف الحساب.');
     }
 
     let teamsLeft = 0;
@@ -5938,9 +6319,11 @@ class MaydanBackendService {
     // 2. Guard: if founder of any active multi-member team, require explicit transfer/soft-delete first
     const blockingOwned = teamPlans.filter((p) => p.action === 'block_active_founder_with_members');
     if (blockingOwned.length > 0) {
-      const names = blockingOwned.map((p) => p.snapshot?.teamName || p.tid).join('، ');
+      const names = blockingOwned.map((p) => p.snapshot?.teamName || p.tid).join(en ? ', ' : '، ');
       throw new Error(
-        `أنت مؤسس الفريق (${names}) وبه أعضاء آخرون. يرجى نقل القيادة لعضو آخر أو حذف الفريق من لوحة المؤسس قبل حذف حسابك.`
+        en
+          ? `You are the founder of (${names}) which still has other members. Please transfer leadership or delete the team from the Founder panel before deleting your account.`
+          : `أنت مؤسس الفريق (${names}) وبه أعضاء آخرون. يرجى نقل القيادة لعضو آخر أو حذف الفريق من لوحة المؤسس قبل حذف حسابك.`
       );
     }
 
@@ -6109,7 +6492,7 @@ class MaydanBackendService {
       const summary = failedSteps
         .slice(0, 3)
         .map((f) => `${f.path} (${f.code})`)
-        .join('، ');
+        .join(en ? ', ' : '، ');
       return {
         firestoreCleaned: false,
         partialFailure: true,
@@ -6119,7 +6502,9 @@ class MaydanBackendService {
         teamsLeft,
         privateRecordsDeleted,
         failedSteps,
-        messageAr: `تعذّر إتمام تنظيف بعض البيانات السحابية (${failedSteps.length} خطوات: ${summary})، لذلك تم إيقاف حذف حساب الدخول حفاظاً على إمكانية استكمال التنظيف. تحقّق من الاتصال وأعد المحاولة بأمان.`,
+        messageAr: en
+          ? `Could not finish cleaning some cloud data (${failedSteps.length} step(s): ${summary}), so account deletion was paused so cleanup can complete safely. Check your connection and retry.`
+          : `تعذّر إتمام تنظيف بعض البيانات السحابية (${failedSteps.length} خطوات: ${summary})، لذلك تم إيقاف حذف حساب الدخول حفاظاً على إمكانية استكمال التنظيف. تحقّق من الاتصال وأعد المحاولة بأمان.`,
       };
     }
 
@@ -6138,7 +6523,9 @@ class MaydanBackendService {
         teamsLeft,
         privateRecordsDeleted,
         failedSteps: [],
-        messageAr: 'تم التحقق من حذف بياناتك السحابية وسجلاتك الخاصة وحساب الدخول نهائياً ✓',
+        messageAr: en
+          ? 'Your cloud data, private records, and sign-in account were permanently deleted ✓'
+          : 'تم التحقق من حذف بياناتك السحابية وسجلاتك الخاصة وحساب الدخول نهائياً ✓',
       };
     } catch (err: unknown) {
       const code =
@@ -6156,8 +6543,9 @@ class MaydanBackendService {
           teamsLeft,
           privateRecordsDeleted,
           failedSteps: [],
-          messageAr:
-            'تم حذف بياناتك وسجلاتك الخاصة من قاعدة البيانات بنجاح. لإكمال إزالة حساب الدخول نهائياً، سجّل الدخول مجدداً ثم اضغط «حذف الحساب» مرة أخيرة (متطلب أمني من Google/Firebase).',
+          messageAr: en
+            ? 'Your database records were deleted successfully. To permanently delete your sign-in account, sign in once more and tap "Delete Account" again (Google/Firebase security requirement).'
+            : 'تم حذف بياناتك وسجلاتك الخاصة من قاعدة البيانات بنجاح. لإكمال إزالة حساب الدخول نهائياً، سجّل الدخول مجدداً ثم اضغط «حذف الحساب» مرة أخيرة (متطلب أمني من Google/Firebase).',
         };
       }
       return {
@@ -6177,15 +6565,20 @@ class MaydanBackendService {
             message: err instanceof Error ? err.message : String(err),
           },
         ],
-        messageAr:
-          'تم تنظيف بياناتك من قاعدة البيانات، لكن تعذّر حذف حساب المصادقة حالياً. أعد تسجيل الدخول وحاول مجدداً لإكمال الإزالة.',
+        messageAr: en
+          ? 'Your database records were cleaned up, but your sign-in account could not be removed right now. Sign in again and retry to finish removal.'
+          : 'تم تنظيف بياناتك من قاعدة البيانات، لكن تعذّر حذف حساب المصادقة حالياً. أعد تسجيل الدخول وحاول مجدداً لإكمال الإزالة.',
       };
     }
   }
 
   async exportLegacyTeamBackupJson(): Promise<Record<string, unknown>> {
     if (!this.isPlatformOwner) {
-      throw new Error('تصدير نسخة الفريق الواحد متاح لمؤسس المنصة فقط');
+      throw new Error(
+        getLang() === 'en'
+          ? 'Exporting the single-team backup is restricted to the platform founder'
+          : 'تصدير نسخة الفريق الواحد متاح لمؤسس المنصة فقط'
+      );
     }
     const teamFilter = [where('teamId', '==', TEAM_ID)];
     const [
@@ -6278,18 +6671,28 @@ class MaydanBackendService {
     checkpoint: MigrationCheckpoint;
     logoAdjusted: boolean;
   }> {
+    const lang = getLang();
+    const en = lang === 'en';
     if (!this.isPlatformOwner) {
-      throw new Error('معالج الترقية متاح لمالك الفريق الأساسي فقط');
+      throw new Error(
+        en
+          ? 'The upgrade wizard is restricted to the primary team owner'
+          : 'معالج الترقية متاح لمالك الفريق الأساسي فقط'
+      );
     }
     const uid = this.activeUid || auth.currentUser?.uid;
-    if (!uid) throw new Error('يرجى تسجيل الدخول أولاً');
+    if (!uid) throw new Error(en ? 'Please sign in first' : 'يرجى تسجيل الدخول أولاً');
     if (!input.backupConfirmedAtMs) {
-      throw new Error('الخطوة 1 مطلوبة: احفظ النسخة الاحتياطية JSON أولاً قبل النسخ.');
+      throw new Error(
+        en
+          ? 'Step 1 required: save a JSON backup before copying.'
+          : 'الخطوة 1 مطلوبة: احفظ النسخة الاحتياطية JSON أولاً قبل النسخ.'
+      );
     }
 
     const reportProgress = input.onProgress || (() => {});
     const existingCkpt = loadMigrationCheckpoint();
-    const targetTeamId = sanitizeTeamId(existingCkpt?.targetTeamId) || generateMultiTeamId();
+    const targetTeamId = sanitizeTeamId(existingCkpt?.targetTeamId) || generateMultiTeamId(lang);
     const ckpt: MigrationCheckpoint = existingCkpt && existingCkpt.targetTeamId === targetTeamId
       ? existingCkpt
       : {
@@ -6300,7 +6703,12 @@ class MaydanBackendService {
         };
     saveMigrationCheckpoint(ckpt);
 
-    reportProgress('جاري قراءة جميع بيانات الفريق الحالي (دون اقتطاع)...', 10);
+    reportProgress(
+      en
+        ? 'Reading all current team data (without truncation)...'
+        : 'جاري قراءة جميع بيانات الفريق الحالي (دون اقتطاع)...',
+      10
+    );
     const teamFilter = [where('teamId', '==', TEAM_ID)];
     const [
       settingsSnap,
@@ -6354,7 +6762,11 @@ class MaydanBackendService {
       evoLedRes,
     ].some((r) => r.truncated);
     if (anyTruncated) {
-      throw new Error('تجاوزت بيانات الفريق الحد الأقصى للترحيل الآمن؛ يرجى مراجعة المشرف.');
+      throw new Error(
+        en
+          ? 'Team data exceeded the safe migration limit; please contact the admin.'
+          : 'تجاوزت بيانات الفريق الحد الأقصى للترحيل الآمن؛ يرجى مراجعة المشرف.'
+      );
     }
 
     const legSettings = settingsSnap.exists() ? settingsSnap.data() : {};
@@ -6384,21 +6796,27 @@ class MaydanBackendService {
 
     // Section 1: team header doc
     if (!ckpt.copiedSections.includes('team')) {
-      reportProgress('نسخ إعدادات وهوية الفريق...', 20);
-      const teamPayload = buildDefaultTeamCreatePayload({
-        teamId: targetTeamId,
-        teamName: String(legSettings.teamName || 'فريق السداسي'),
-        founderUid,
-        defaultCurrency: String(legSettings.defaultCurrency || 'ريال'),
-        defaultPitchCost: Number(legSettings.defaultPitchCost || 0),
-        primaryColor: String(legSettings.primaryColor || ROYAL_PRIMARY),
-        secondaryColor: String(legSettings.secondaryColor || ROYAL_SECONDARY),
-        logo: safeLogo,
-        joinMode,
-        lineupPublishMode,
-        inviteCode: String(legSettings.inviteCode || generateSecureInviteCode(12)),
-        memberShareCode: String(legSettings.memberShareCode || generateSecureInviteCode(12)),
-      });
+      reportProgress(
+        en ? 'Copying team settings & identity...' : 'نسخ إعدادات وهوية الفريق...',
+        20
+      );
+      const teamPayload = buildDefaultTeamCreatePayload(
+        {
+          teamId: targetTeamId,
+          teamName: String(legSettings.teamName || (en ? '6-a-Side Squad' : 'فريق السداسي')),
+          founderUid,
+          defaultCurrency: String(legSettings.defaultCurrency || (en ? 'SAR' : 'ريال')),
+          defaultPitchCost: Number(legSettings.defaultPitchCost || 0),
+          primaryColor: String(legSettings.primaryColor || ROYAL_PRIMARY),
+          secondaryColor: String(legSettings.secondaryColor || ROYAL_SECONDARY),
+          logo: safeLogo,
+          joinMode,
+          lineupPublishMode,
+          inviteCode: String(legSettings.inviteCode || generateSecureInviteCode(12, lang)),
+          memberShareCode: String(legSettings.memberShareCode || generateSecureInviteCode(12, lang)),
+        },
+        lang
+      );
       teamPayload.organizerUids = organizerUids;
       teamPayload.maxMembersPerTeam = Math.max(DEFAULT_MAX_MEMBERS_PER_TEAM, Math.min(100, playersRes.docs.length));
       teamPayload.memberCount = Math.max(1, Math.min(teamPayload.maxMembersPerTeam, playersRes.docs.length));
@@ -6414,7 +6832,10 @@ class MaydanBackendService {
 
     // Section 2: Members + Private Split (idempotent on private subdocs)
     if (!ckpt.copiedSections.includes('members')) {
-      reportProgress('نسخ الأعضاء وفصل السجلات الخاصة...', 38);
+      reportProgress(
+        en ? 'Copying members & separating private records...' : 'نسخ الأعضاء وفصل السجلات الخاصة...',
+        38
+      );
       const rdAll = rdRes.docs.map((d) => ({ id: d.id, ...d.data() }));
       const injAll = injRes.docs.map((d) => ({ id: d.id, ...d.data() }));
       const writeOps: Array<(b: ReturnType<typeof writeBatch>) => void> = [];
@@ -6461,7 +6882,10 @@ class MaydanBackendService {
 
     // Section 3: Attendance consolidated docs + Tactics + Pitch
     if (!ckpt.copiedSections.includes('tactics_attendance')) {
-      reportProgress('نسخ الحضور المجمّع والتشكيلة والقَطّة...', 55);
+      reportProgress(
+        en ? 'Copying attendance, lineup & pitch split...' : 'نسخ الحضور المجمّع والتشكيلة والقَطّة...',
+        55
+      );
       const consolidatedAtt = groupLegacyAttendanceByMatchKey(
         attRes.docs.map((d) => ({ id: d.id, ...d.data() }))
       );
@@ -6512,7 +6936,10 @@ class MaydanBackendService {
 
     // Section 4: Matches + Reports + Suggestions + AdminRatings (idempotent create-only copies)
     if (!ckpt.copiedSections.includes('history')) {
-      reportProgress('نسخ سجل المباريات والتقارير والتقييمات...', 72);
+      reportProgress(
+        en ? 'Copying match history, reports & ratings...' : 'نسخ سجل المباريات والتقارير والتقييمات...',
+        72
+      );
       const dstTeamFilter = [where('teamId', '==', targetTeamId)];
       const [existingMatchIds, existingReportIds, existingSuggIds] = await Promise.all([
         getExistingIds(collection(db, 'teams', targetTeamId, 'matches'), dstTeamFilter),
@@ -6562,7 +6989,10 @@ class MaydanBackendService {
 
     // Section 5: Verified Match Sessions + Mission Claims + Evolution Profiles & Ledger
     if (!ckpt.copiedSections.includes('verified_systems')) {
-      reportProgress('نسخ جلسات المباريات والمهام وسجل التطور...', 88);
+      reportProgress(
+        en ? 'Copying match sessions, missions & XP ledger...' : 'نسخ جلسات المباريات والمهام وسجل التطور...',
+        88
+      );
       const dstTeamFilter = [where('teamId', '==', targetTeamId)];
       const [existingMsIds, existingMcIds, existingEvoProfIds, existingEvoLedIds] = await Promise.all([
         getExistingIds(collection(db, 'teams', targetTeamId, 'matchSessions'), dstTeamFilter),
@@ -6620,7 +7050,10 @@ class MaydanBackendService {
       saveMigrationCheckpoint(ckpt);
     }
 
-    reportProgress('اكتمل النسخ بأمان — جاهز لمرحلة التحقق!', 100);
+    reportProgress(
+      en ? 'Copy completed safely — ready for verification!' : 'اكتمل النسخ بأمان — جاهز لمرحلة التحقق!',
+      100
+    );
     return { targetTeamId, checkpoint: ckpt, logoAdjusted };
   }
 
@@ -6629,11 +7062,15 @@ class MaydanBackendService {
     rows: MigrationCountRow[];
     mismatches: string[];
   }> {
+    const lang = getLang();
+    const en = lang === 'en';
     if (!this.isPlatformOwner) {
-      throw new Error('التحقق من الهجرة متاح لمالك الفريق فقط');
+      throw new Error(
+        en ? 'Migration verification is restricted to the team owner' : 'التحقق من الهجرة متاح لمالك الفريق فقط'
+      );
     }
     const cleanTarget = sanitizeTeamId(targetTeamId);
-    if (!cleanTarget) throw new Error('معرّف الوجهة غير صالح');
+    if (!cleanTarget) throw new Error(en ? 'Invalid target ID' : 'معرّف الوجهة غير صالح');
 
     const srcFilter = [where('teamId', '==', TEAM_ID)];
     const dstFilter = [where('teamId', '==', cleanTarget)];
@@ -6719,7 +7156,8 @@ class MaydanBackendService {
         missionClaims: dstMc.docs.length,
         evolutionProfiles: dstEvoProf.docs.length,
         evolutionLedger: dstEvoLed.docs.length,
-      }
+      },
+      lang
     );
 
     const ckpt = loadMigrationCheckpoint();
@@ -6731,12 +7169,13 @@ class MaydanBackendService {
   }
 
   async confirmSwitchToMigratedTeam(targetTeamId: string): Promise<void> {
+    const en = getLang() === 'en';
     if (!this.isPlatformOwner) {
-      throw new Error('هذا الإجراء متاح لمالك الفريق فقط');
+      throw new Error(en ? 'This action is restricted to the team owner' : 'هذا الإجراء متاح لمالك الفريق فقط');
     }
     const uid = this.activeUid || auth.currentUser?.uid;
     const cleanTarget = sanitizeTeamId(targetTeamId);
-    if (!uid || !cleanTarget) throw new Error('معرّف الفريق غير صالح');
+    if (!uid || !cleanTarget) throw new Error(en ? 'Invalid team ID' : 'معرّف الفريق غير صالح');
 
     await setDoc(
       doc(db, 'users', uid),

@@ -8,6 +8,7 @@ import {
   TEAM_ID,
 } from './security';
 import { isCaptainAuthorized } from './authFlow';
+import type { AppLang } from './i18n';
 
 export type InviteUsageType = 'single' | 'multi';
 export type InviteStatus = 'active' | 'expired' | 'revoked' | 'completed';
@@ -76,7 +77,7 @@ export interface SmartInviteRecord {
 
 export interface InviteStatusMeta {
   status: InviteStatus;
-  labelAr: 'فعالة' | 'منتهية' | 'ملغاة' | 'مكتملة';
+  labelAr: 'فعالة' | 'منتهية' | 'ملغاة' | 'مكتملة' | 'Active' | 'Expired' | 'Revoked' | 'Completed';
   reasonAr: string;
   colorHex: string;
   bgRgba: string;
@@ -162,7 +163,8 @@ export function sanitizeInvitationOptions(input: SmartInviteOptionsInput = {}): 
  */
 export function createSmartInvitationRecord(
   input: SmartInviteOptionsInput = {},
-  authContext?: { isFirebaseMode: boolean; isCaptainSession: boolean; allowLocalDemoCaptain?: boolean }
+  authContext?: { isFirebaseMode: boolean; isCaptainSession: boolean; allowLocalDemoCaptain?: boolean },
+  lang: AppLang = 'ar'
 ): SmartInviteRecord {
   if (authContext) {
     const allowed = authContext.allowLocalDemoCaptain
@@ -172,12 +174,16 @@ export function createSmartInvitationRecord(
           isCaptainSession: authContext.isCaptainSession,
         });
     if (!allowed) {
-      throw new Error('إنشاء الدعوات متاح للكابتن المعتمد فقط');
+      throw new Error(
+        lang === 'en'
+          ? 'Creating invitations is restricted to verified Captains'
+          : 'إنشاء الدعوات متاح للكابتن المعتمد فقط'
+      );
     }
   }
 
   const opts = sanitizeInvitationOptions(input);
-  const code = sanitizeInviteCode(input.customCode) || generateSecureInviteCode(12);
+  const code = sanitizeInviteCode(input.customCode) || generateSecureInviteCode(12, lang);
 
   return {
     code,
@@ -298,14 +304,18 @@ export function normalizeInviteRecord(
  */
 export function computeInviteStatus(
   rawInvite: Record<string, unknown> | SmartInviteRecord | null | undefined,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  lang: AppLang = 'ar'
 ): InviteStatusMeta {
+  const en = lang === 'en';
   const inv = normalizeInviteRecord(rawInvite as Record<string, unknown>);
   if (!inv) {
     return {
       status: 'revoked',
-      labelAr: 'ملغاة',
-      reasonAr: 'كود الدعوة غير صحيح أو غير موجود — تحقق من الكود وحاول مجدداً.',
+      labelAr: en ? 'Revoked' : 'ملغاة',
+      reasonAr: en
+        ? 'Invite code is invalid or not found — check the code and try again.'
+        : 'كود الدعوة غير صحيح أو غير موجود — تحقق من الكود وحاول مجدداً.',
       colorHex: '#fda4af',
       bgRgba: 'rgba(244,63,94,0.14)',
       borderRgba: 'rgba(244,63,94,0.35)',
@@ -344,10 +354,14 @@ export function computeInviteStatus(
     case 'active':
       return {
         status: 'active',
-        labelAr: 'فعالة',
+        labelAr: en ? 'Active' : 'فعالة',
         reasonAr: inv.isMemberShareCode
-          ? 'دعوة مشاركة الفريق فعالة — يتطلب الانضمام موافقة المؤسس.'
-          : 'الدعوة فعالة وجاهزة للاستخدام.',
+          ? en
+            ? 'Team share invite is active — joining requires founder approval.'
+            : 'دعوة مشاركة الفريق فعالة — يتطلب الانضمام موافقة المؤسس.'
+          : en
+            ? 'Invitation is active and ready to use.'
+            : 'الدعوة فعالة وجاهزة للاستخدام.',
         colorHex: '#86efac',
         bgRgba: 'rgba(34,197,94,0.14)',
         borderRgba: 'rgba(34,197,94,0.36)',
@@ -361,8 +375,10 @@ export function computeInviteStatus(
     case 'completed':
       return {
         status: 'completed',
-        labelAr: 'مكتملة',
-        reasonAr: 'اكتمل الحد الأقصى لعدد مرات استخدام كود الدعوة هذا.',
+        labelAr: en ? 'Completed' : 'مكتملة',
+        reasonAr: en
+          ? 'This invite code has reached its maximum usage limit.'
+          : 'اكتمل الحد الأقصى لعدد مرات استخدام كود الدعوة هذا.',
         colorHex: '#93c5fd',
         bgRgba: 'rgba(59,130,246,0.14)',
         borderRgba: 'rgba(59,130,246,0.36)',
@@ -376,8 +392,10 @@ export function computeInviteStatus(
     case 'expired':
       return {
         status: 'expired',
-        labelAr: 'منتهية',
-        reasonAr: 'انتهت صلاحية كود الدعوة هذا — اطلب دعوة جديدة من الكابتن.',
+        labelAr: en ? 'Expired' : 'منتهية',
+        reasonAr: en
+          ? 'This invite code has expired — ask the Captain for a new one.'
+          : 'انتهت صلاحية كود الدعوة هذا — اطلب دعوة جديدة من الكابتن.',
         colorHex: '#fde047',
         bgRgba: 'rgba(250,204,21,0.12)',
         borderRgba: 'rgba(250,204,21,0.32)',
@@ -392,8 +410,10 @@ export function computeInviteStatus(
     default:
       return {
         status: 'revoked',
-        labelAr: 'ملغاة',
-        reasonAr: 'تم إلغاء كود الدعوة هذا من قِبل الكابتن ولم يعد صالحاً للاستخدام.',
+        labelAr: en ? 'Revoked' : 'ملغاة',
+        reasonAr: en
+          ? 'This invite code was revoked by the Captain and is no longer valid.'
+          : 'تم إلغاء كود الدعوة هذا من قِبل الكابتن ولم يعد صالحاً للاستخدام.',
         colorHex: '#fda4af',
         bgRgba: 'rgba(244,63,94,0.14)',
         borderRgba: 'rgba(244,63,94,0.35)',
@@ -435,17 +455,23 @@ export interface ValidateInviteJoinResult {
 /**
  * Validates an invitation code and player state before allowing join or join-request.
  */
-export function validateInviteForJoin(input: ValidateInviteJoinInput): ValidateInviteJoinResult {
+export function validateInviteForJoin(
+  input: ValidateInviteJoinInput,
+  lang: AppLang = 'ar'
+): ValidateInviteJoinResult {
+  const en = lang === 'en';
   const nowMs =
     typeof input.nowMs === 'number' && Number.isFinite(input.nowMs) ? input.nowMs : Date.now();
   const normalized = normalizeInviteRecord(input.invite as Record<string, unknown>);
-  const statusMeta = computeInviteStatus(input.invite, nowMs);
+  const statusMeta = computeInviteStatus(input.invite, nowMs, lang);
 
   if (!normalized) {
     return {
       valid: false,
       errorReason: 'not_found',
-      errorMessageAr: 'كود الدعوة غير صحيح أو غير موجود — تحقق من الكود وحاول مجدداً.',
+      errorMessageAr: en
+        ? 'Invite code is invalid or not found — check the code and try again.'
+        : 'كود الدعوة غير صحيح أو غير موجود — تحقق من الكود وحاول مجدداً.',
       statusMeta,
       normalizedInvite: null,
     };
@@ -462,7 +488,9 @@ export function validateInviteForJoin(input: ValidateInviteJoinInput): ValidateI
       return {
         valid: false,
         errorReason: 'already_member',
-        errorMessageAr: 'أنت عضو بالفعل في هذا الفريق ولا يمكن إنشاء عضوية مكررة.',
+        errorMessageAr: en
+          ? 'You are already a member of this team and cannot join twice.'
+          : 'أنت عضو بالفعل في هذا الفريق ولا يمكن إنشاء عضوية مكررة.',
         statusMeta,
         normalizedInvite: normalized,
       };
@@ -473,7 +501,9 @@ export function validateInviteForJoin(input: ValidateInviteJoinInput): ValidateI
     return {
       valid: false,
       errorReason: 'already_pending',
-      errorMessageAr: 'لديك طلب انضمام معلّق قيد مراجعة الكابتن بالفعل.',
+      errorMessageAr: en
+        ? 'You already have a pending join request awaiting Captain approval.'
+        : 'لديك طلب انضمام معلّق قيد مراجعة الكابتن بالفعل.',
       statusMeta,
       normalizedInvite: normalized,
     };
@@ -483,7 +513,9 @@ export function validateInviteForJoin(input: ValidateInviteJoinInput): ValidateI
     return {
       valid: false,
       errorReason: 'revoked',
-      errorMessageAr: 'تم إلغاء كود الدعوة هذا من قِبل الكابتن ولم يعد صالحاً للاستخدام.',
+      errorMessageAr: en
+        ? 'This invite code was revoked by the Captain and is no longer valid.'
+        : 'تم إلغاء كود الدعوة هذا من قِبل الكابتن ولم يعد صالحاً للاستخدام.',
       statusMeta,
       normalizedInvite: normalized,
     };
@@ -493,7 +525,9 @@ export function validateInviteForJoin(input: ValidateInviteJoinInput): ValidateI
     return {
       valid: false,
       errorReason: 'expired',
-      errorMessageAr: 'انتهت صلاحية كود الدعوة هذا — اطلب دعوة جديدة من الكابتن.',
+      errorMessageAr: en
+        ? 'This invite code has expired — ask the Captain for a new one.'
+        : 'انتهت صلاحية كود الدعوة هذا — اطلب دعوة جديدة من الكابتن.',
       statusMeta,
       normalizedInvite: normalized,
     };
@@ -503,7 +537,9 @@ export function validateInviteForJoin(input: ValidateInviteJoinInput): ValidateI
     return {
       valid: false,
       errorReason: 'completed',
-      errorMessageAr: 'اكتمل الحد الأقصى لعدد مرات استخدام كود الدعوة هذا.',
+      errorMessageAr: en
+        ? 'This invite code has reached its maximum usage limit.'
+        : 'اكتمل الحد الأقصى لعدد مرات استخدام كود الدعوة هذا.',
       statusMeta,
       normalizedInvite: normalized,
     };
@@ -513,7 +549,9 @@ export function validateInviteForJoin(input: ValidateInviteJoinInput): ValidateI
     return {
       valid: false,
       errorReason: 'needs_switch_consent',
-      errorMessageAr: 'يرجى تأكيد موافقتك على الانتقال من فريقك الحالي إلى الفريق الجديد قبل المتابعة.',
+      errorMessageAr: en
+        ? 'Please confirm switching from your current team to the new team before continuing.'
+        : 'يرجى تأكيد موافقتك على الانتقال من فريقك الحالي إلى الفريق الجديد قبل المتابعة.',
       statusMeta,
       normalizedInvite: normalized,
     };
@@ -532,15 +570,19 @@ export function validateInviteForJoin(input: ValidateInviteJoinInput): ValidateI
 export function consumeInvitationRecord(
   invite: SmartInviteRecord,
   consumerUid: string,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  lang: AppLang = 'ar'
 ): SmartInviteRecord {
-  const check = validateInviteForJoin({
-    invite,
-    applicantUid: consumerUid,
-    nowMs,
-  });
+  const check = validateInviteForJoin(
+    {
+      invite,
+      applicantUid: consumerUid,
+      nowMs,
+    },
+    lang
+  );
   if (!check.valid || !check.normalizedInvite) {
-    throw new Error(check.errorMessageAr || 'كود الدعوة غير صالح');
+    throw new Error(check.errorMessageAr || (lang === 'en' ? 'Invalid invite code' : 'كود الدعوة غير صالح'));
   }
   const cur = check.normalizedInvite;
   const nextUsed = cur.usedCount + 1;
@@ -559,7 +601,8 @@ export function consumeInvitationRecord(
  */
 export function revokeInvitationRecord(
   invite: SmartInviteRecord,
-  authContext?: { isFirebaseMode: boolean; isCaptainSession: boolean; allowLocalDemoCaptain?: boolean }
+  authContext?: { isFirebaseMode: boolean; isCaptainSession: boolean; allowLocalDemoCaptain?: boolean },
+  lang: AppLang = 'ar'
 ): SmartInviteRecord {
   if (authContext) {
     const allowed = authContext.allowLocalDemoCaptain
@@ -569,7 +612,11 @@ export function revokeInvitationRecord(
           isCaptainSession: authContext.isCaptainSession,
         });
     if (!allowed) {
-      throw new Error('إلغاء الدعوات متاح للكابتن المعتمد فقط');
+      throw new Error(
+        lang === 'en'
+          ? 'Revoking invitations is restricted to verified Captains'
+          : 'إلغاء الدعوات متاح للكابتن المعتمد فقط'
+      );
     }
   }
   return {

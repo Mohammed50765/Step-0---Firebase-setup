@@ -6,6 +6,7 @@ import {
   sanitizeInviteCode,
   stats6ToLegacySkills,
 } from './security';
+import type { AppLang } from './i18n';
 import { getPresetStats6ForPosition, type Stats6 } from './ratingEngine';
 
 export type BackendSessionStatus = 'ready' | 'pending' | 'rejected' | 'needs_join';
@@ -128,7 +129,10 @@ export interface SanitizedDisplayNameResult {
  * Normalizes and validates a player's pitch display name ("الاسم الظاهر في الملعب").
  * Enforces 2..40 chars (well within Firestore players/{uid}.name limit of 1..80).
  */
-export function sanitizePlayerDisplayName(raw: unknown): SanitizedDisplayNameResult {
+export function sanitizePlayerDisplayName(
+  raw: unknown,
+  lang: AppLang = 'ar'
+): SanitizedDisplayNameResult {
   const collapsed = String(raw ?? '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -137,7 +141,10 @@ export function sanitizePlayerDisplayName(raw: unknown): SanitizedDisplayNameRes
     return {
       valid: false,
       name: '',
-      errorAr: 'أدخل الاسم الظاهر في الملعب (حرفان على الأقل)',
+      errorAr:
+        lang === 'en'
+          ? 'Enter your pitch display name (at least 2 characters)'
+          : 'أدخل الاسم الظاهر في الملعب (حرفان على الأقل)',
     };
   }
   return {
@@ -151,12 +158,15 @@ export function sanitizePlayerDisplayName(raw: unknown): SanitizedDisplayNameRes
  * - If the player already has a saved custom name, ALWAYS preserves it (never overwritten by Google displayName).
  * - Uses `googleDisplayName` ONLY on first sign-in when no saved name exists.
  */
-export function resolveEffectivePlayerName(input: {
-  savedName?: string | null;
-  googleDisplayName?: string | null;
-  email?: string | null;
-  fallback?: string;
-}): { name: string; usedGoogleDefault: boolean } {
+export function resolveEffectivePlayerName(
+  input: {
+    savedName?: string | null;
+    googleDisplayName?: string | null;
+    email?: string | null;
+    fallback?: string;
+  },
+  lang: AppLang = 'ar'
+): { name: string; usedGoogleDefault: boolean } {
   const existing = clampStr(String(input?.savedName ?? '').replace(/\s+/g, ' ').trim(), 80);
   if (existing) {
     return { name: existing, usedGoogleDefault: false };
@@ -171,8 +181,9 @@ export function resolveEffectivePlayerName(input: {
   if (emailLocal) {
     return { name: emailLocal, usedGoogleDefault: true };
   }
+  const defaultFallback = lang === 'en' ? 'Maydan Player' : 'لاعب ميدان';
   return {
-    name: clampStr(input?.fallback || 'لاعب ميدان', 80) || 'لاعب ميدان',
+    name: clampStr(input?.fallback || defaultFallback, 80) || defaultFallback,
     usedGoogleDefault: false,
   };
 }
@@ -185,7 +196,8 @@ export function resolveLivePlayerName(
   players: Array<{ id?: unknown; ownerUid?: unknown; name?: unknown }> | null | undefined,
   playerId?: unknown,
   ownerUid?: unknown,
-  fallbackName?: unknown
+  fallbackName?: unknown,
+  lang: AppLang = 'ar'
 ): string {
   const pid = String(playerId ?? '').trim();
   const ouid = String(ownerUid ?? '').trim();
@@ -199,25 +211,32 @@ export function resolveLivePlayerName(
     const liveName = found ? String(found.name ?? '').trim() : '';
     if (liveName) return liveName;
   }
-  return String(fallbackName ?? '').trim() || 'لاعب';
+  return String(fallbackName ?? '').trim() || (lang === 'en' ? 'Player' : 'لاعب');
 }
 
 /**
  * Creates a safe default player profile for any authenticated Google user entering directly.
  * Role is strictly hardcoded to 'player' (never 'admin').
  */
-export function buildDefaultGooglePlayerProfile(fbUser: {
-  uid?: string | null;
-  displayName?: string | null;
-  email?: string | null;
-}): DefaultGooglePlayerProfile {
+export function buildDefaultGooglePlayerProfile(
+  fbUser: {
+    uid?: string | null;
+    displayName?: string | null;
+    email?: string | null;
+  },
+  lang: AppLang = 'ar'
+): DefaultGooglePlayerProfile {
+  const en = lang === 'en';
   const uid = String(fbUser?.uid || '').trim() || `g_${Date.now()}`;
-  const { name } = resolveEffectivePlayerName({
-    savedName: '',
-    googleDisplayName: fbUser?.displayName,
-    email: fbUser?.email,
-    fallback: 'لاعب ميدان',
-  });
+  const { name } = resolveEffectivePlayerName(
+    {
+      savedName: '',
+      googleDisplayName: fbUser?.displayName,
+      email: fbUser?.email,
+      fallback: en ? 'Maydan Player' : 'لاعب ميدان',
+    },
+    lang
+  );
   const stats6 = getPresetStats6ForPosition('لاعب وسط', 'CM');
   return {
     id: uid,
@@ -238,10 +257,10 @@ export function buildDefaultGooglePlayerProfile(fbUser: {
     stats6,
     roleOverride: 'CM',
     skills: stats6ToLegacySkills(stats6),
-    top3Strengths: 'اللعب الجماعي، التمرير',
+    top3Strengths: en ? 'Teamwork, Passing' : 'اللعب الجماعي، التمرير',
     weak3Points: '',
-    seasonGoal: 'تطوير الأداء والاستمتاع باللعب',
-    availability: 'متاح',
+    seasonGoal: en ? 'Improve performance and enjoy the game' : 'تطوير الأداء والاستمتاع باللعب',
+    availability: en ? 'Available' : 'متاح',
   };
 }
 
@@ -262,12 +281,15 @@ export interface SanitizedPersonalTeamResult {
 /**
  * Validates and sanitizes inputs for the optional in-app "إنشاء فريق" flow.
  */
-export function sanitizePersonalTeamInput(input: PersonalTeamInput): SanitizedPersonalTeamResult {
+export function sanitizePersonalTeamInput(
+  input: PersonalTeamInput,
+  lang: AppLang = 'ar'
+): SanitizedPersonalTeamResult {
   const teamName = clampStr(input?.teamName || '', 40);
   if (teamName.length < 2) {
     return {
       valid: false,
-      error: 'أدخل اسم الفريق (حرفان على الأقل)',
+      error: lang === 'en' ? 'Enter team name (at least 2 characters)' : 'أدخل اسم الفريق (حرفان على الأقل)',
       teamName: '',
       formation: '2-2-1',
       primaryColor: ROYAL_PRIMARY,
@@ -371,7 +393,8 @@ export interface WipeGuardResult {
  * Enforces Captain-only authorization, mandatory session backup download,
  * checkbox acknowledgement, and typing "حذف" before wiping team data.
  */
-export function evaluateWipeGuard(input: WipeGuardInput): WipeGuardResult {
+export function evaluateWipeGuard(input: WipeGuardInput, lang: AppLang = 'ar'): WipeGuardResult {
+  const en = lang === 'en';
   if (
     !isCaptainAuthorized({
       isFirebaseMode: input.isFirebaseMode,
@@ -382,28 +405,40 @@ export function evaluateWipeGuard(input: WipeGuardInput): WipeGuardResult {
     return {
       canWipe: false,
       missingStep: 'unauthorized',
-      missingStepAr: 'مسح بيانات الفريق متاح للكابتن المعتمد فقط',
+      missingStepAr: en
+        ? 'Wiping team data is available to verified Captains only'
+        : 'مسح بيانات الفريق متاح للكابتن المعتمد فقط',
     };
   }
   if (!input.backupDownloaded) {
     return {
       canWipe: false,
       missingStep: 'backup',
-      missingStepAr: 'حمّل نسخة احتياطية JSON في هذه الجلسة أولاً قبل المسح',
+      missingStepAr: en
+        ? 'Download a JSON backup in this session before wiping'
+        : 'حمّل نسخة احتياطية JSON في هذه الجلسة أولاً قبل المسح',
     };
   }
   if (!input.secondConfirmed) {
     return {
       canWipe: false,
       missingStep: 'double_confirm',
-      missingStepAr: 'فعّل خانة التأكيد المزدوج بأنك حفظت النسخة الاحتياطية أولاً',
+      missingStepAr: en
+        ? 'Check the double-confirmation box acknowledging your backup first'
+        : 'فعّل خانة التأكيد المزدوج بأنك حفظت النسخة الاحتياطية أولاً',
     };
   }
-  if (String(input.confirmText || '').trim() !== 'حذف') {
+  const typed = String(input.confirmText || '').trim();
+  const confirmed = en
+    ? typed.toUpperCase() === 'DELETE' || typed === 'حذف'
+    : typed === 'حذف' || typed === 'DELETE';
+  if (!confirmed) {
     return {
       canWipe: false,
       missingStep: 'confirm_word',
-      missingStepAr: 'اكتب كلمة "حذف" للتأكيد النهائي',
+      missingStepAr: en
+        ? 'Type "DELETE" to confirm permanently'
+        : 'اكتب كلمة "حذف" للتأكيد النهائي',
     };
   }
   return {

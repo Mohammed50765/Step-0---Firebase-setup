@@ -15,6 +15,7 @@ import {
   sanitizeStats6,
 } from './security';
 import { normalizeAttendanceStatus, type AttendanceStatusAr } from './teamMultiplayer';
+import type { AppLang } from './i18n';
 
 export const MAX_OWNED_TEAMS = 3;
 export const MAX_JOINED_TEAMS = 5;
@@ -181,12 +182,16 @@ export function sanitizeTeamId(raw: unknown): string {
   return s;
 }
 
-export function generateMultiTeamId(): string {
+export function generateMultiTeamId(lang: AppLang = 'ar'): string {
   const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
   const bytes = new Uint8Array(12);
   const cryptoApi = globalThis.crypto;
   if (!cryptoApi || typeof cryptoApi.getRandomValues !== 'function') {
-    throw new Error('Web Crypto API غير متوفر لتوليد معرّف الفريق');
+    throw new Error(
+      lang === 'en'
+        ? 'Web Crypto API is unavailable to generate team ID'
+        : 'Web Crypto API غير متوفر لتوليد معرّف الفريق'
+    );
   }
   cryptoApi.getRandomValues(bytes);
   let suffix = '';
@@ -216,16 +221,24 @@ export function normalizeAppAvailableStatus(raw: unknown): AppAvailableStatus {
   return 'available';
 }
 
-export function sanitizeTeamLogo50Kb(raw: unknown): {
+export function sanitizeTeamLogo50Kb(
+  raw: unknown,
+  lang: AppLang = 'ar'
+): {
   ok: boolean;
   dataUrl: string;
   errorAr?: string;
 } {
+  const en = lang === 'en';
   if (raw === '' || raw === null || raw === undefined) {
     return { ok: true, dataUrl: '' };
   }
   if (typeof raw !== 'string') {
-    return { ok: false, dataUrl: '', errorAr: 'تنسيق شعار الفريق غير صالح' };
+    return {
+      ok: false,
+      dataUrl: '',
+      errorAr: en ? 'Invalid team logo format' : 'تنسيق شعار الفريق غير صالح',
+    };
   }
   const trimmed = raw.trim();
   if (!trimmed) return { ok: true, dataUrl: '' };
@@ -233,7 +246,9 @@ export function sanitizeTeamLogo50Kb(raw: unknown): {
     return {
       ok: false,
       dataUrl: '',
-      errorAr: 'حجم شعار الفريق يتجاوز الحد الأقصى المسموح (50 كيلوبايت)',
+      errorAr: en
+        ? 'Team logo exceeds the maximum allowed size (50 KB)'
+        : 'حجم شعار الفريق يتجاوز الحد الأقصى المسموح (50 كيلوبايت)',
     };
   }
   const clean = sanitizeImageDataUrl(trimmed, MAX_TEAM_LOGO_CHARS);
@@ -241,21 +256,27 @@ export function sanitizeTeamLogo50Kb(raw: unknown): {
     return {
       ok: false,
       dataUrl: '',
-      errorAr: 'صيغة شعار الفريق غير مدعومة (يُسمح بـ PNG/JPEG/WEBP فقط)',
+      errorAr: en
+        ? 'Unsupported team logo format (PNG, JPEG, or WEBP only)'
+        : 'صيغة شعار الفريق غير مدعومة (يُسمح بـ PNG/JPEG/WEBP فقط)',
     };
   }
   return { ok: true, dataUrl: clean };
 }
 
-export function checkTeamQuotaEligibility(input: {
-  action: 'create' | 'join';
-  ownedTeamIds?: string[];
-  joinedTeamIds?: string[];
-  targetTeamId?: string;
-  allowNewTeams?: boolean;
-  maxMembersPerTeam?: number;
-  currentMemberCount?: number;
-}): { allowed: boolean; reasonCode?: string; errorAr?: string } {
+export function checkTeamQuotaEligibility(
+  input: {
+    action: 'create' | 'join';
+    ownedTeamIds?: string[];
+    joinedTeamIds?: string[];
+    targetTeamId?: string;
+    allowNewTeams?: boolean;
+    maxMembersPerTeam?: number;
+    currentMemberCount?: number;
+  },
+  lang: AppLang = 'ar'
+): { allowed: boolean; reasonCode?: string; errorAr?: string } {
+  const en = lang === 'en';
   const owned = Array.isArray(input.ownedTeamIds) ? input.ownedTeamIds.filter(Boolean) : [];
   const joined = Array.isArray(input.joinedTeamIds) ? input.joinedTeamIds.filter(Boolean) : [];
 
@@ -264,21 +285,27 @@ export function checkTeamQuotaEligibility(input: {
       return {
         allowed: false,
         reasonCode: 'new_teams_paused',
-        errorAr: 'إنشاء الفرق الجديدة متوقف مؤقتاً لحماية الحصة المجانية — يمكنك الانضمام لفريق قائم بكود دعوة.',
+        errorAr: en
+          ? 'Creating new teams is temporarily paused to protect free-tier quota — you can join an existing team with an invite code.'
+          : 'إنشاء الفرق الجديدة متوقف مؤقتاً لحماية الحصة المجانية — يمكنك الانضمام لفريق قائم بكود دعوة.',
       };
     }
     if (owned.length >= MAX_OWNED_TEAMS) {
       return {
         allowed: false,
         reasonCode: 'max_owned_teams',
-        errorAr: `بلغت الحد الأقصى لإنشاء الفرق (${MAX_OWNED_TEAMS} فرق كحد أقصى في الخطة المجانية).`,
+        errorAr: en
+          ? `You reached the maximum owned teams limit (${MAX_OWNED_TEAMS} teams max on the free plan).`
+          : `بلغت الحد الأقصى لإنشاء الفرق (${MAX_OWNED_TEAMS} فرق كحد أقصى في الخطة المجانية).`,
       };
     }
     if (joined.length >= MAX_JOINED_TEAMS) {
       return {
         allowed: false,
         reasonCode: 'max_joined_teams',
-        errorAr: `بلغت الحد الأقصى للعضوية في الفرق (${MAX_JOINED_TEAMS} فرق). غادر فريقاً أولاً قبل إنشاء فريق جديد.`,
+        errorAr: en
+          ? `You reached the maximum team memberships (${MAX_JOINED_TEAMS} teams). Leave a team first before creating a new one.`
+          : `بلغت الحد الأقصى للعضوية في الفرق (${MAX_JOINED_TEAMS} فرق). غادر فريقاً أولاً قبل إنشاء فريق جديد.`,
       };
     }
     return { allowed: true };
@@ -289,14 +316,16 @@ export function checkTeamQuotaEligibility(input: {
     return {
       allowed: false,
       reasonCode: 'already_member',
-      errorAr: 'أنت عضو بالفعل في هذا الفريق.',
+      errorAr: en ? 'You are already a member of this team.' : 'أنت عضو بالفعل في هذا الفريق.',
     };
   }
   if (joined.length >= MAX_JOINED_TEAMS) {
     return {
       allowed: false,
       reasonCode: 'max_joined_teams',
-      errorAr: `بلغت الحد الأقصى للانضمام للفرق (${MAX_JOINED_TEAMS} فرق كحد أقصى).`,
+      errorAr: en
+        ? `You reached the maximum joined teams limit (${MAX_JOINED_TEAMS} teams max).`
+        : `بلغت الحد الأقصى للانضمام للفرق (${MAX_JOINED_TEAMS} فرق كحد أقصى).`,
     };
   }
   const maxMembers = Math.max(
@@ -308,7 +337,9 @@ export function checkTeamQuotaEligibility(input: {
     return {
       allowed: false,
       reasonCode: 'team_full',
-      errorAr: `اكتمل عدد أعضاء الفريق حالياً (الحد الأقصى ${maxMembers} لاعباً).`,
+      errorAr: en
+        ? `This team is currently full (max ${maxMembers} players).`
+        : `اكتمل عدد أعضاء الفريق حالياً (الحد الأقصى ${maxMembers} لاعباً).`,
     };
   }
   return { allowed: true };
@@ -535,27 +566,46 @@ export function chunkItemsForBatch<T>(items: T[], maxPerBatch = MIGRATION_BATCH_
 
 export function verifyMigrationCountReport(
   sourceCounts: Record<string, number>,
-  destCounts: Record<string, number>
+  destCounts: Record<string, number>,
+  lang: AppLang = 'ar'
 ): {
   ok: boolean;
   rows: MigrationCountRow[];
   mismatches: string[];
 } {
-  const labels: Array<[string, string]> = [
-    ['members', 'أعضاء الفريق (عام فقط)'],
-    ['privateRecords', 'السجلات الخاصة (جاهزية/إصابات)'],
-    ['matches', 'سجل المباريات'],
-    ['reports', 'تقارير اللاعبين'],
-    ['attendanceDocs', 'أيام الحضور المجمّعة'],
-    ['tactics', 'التشكيلة التكتيكية'],
-    ['suggestions', 'الاقتراحات'],
-  ];
-  const extendedLabels: Array<[string, string]> = [
-    ['matchSessions', 'جلسات توثيق المباريات'],
-    ['missionClaims', 'تحديات المهام الموثّقة'],
-    ['evolutionProfiles', 'ملفات تطور اللاعبين'],
-    ['evolutionLedger', 'سجل نقاط التطور (XP Ledger)'],
-  ];
+  const en = lang === 'en';
+  const labels: Array<[string, string]> = en
+    ? [
+        ['members', 'Team members (public only)'],
+        ['privateRecords', 'Private records (readiness/injuries)'],
+        ['matches', 'Match history'],
+        ['reports', 'Player reports'],
+        ['attendanceDocs', 'Consolidated attendance'],
+        ['tactics', 'Tactical lineup'],
+        ['suggestions', 'Suggestions'],
+      ]
+    : [
+        ['members', 'أعضاء الفريق (عام فقط)'],
+        ['privateRecords', 'السجلات الخاصة (جاهزية/إصابات)'],
+        ['matches', 'سجل المباريات'],
+        ['reports', 'تقارير اللاعبين'],
+        ['attendanceDocs', 'أيام الحضور المجمّعة'],
+        ['tactics', 'التشكيلة التكتيكية'],
+        ['suggestions', 'الاقتراحات'],
+      ];
+  const extendedLabels: Array<[string, string]> = en
+    ? [
+        ['matchSessions', 'Match verification sessions'],
+        ['missionClaims', 'Verified mission claims'],
+        ['evolutionProfiles', 'Player evolution profiles'],
+        ['evolutionLedger', 'XP Ledger'],
+      ]
+    : [
+        ['matchSessions', 'جلسات توثيق المباريات'],
+        ['missionClaims', 'تحديات المهام الموثّقة'],
+        ['evolutionProfiles', 'ملفات تطور اللاعبين'],
+        ['evolutionLedger', 'سجل نقاط التطور (XP Ledger)'],
+      ];
   for (const [key, labelAr] of extendedLabels) {
     if (key in sourceCounts || key in destCounts) {
       labels.push([key, labelAr]);
@@ -651,30 +701,37 @@ export function markPrivacyNoticeAcceptedLocally(uid: string): void {
   }
 }
 
-export function buildDefaultTeamCreatePayload(input: {
-  teamId?: string;
-  teamName: string;
-  founderUid: string;
-  defaultCurrency?: string;
-  defaultPitchCost?: number;
-  primaryColor?: string;
-  secondaryColor?: string;
-  logo?: string;
-  joinMode?: TeamJoinMode;
-  lineupPublishMode?: TeamLineupPublishMode;
-  inviteCode?: string;
-  memberShareCode?: string;
-  nowMs?: number;
-}): MultiTeamMeta {
+export function buildDefaultTeamCreatePayload(
+  input: {
+    teamId?: string;
+    teamName: string;
+    founderUid: string;
+    defaultCurrency?: string;
+    defaultPitchCost?: number;
+    primaryColor?: string;
+    secondaryColor?: string;
+    logo?: string;
+    joinMode?: TeamJoinMode;
+    lineupPublishMode?: TeamLineupPublishMode;
+    inviteCode?: string;
+    memberShareCode?: string;
+    nowMs?: number;
+  },
+  lang: AppLang = 'ar'
+): MultiTeamMeta {
+  const en = lang === 'en';
   const nowMs = Number(input.nowMs || Date.now());
-  const cleanLogo = sanitizeTeamLogo50Kb(input.logo || '');
+  const cleanLogo = sanitizeTeamLogo50Kb(input.logo || '', lang);
   if (!cleanLogo.ok) {
-    throw new Error(cleanLogo.errorAr || 'شعار الفريق غير صالح');
+    throw new Error(cleanLogo.errorAr || (en ? 'Invalid team logo' : 'شعار الفريق غير صالح'));
   }
+  const defaultTeamName = en ? '6-a-Side Squad' : 'فريق السداسي';
+  const defaultAppName = en ? 'MAYDAN 6v6' : 'ميدان 6v6';
+  const defaultCurrency = en ? 'SAR' : 'ريال';
   return {
-    id: sanitizeTeamId(input.teamId) || generateMultiTeamId(),
-    teamName: clampStr(input.teamName || 'فريق السداسي', 40) || 'فريق السداسي',
-    appName: 'ميدان 6v6',
+    id: sanitizeTeamId(input.teamId) || generateMultiTeamId(lang),
+    teamName: clampStr(input.teamName || defaultTeamName, 40) || defaultTeamName,
+    appName: defaultAppName,
     founderUid: String(input.founderUid || '').trim(),
     organizerUids: [],
     primaryColor: sanitizeHexColor(input.primaryColor, ROYAL_PRIMARY),
@@ -682,7 +739,7 @@ export function buildDefaultTeamCreatePayload(input: {
     logo: cleanLogo.dataUrl,
     joinMode: sanitizeJoinMode(input.joinMode),
     lineupPublishMode: sanitizeLineupPublishMode(input.lineupPublishMode),
-    defaultCurrency: clampStr(input.defaultCurrency || 'ريال', 16) || 'ريال',
+    defaultCurrency: clampStr(input.defaultCurrency || defaultCurrency, 16) || defaultCurrency,
     defaultPitchCost: Math.max(0, Math.min(100_000, Number(input.defaultPitchCost || 0))),
     maxMembersPerTeam: DEFAULT_MAX_MEMBERS_PER_TEAM,
     memberCount: 1,
@@ -697,13 +754,14 @@ export function buildDefaultTeamCreatePayload(input: {
 
 export function sortActiveTeamsList<T extends { id: string; teamName?: string; deletedAt?: unknown }>(
   teams: T[],
-  activeTeamId = ''
+  activeTeamId = '',
+  lang: AppLang = 'ar'
 ): T[] {
   const alive = (teams || []).filter((t) => t && !t.deletedAt);
   return alive.sort((a, b) => {
     if (a.id === activeTeamId && b.id !== activeTeamId) return -1;
     if (b.id === activeTeamId && a.id !== activeTeamId) return 1;
-    return String(a.teamName || '').localeCompare(String(b.teamName || ''), 'ar');
+    return String(a.teamName || '').localeCompare(String(b.teamName || ''), lang);
   });
 }
 

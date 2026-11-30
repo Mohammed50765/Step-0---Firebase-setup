@@ -29,6 +29,19 @@ export const SKILL_LABELS_AR: Record<SkillKey, string> = {
   positioning: 'التمركز',
 };
 
+export const SKILL_LABELS_EN: Record<SkillKey, string> = {
+  speed: 'Pace',
+  shooting: 'Shooting',
+  passing: 'Passing',
+  dribbling: 'Dribbling',
+  defending: 'Defending',
+  stamina: 'Stamina',
+  vision: 'Vision',
+  teamwork: 'Teamwork',
+  control: 'Ball Control',
+  positioning: 'Positioning',
+};
+
 export const SKILL_TIPS_6V6: Record<SkillKey, string> = {
   speed: 'ركّز على أول 3 خطوات انفجارية عند التحول للهجمة المرتدة في المساحات الصغيرة.',
   shooting: 'سدد بالزوايا الأرضية السريعة من لمسة واحدة قبل أن يغلق الحارس الزاوية.',
@@ -41,6 +54,74 @@ export const SKILL_TIPS_6V6: Record<SkillKey, string> = {
   control: 'استلم الكرة بأسفل القدم (الصول) لتثبيتها فوراً وتوجيهها نحو المساحة الفارغة.',
   positioning: 'توقّع ارتداد الكرة وتمركز بين خطوط الخصم لاستغلال غياب قانون التسلل في 6v6.',
 };
+
+export const SKILL_TIPS_6V6_EN: Record<SkillKey, string> = {
+  speed: 'Focus on explosive first 3 steps when breaking on counters in tight 6v6 spaces.',
+  shooting: 'Strike low into the corners first-time before the keeper closes down the angle.',
+  passing: 'Use sharp 1-2 wall passes to split the opponent press immediately.',
+  dribbling: 'Use a body feint and sole roll to beat defenders cleanly in 1v1 duels.',
+  defending: 'Cut off the passing lane first instead of diving into tackles in 6v6.',
+  stamina: 'Pace your high sprints and recovery runs so you stay sharp in the final 10 minutes.',
+  vision: 'Scan before receiving the ball so you already spot your free teammate.',
+  teamwork: 'Keep moving to offer a clean passing triangle for the ball carrier.',
+  control: 'Trap with the sole of your boot to freeze the ball and open your next touch into space.',
+  positioning: 'Anticipate rebounds and lurk between lines — there is no offside in 6v6.',
+};
+
+export const STAR_CATEGORY_EN: Record<StarCategory, string> = {
+  'حراس مرمى': 'Goalkeepers',
+  'مدافعون وأظهرة': 'Defenders & Fullbacks',
+  'لاعبو وسط': 'Midfielders',
+  'أجنحة ومهاجمون': 'Wingers & Strikers',
+};
+
+export const GLOBAL_STARS_EN: Record<string, { name: string; initials: string; archetype: string; playStyle: string; signature6v6: string }> = {
+  courtois: { name: 'Thibaut Courtois', initials: 'TC', archetype: 'The Giant Wall', playStyle: 'Closes tight angles with elite 1v1 reflexes', signature6v6: 'In 6v6: step two paces out to shrink the angle and react fast with your feet.' },
+  alisson: { name: 'Alisson Becker', initials: 'AB', archetype: 'Ice-Cold Sweeper GK', playStyle: 'Calm 1v1 composure and rapid counter-launching distribution', signature6v6: 'In 6v6: throw quickly behind the high line — there is no offside!' },
+  neuer: { name: 'Manuel Neuer', initials: 'MN', archetype: 'The Sweeper Keeper', playStyle: 'Plays as an extra outfield defender to start build-up bravely', signature6v6: 'In 6v6: act as the 6th passing option to break the opponent press.' },
+  ter_stegen: { name: 'Marc-André ter Stegen', initials: 'TS', archetype: 'Playmaking Keeper', playStyle: 'Pinpoint ground passes under pressure and sharp close saves', signature6v6: 'In 6v6: play calm short passes to defenders instead of hoofing clearances.' },
+  donnarumma: { name: 'Gianluigi Donnarumma', initials: 'GD', archetype: 'Big-Moment Guardian', playStyle: 'Massive reach and full goal coverage against fierce shots', signature6v6: 'In 6v6: set your feet at the strike moment and dive low to hard ground shots.' },
+  van_dijk: { name: 'Virgil van Dijk', initials: 'VD', archetype: 'The Rock Captain', playStyle: 'Early threat reading, total calm, and pinpoint diagonal balls', signature6v6: 'In 6v6: organize teammates vocally and intercept passes before they reach the striker.' },
+  saliba: { name: 'William Saliba', initials: 'WS', archetype: 'The Elegant Stopper', playStyle: 'Clean dispossessions with zero panic on the ball under pressure', signature6v6: 'In 6v6: take a calm first touch and release immediately to the free midfielder.' },
+  ruben_dias: { name: 'Rúben Dias', initials: 'RD', archetype: 'Defense General', playStyle: 'Strict tactical discipline and fearless shot-blocking', signature6v6: 'In 6v6: hold defensive balance and cover space behind advancing teammates.' },
+  rudiger: { name: 'Antonio Rüdiger', initials: 'AR', archetype: 'Fierce Warrior', playStyle: 'Physical power, rapid recovery pace, and tight man-marking', signature6v6: 'In 6v6: shadow their main striker closely and deny any space to turn.' },
+  araujo: { name: 'Ronald Araújo', initials: 'RA', archetype: 'Steel Barrier', playStyle: 'Physical duel dominance and elite pace to stop wide threats', signature6v6: 'In 6v6: use your pace to shut down long counters and guard the back door.' },
+  hakimi: { name: 'Achraf Hakimi', initials: 'AH', archetype: 'Rocket Fullback', playStyle: 'Blistering wing overlaps with relentless two-way output', signature6v6: 'In 6v6: stretch the pitch right, then dart behind the backline.' },
+  dimarco: { name: 'Federico Dimarco', initials: 'FD', archetype: 'Golden Left Foot', playStyle: 'Whipped crosses, crisp switches, and surprise mid-range strikes', signature6v6: 'In 6v6: whip diagonal passes and strike early from wide angles.' },
+  theo_hernandez: { name: 'Theo Hernández', initials: 'TH', archetype: 'Left-Flank Express', playStyle: 'Explosive vertical drives that shatter compact defenses', signature6v6: 'In 6v6: drive forward when the lane opens and strike firmly across goal.' },
+  pedri: { name: 'Pedri', initials: 'PD', archetype: 'Tight-Space Magician', playStyle: 'Silky turns, elite vision, and line-breaking passes', signature6v6: 'In 6v6: receive between the lines and unlock teammates with one smart touch.' },
+  de_bruyne: { name: 'Kevin De Bruyne', initials: 'KB', archetype: 'Assist Architect', playStyle: 'Thread-the-needle through balls and two-footed precision', signature6v6: 'In 6v6: spot the killer early pass before the defense resets.' },
+  kroos: { name: 'Toni Kroos', initials: 'TK', archetype: 'Precision Maestro', playStyle: 'Total tempo command, near-perfect passing, and ice-cold calm', signature6v6: 'In 6v6: dictate the rhythm — slow it down when ahead, speed up with one pass.' },
+  modric: { name: 'Luka Modrić', initials: 'LM', archetype: 'Midfield Artist', playStyle: 'Trivela passes, silky press resistance, and rare match IQ', signature6v6: 'In 6v6: use disguise passes and outside-of-the-boot balls to beat tight blocks.' },
+  bruno_fernandes: { name: 'Bruno Fernandes', initials: 'BF', archetype: 'Chance-Creator Captain', playStyle: 'Brave direct passes, long-range shots, and nonstop engine', signature6v6: 'In 6v6: take risks on vertical passes and shoot the instant a window opens.' },
+  bellingham: { name: 'Jude Bellingham', initials: 'JB', archetype: 'Clutch Complete Mid', playStyle: 'Late box surges, physicality, and leadership in every zone', signature6v6: 'In 6v6: defend hard then arrive late in the box at the perfect moment.' },
+  vitinha: { name: 'Vitinha', initials: 'VT', archetype: 'Possession Dynamo', playStyle: 'Agility, press resistance, and seamless defense-to-attack link', signature6v6: 'In 6v6: keep showing for the ball to relieve your team from high pressure.' },
+  szoboszlai: { name: 'Dominik Szoboszlai', initials: 'DS', archetype: 'High-Tempo Cannon', playStyle: 'Rocket strikes, relentless running, and fierce pressing', signature6v6: 'In 6v6: press the ball carrier early and test the keeper from set pieces.' },
+  messi: { name: 'Lionel Messi', initials: 'LM', archetype: 'Legendary Genius', playStyle: 'Velcro dribbling, unmatched vision, and surgical finishes', signature6v6: 'In 6v6: draw two defenders toward you, then slip the killer pass or curl it corner.' },
+  ronaldo: { name: 'Cristiano Ronaldo', initials: 'CR', archetype: 'Royal Goal Machine', playStyle: 'Lethal box movement, fierce strikes, and relentless mentality', signature6v6: 'In 6v6: peel off to the back post and demand the ball for a one-touch finish.' },
+  mbappe: { name: 'Kylian Mbappé', initials: 'KM', archetype: 'Lightning Strike', playStyle: 'Blistering pace in behind and ruthless box finishing', signature6v6: 'In 6v6: exploit the no-offside rule and sprint behind the last defender on turnovers.' },
+  vinicius: { name: 'Vinícius Júnior', initials: 'VJ', archetype: '1v1 Speed Artist', playStyle: 'Electric 1v1 flair and terrifying pace on the left flank', signature6v6: 'In 6v6: isolate your fullback wide in a 1v1 and drive inside toward goal.' },
+  salah: { name: 'Mohamed Salah', initials: 'MS', archetype: 'The Decisive King', playStyle: 'Lethal right-side cut-ins, curled finishes, and constant assists', signature6v6: 'In 6v6: receive wide right, cut inside onto your strong foot to curl or square it.' },
+  haaland: { name: 'Erling Haaland', initials: 'EH', archetype: 'Lethal Hurricane', playStyle: 'One-touch ruthlessness and dominant box positioning', signature6v6: 'In 6v6: skip excess dribbles — time your run at goal and finish first-time.' },
+  lamine_yamal: { name: 'Lamine Yamal', initials: 'LY', archetype: 'Magical Prodigy', playStyle: 'Fearless flair, agile dribbles, and whipped inswinging passes', signature6v6: 'In 6v6: shift tempo suddenly on the dribble to open magical passing lanes.' },
+  saka: { name: 'Bukayo Saka', initials: 'BS', archetype: 'Balanced Smart Winger', playStyle: 'Ideal blend of dribbling, passing, pressing, and composure', signature6v6: 'In 6v6: combine early wide pressing with composed cuts inside.' },
+  harry_kane: { name: 'Harry Kane', initials: 'HK', archetype: 'Playmaking #9', playStyle: 'Clinical finishing plus deep playmaking through balls', signature6v6: 'In 6v6: drag your marker deep by dropping short, then release runners behind.' },
+};
+
+export function localizeStar(star: GlobalStar, lang: 'ar' | 'en' = 'ar'): GlobalStar {
+  if (lang !== 'en') return star;
+  const en = GLOBAL_STARS_EN[star.id];
+  if (!en) return star;
+  return {
+    ...star,
+    name: en.name,
+    initials: en.initials,
+    category: (STAR_CATEGORY_EN[star.category] || star.category) as StarCategory,
+    archetype: en.archetype,
+    playStyle: en.playStyle,
+    signature6v6: en.signature6v6,
+  };
+}
 
 export const GLOBAL_STARS_30: GlobalStar[] = [
   // ==================== 5 حراس مرمى ====================
@@ -461,16 +542,21 @@ export function normalizePlayerSkills(raw: Partial<Record<SkillKey, unknown>> | 
 export function findGlobalTwins(
   rawSkills: Partial<Record<SkillKey, unknown>> | undefined,
   primaryPos: string,
-  topN = 3
+  topN = 3,
+  lang: 'ar' | 'en' = 'ar'
 ): TwinMatchResult[] {
+  const isEn = lang === 'en';
+  const labels = isEn ? SKILL_LABELS_EN : SKILL_LABELS_AR;
+  const tips = isEn ? SKILL_TIPS_6V6_EN : SKILL_TIPS_6V6;
   const pSk = normalizePlayerSkills(rawSkills);
 
   // Compute shape-centered similarity + magnitude similarity so players with fair 6-8 budgets still get rich, accurate matches
   const pVals = SKILL_KEYS.map((k) => pSk[k]);
   const pMean = pVals.reduce((a, b) => a + b, 0) / pVals.length;
 
-  const scored = GLOBAL_STARS_30.map((star) => {
-    const sVals = SKILL_KEYS.map((k) => star.skills[k]);
+  const scored = GLOBAL_STARS_30.map((rawStar) => {
+    const star = localizeStar(rawStar, lang);
+    const sVals = SKILL_KEYS.map((k) => rawStar.skills[k]);
     const sMean = sVals.reduce((a, b) => a + b, 0) / sVals.length;
 
     let dot = 0;
@@ -496,11 +582,11 @@ export function findGlobalTwins(
 
     // Position affinity bonus
     let posBonus = 0;
-    if (star.primaryPos === primaryPos) posBonus = 0.14;
+    if (rawStar.primaryPos === primaryPos) posBonus = 0.14;
     else if (
-      (primaryPos === 'جناح' && star.primaryPos === 'مهاجم') ||
-      (primaryPos === 'مهاجم' && star.primaryPos === 'جناح') ||
-      (primaryPos === 'لاعب وسط' && star.primaryPos === 'جناح')
+      (primaryPos === 'جناح' && rawStar.primaryPos === 'مهاجم') ||
+      (primaryPos === 'مهاجم' && rawStar.primaryPos === 'جناح') ||
+      (primaryPos === 'لاعب وسط' && rawStar.primaryPos === 'جناح')
     ) {
       posBonus = 0.05;
     }
@@ -511,10 +597,10 @@ export function findGlobalTwins(
     // Find top shared strengths (skills where both player & star excel relative to their means)
     const shared = SKILL_KEYS.map((k) => ({
       key: k,
-      label: SKILL_LABELS_AR[k],
+      label: labels[k],
       playerVal: pSk[k],
-      starVal: star.skills[k],
-      synergy: pSk[k] + star.skills[k] - Math.abs(pSk[k] - star.skills[k]) * 1.4,
+      starVal: rawStar.skills[k],
+      synergy: pSk[k] + rawStar.skills[k] - Math.abs(pSk[k] - rawStar.skills[k]) * 1.4,
     }))
       .sort((a, b) => b.synergy - a.synergy)
       .slice(0, 3)
@@ -523,9 +609,9 @@ export function findGlobalTwins(
     // Find key upgrade skill (biggest positive gap where star > player)
     const gaps = SKILL_KEYS.map((k) => ({
       key: k,
-      label: SKILL_LABELS_AR[k],
-      gap: Math.max(0, star.skills[k] - pSk[k]),
-      starVal: star.skills[k],
+      label: labels[k],
+      gap: Math.max(0, rawStar.skills[k] - pSk[k]),
+      starVal: rawStar.skills[k],
     })).sort((a, b) => b.gap - a.gap || b.starVal - a.starVal);
 
     const topGap = gaps[0];
@@ -538,7 +624,7 @@ export function findGlobalTwins(
         key: topGap.key,
         label: topGap.label,
         gap: topGap.gap,
-        tip: SKILL_TIPS_6V6[topGap.key],
+        tip: tips[topGap.key],
       },
     };
   });
@@ -577,8 +663,10 @@ export interface PlayerDnaOptions {
 export function computePlayerDNA(
   rawSkills: Partial<Record<SkillKey, unknown>> | undefined,
   primaryPos: string,
-  options?: PlayerDnaOptions | null
+  options?: PlayerDnaOptions | null,
+  lang: 'ar' | 'en' = 'ar'
 ): PlayerDNA {
+  const isEn = lang === 'en';
   const s = normalizePlayerSkills(rawSkills);
   const creativity = Math.round(((s.passing + s.vision + s.dribbling + s.control) / 4) * 10);
   const finishing = Math.round(((s.shooting * 1.3 + s.positioning + s.speed * 0.7) / 3) * 10);
@@ -589,7 +677,18 @@ export function computePlayerDNA(
 
   if (primaryPos === 'حارس مرمى') {
     if (s.passing >= 7 || s.control >= 7) {
-      base = {
+      base = isEn ? {
+        title: 'Playmaking Sweeper Keeper',
+        emoji: '🧤',
+        subtitle: 'Starts attacks confidently from goal and reads danger early',
+        tip6v6: '6v6 Golden Role: act as the extra outlet under press and launch rapid throws.',
+        axes: { creativity, finishing, solidity, tempo },
+        archetypeId: 'sweeper_instinct',
+        archetypeEn: 'THE SWEEPER INSTINCT',
+        weakness: 'Aggressive sweeping demands sharp timing to avoid long chips.',
+        tacticalSignature: 'Clutch saves and attack-starting distribution',
+        gkTraits: ['Tight near-angle closing', 'Accurate foot & hand distribution', 'Backline organization'],
+      } : {
         title: 'الحارس الليبرو صانع اللعب',
         emoji: '🧤',
         subtitle: 'تبدأ الهجمة بثقة من المرمى وتقرأ تحركات الخصم مبكراً',
@@ -602,7 +701,18 @@ export function computePlayerDNA(
         gkTraits: ['إغلاق الزوايا القريبة', 'توزيع دقيق بالقدم واليد', 'توجيه الخط الخلفي'],
       };
     } else {
-      base = {
+      base = isEn ? {
+        title: 'Iron Shot-Stopper',
+        emoji: '🛡️',
+        subtitle: 'Relentless angle closure and clutch saves in tight moments',
+        tip6v6: '6v6 Golden Role: command your defenders vocally and narrow 1v1 angles.',
+        axes: { creativity, finishing, solidity, tempo },
+        archetypeId: 'sweeper_instinct',
+        archetypeEn: 'THE SWEEPER INSTINCT',
+        weakness: 'Benefits from close passing support under heavy opponent pressing.',
+        tacticalSignature: 'Tight angle closure & close-range reflexes',
+        gkTraits: ['Lightning reflexes', 'Goal-line protection', 'Defensive leadership'],
+      } : {
         title: 'حائط المرمى الحديدي',
         emoji: '🛡️',
         subtitle: 'إغلاق زوايا صارم وتصديات حاسمة تحمي الفريق في أصعب الدقائق',
@@ -617,7 +727,17 @@ export function computePlayerDNA(
     }
   } else if (primaryPos === 'مدافع') {
     if (s.speed >= 8 && (s.dribbling >= 7 || s.passing >= 7)) {
-      base = {
+      base = isEn ? {
+        title: 'Modern Flying Fullback',
+        emoji: '🚀',
+        subtitle: 'Blends rapid recovery cover with dangerous wide surges',
+        tip6v6: '6v6 Golden Role: stretch the flank wide, then recover immediately on turnovers.',
+        axes: { creativity, finishing, solidity, tempo },
+        archetypeId: 'last_man_reader',
+        archetypeEn: 'THE LAST-MAN READER',
+        weakness: 'Frequent overlaps leave space behind requiring fast recovery.',
+        tacticalSignature: 'High-speed cover & backline progression',
+      } : {
         title: 'الظهير الطائر الحديث',
         emoji: '🚀',
         subtitle: 'تجمع بين التغطية الدفاعية السريعة والانطلاق الهجومي الخاطف',
@@ -629,7 +749,17 @@ export function computePlayerDNA(
         tacticalSignature: 'تغطية سريعة وبناء هجومي من الخلف',
       };
     } else {
-      base = {
+      base = isEn ? {
+        title: 'Organized Defense Rock',
+        emoji: '🏰',
+        subtitle: 'Smart reading and clean tackles that anchor your backline',
+        tip6v6: '6v6 Golden Role: hold backline balance and shadow the striker without diving in.',
+        axes: { creativity, finishing, solidity, tempo },
+        archetypeId: 'last_man_reader',
+        archetypeEn: 'THE LAST-MAN READER',
+        weakness: 'Can be tested by pure pace in wide-open transition spaces.',
+        tacticalSignature: 'Proactive reading & backline command',
+      } : {
         title: 'صخرة الدفاع المنظّم',
         emoji: '🏰',
         subtitle: 'قراءة ذكية للعب واستخلاص نظيف يمنح فريقك الأمان الكامل',
@@ -642,7 +772,17 @@ export function computePlayerDNA(
       };
     }
   } else if (creativity >= finishing && creativity >= solidity && creativity >= tempo - 4) {
-    base = {
+    base = isEn ? {
+      title: 'Tight-Space Architect',
+      emoji: '🪄',
+      subtitle: 'Dictates tempo and unlocks compact defenses with sharp passes',
+      tip6v6: '6v6 Golden Role: link lines with one-touch passes to feed your runners.',
+      axes: { creativity, finishing, solidity, tempo },
+      archetypeId: 'tempo_architect',
+      archetypeEn: 'THE TEMPO ARCHITECT',
+      weakness: 'Needs defensive cover behind when orchestrating in the final third.',
+      tacticalSignature: 'Tempo control & press-breaking passing',
+    } : {
       title: 'مهندس المساحات الضيقة',
       emoji: '🪄',
       subtitle: 'تتحكم بالإيقاع وتصنع الفرص بتمريرات ذكية في أضيق الزوايا',
@@ -654,7 +794,17 @@ export function computePlayerDNA(
       tacticalSignature: 'ضبط الإيقاع وكسر الضغط بالتمرير',
     };
   } else if (finishing >= creativity && finishing >= solidity) {
-    base = {
+    base = isEn ? {
+      title: 'Clinical Box Predator',
+      emoji: '🎯',
+      subtitle: 'Sharp finishing instinct turning half-chances into goals',
+      tip6v6: '6v6 Golden Role: exploit the no-offside rule and dart behind defenders.',
+      axes: { creativity, finishing, solidity, tempo },
+      archetypeId: 'box_predator',
+      archetypeEn: 'THE BOX PREDATOR',
+      weakness: 'Stays high near goal, limiting deep defensive recovery.',
+      tacticalSignature: 'Lethal penalty-box instinct & finishing',
+    } : {
       title: 'قنّاص الصندوق الحاسم',
       emoji: '🎯',
       subtitle: 'حس تهديفي عالٍ وتمركز قاتل يحوّل أنصاف الفرص إلى أهداف',
@@ -666,7 +816,17 @@ export function computePlayerDNA(
       tacticalSignature: 'غريزة تهديف وإنهاء قاتل بالصندوق',
     };
   } else if (tempo >= solidity && tempo >= creativity) {
-    base = {
+    base = isEn ? {
+      title: 'Counter-Attack Rocket',
+      emoji: '⚡',
+      subtitle: 'Explosive burst and stamina that flip matches in seconds',
+      tip6v6: '6v6 Golden Role: punish turnovers with fast breaks and high ball pressure.',
+      axes: { creativity, finishing, solidity, tempo },
+      archetypeId: 'space_breaker',
+      archetypeEn: 'THE SPACE BREAKER',
+      weakness: 'Less room to shine against ultra-deep compact blocks.',
+      tacticalSignature: 'Explosive transitions & line-breaking bursts',
+    } : {
       title: 'صاروخ المرتدات والإيقاع',
       emoji: '⚡',
       subtitle: 'سرعة انفجارية ولياقة عالية تقلب المباراة في ثوانٍ معدودة',
@@ -678,7 +838,17 @@ export function computePlayerDNA(
       tacticalSignature: 'انفجار في التحولات وكسر المساحات',
     };
   } else {
-    base = {
+    base = isEn ? {
+      title: 'Complete Tactical Utility',
+      emoji: '👑',
+      subtitle: 'All-around balance across defending, progression, and teamwork',
+      tip6v6: '6v6 Golden Role: plug empty spaces constantly and support both boxes.',
+      axes: { creativity, finishing, solidity, tempo },
+      archetypeId: 'linkup_engine',
+      archetypeEn: 'THE LINK-UP ENGINE',
+      weakness: 'Covering every zone can dilute single-moment specialization.',
+      tacticalSignature: 'Line-linking balance across all 6v6 zones',
+    } : {
       title: 'الجوكر التكتيكي المتكامل',
       emoji: '👑',
       subtitle: 'توازن شامل بين الدفاع والهجوم واللعب الجماعي في كل مناطق الملعب',
@@ -694,12 +864,12 @@ export function computePlayerDNA(
   if (options && (options.archetypeEn || options.archetypeAr)) {
     return {
       ...base,
-      title: options.archetypeAr || base.title,
+      title: isEn ? (options.archetypeEn || base.title) : (options.archetypeAr || base.title),
       archetypeId: options.archetypeId || base.archetypeId,
       archetypeEn: options.archetypeEn || base.archetypeEn,
-      weakness: options.weaknessAr || base.weakness,
-      tacticalSignature: options.tacticalSignatureAr || base.tacticalSignature,
-      gkTraits: options.gkTraitsAr && options.gkTraitsAr.length ? options.gkTraitsAr : base.gkTraits,
+      weakness: isEn ? base.weakness : (options.weaknessAr || base.weakness),
+      tacticalSignature: isEn ? base.tacticalSignature : (options.tacticalSignatureAr || base.tacticalSignature),
+      gkTraits: isEn ? base.gkTraits : (options.gkTraitsAr && options.gkTraitsAr.length ? options.gkTraitsAr : base.gkTraits),
     };
   }
 
@@ -717,8 +887,10 @@ export interface PlayStyleBadge {
 export function computePlayStyles(
   rawSkills: Partial<Record<SkillKey, unknown>> | undefined,
   primaryPos: string,
-  stats?: { goals?: number; assists?: number; xp?: number; matchesCount?: number }
+  stats?: { goals?: number; assists?: number; xp?: number; matchesCount?: number },
+  lang: 'ar' | 'en' = 'ar'
 ): PlayStyleBadge[] {
+  const isEn = lang === 'en';
   const s = normalizePlayerSkills(rawSkills);
   const g = Number(stats?.goals || 0);
   const a = Number(stats?.assists || 0);
@@ -728,81 +900,85 @@ export function computePlayStyles(
     badges.push({
       id: 'rapid',
       icon: '⚡',
-      name: s.speed >= 9 ? 'صاروخ الانطلاق+' : 'صاروخ الانطلاق',
+      name: isEn ? (s.speed >= 9 ? 'Rapid+' : 'Rapid') : (s.speed >= 9 ? 'صاروخ الانطلاق+' : 'صاروخ الانطلاق'),
       plus: s.speed >= 9,
-      desc: 'سرعة انفجارية في المرتدات والاختراقات',
+      desc: isEn ? 'Explosive acceleration on counters and take-ons' : 'سرعة انفجارية في المرتدات والاختراقات',
     });
   }
   if (s.passing >= 8 && s.vision >= 7) {
     badges.push({
       id: 'incisive',
       icon: '🎯',
-      name: s.passing >= 9 || s.vision >= 9 ? 'تمريرة بينية+' : 'تمريرة بينية',
+      name: isEn
+        ? (s.passing >= 9 || s.vision >= 9 ? 'Incisive Pass+' : 'Incisive Pass')
+        : (s.passing >= 9 || s.vision >= 9 ? 'تمريرة بينية+' : 'تمريرة بينية'),
       plus: s.passing >= 9 || s.vision >= 9,
-      desc: 'تمريرات حاسمة تكسر خطوط الخصم بدقة',
+      desc: isEn ? 'Through balls that slice open compact lines' : 'تمريرات حاسمة تكسر خطوط الخصم بدقة',
     });
   }
   if (s.dribbling >= 8 && s.control >= 7) {
     badges.push({
       id: 'technical',
       icon: '🪄',
-      name: s.dribbling >= 9 || s.control >= 9 ? 'لمسة ساحرة+' : 'لمسة ساحرة',
+      name: isEn
+        ? (s.dribbling >= 9 || s.control >= 9 ? 'Technical+' : 'Technical')
+        : (s.dribbling >= 9 || s.control >= 9 ? 'لمسة ساحرة+' : 'لمسة ساحرة'),
       plus: s.dribbling >= 9 || s.control >= 9,
-      desc: 'تحكّم فني ومراوغة ناعمة في المساحات الضيقة',
+      desc: isEn ? 'Silky close control in tight 6v6 pockets' : 'تحكّم فني ومراوغة ناعمة في المساحات الضيقة',
     });
   }
   if (s.shooting >= 8) {
     badges.push({
       id: 'finesse',
       icon: '🔥',
-      name: s.shooting >= 9 ? 'قذيفة حاسمة+' : 'قذيفة حاسمة',
+      name: isEn ? (s.shooting >= 9 ? 'Finesse Shot+' : 'Finesse Shot') : (s.shooting >= 9 ? 'قذيفة حاسمة+' : 'قذيفة حاسمة'),
       plus: s.shooting >= 9,
-      desc: 'إنهاء متقن وتسديدات خطيرة نحو الزوايا',
+      desc: isEn ? 'Clinical finishing and curled shots into corners' : 'إنهاء متقن وتسديدات خطيرة نحو الزوايا',
     });
   }
   if (s.defending >= 8 && s.positioning >= 7) {
     badges.push({
       id: 'intercept',
       icon: '🛡️',
-      name: s.defending >= 9 ? 'صخرة دفاعية+' : 'صخرة دفاعية',
+      name: isEn ? (s.defending >= 9 ? 'Intercept+' : 'Intercept') : (s.defending >= 9 ? 'صخرة دفاعية+' : 'صخرة دفاعية'),
       plus: s.defending >= 9,
-      desc: 'قراءة ممتازة للعب وقطع الكرات قبل خطورتها',
+      desc: isEn ? 'Sharp anticipation cutting passing lanes early' : 'قراءة ممتازة للعب وقطع الكرات قبل خطورتها',
     });
   }
   if (s.stamina >= 8 && s.teamwork >= 7) {
     badges.push({
       id: 'relentless',
       icon: '🫁',
-      name: s.stamina >= 9 ? 'محرك لا يهدأ+' : 'محرك لا يهدأ',
+      name: isEn ? (s.stamina >= 9 ? 'Relentless+' : 'Relentless') : (s.stamina >= 9 ? 'محرك لا يهدأ+' : 'محرك لا يهدأ'),
       plus: s.stamina >= 9,
-      desc: 'طاقة مستمرة وروح جماعية حتى صافرة النهاية',
+      desc: isEn ? 'Tireless engine and team spirit until the final whistle' : 'طاقة مستمرة وروح جماعية حتى صافرة النهاية',
     });
   }
   if (primaryPos === 'حارس مرمى' && (s.positioning >= 8 || s.defending >= 8)) {
     badges.push({
       id: 'gk_wall',
       icon: '🧤',
-      name: 'قفاز حديدي+',
+      name: isEn ? 'Iron Gloves+' : 'قفاز حديدي+',
       plus: true,
-      desc: 'تصديات حاسمة وإغلاق ذكي لزوايا المرمى',
+      desc: isEn ? 'Clutch saves and smart angle positioning' : 'تصديات حاسمة وإغلاق ذكي لزوايا المرمى',
     });
   }
   if (g >= 3) {
     badges.push({
       id: 'poacher',
       icon: '⚽',
-      name: 'هدّاف السداسي+',
+      name: isEn ? '6v6 Finisher+' : 'هدّاف السداسي+',
       plus: true,
-      desc: `مساهم بـ ${g} أهداف مسجّلة مع الفريق`,
+      desc: isEn ? `Scored ${g} goals for the squad` : `مساهم بـ ${g} أهداف مسجّلة مع الفريق`,
     });
   }
   if (a >= 3) {
     badges.push({
       id: 'playmaker',
       icon: '🎩',
-      name: 'صانع الألعاب+',
+      name: isEn ? 'Playmaker+' : 'صانع الألعاب+',
       plus: true,
-      desc: `مساهم بـ ${a} تمريرات حاسمة للفريق`,
+      desc: isEn ? `Provided ${a} assists for teammates` : `مساهم بـ ${a} تمريرات حاسمة للفريق`,
     });
   }
 
@@ -810,9 +986,9 @@ export function computePlayStyles(
     badges.push({
       id: 'core',
       icon: '✨',
-      name: 'قلب الفريق',
+      name: isEn ? 'Squad Core' : 'قلب الفريق',
       plus: false,
-      desc: 'عضو أساسي جاهز لتطوير مهاراته نحو شارات +PlayStyle',
+      desc: isEn ? 'Core member ready to unlock PlayStyle+ badges' : 'عضو أساسي جاهز لتطوير مهاراته نحو شارات +PlayStyle',
     });
   }
 
@@ -833,17 +1009,22 @@ export interface RoleModelGapReport {
   strengthsMet: string[];
 }
 
-export function getStarById(starId: string | undefined): GlobalStar | null {
+export function getStarById(starId: string | undefined, lang: 'ar' | 'en' = 'ar'): GlobalStar | null {
   if (!starId) return null;
-  return GLOBAL_STARS_30.find((s) => s.id === starId) || null;
+  const found = GLOBAL_STARS_30.find((s) => s.id === starId) || null;
+  return found ? localizeStar(found, lang) : null;
 }
 
 export function computeRoleModelGap(
   rawSkills: Partial<Record<SkillKey, unknown>> | undefined,
-  starId: string | undefined
+  starId: string | undefined,
+  lang: 'ar' | 'en' = 'ar'
 ): RoleModelGapReport | null {
-  const star = getStarById(starId);
+  const star = getStarById(starId, lang);
   if (!star) return null;
+  const isEn = lang === 'en';
+  const labels = isEn ? SKILL_LABELS_EN : SKILL_LABELS_AR;
+  const tips = isEn ? SKILL_TIPS_6V6_EN : SKILL_TIPS_6V6;
   const pSk = normalizePlayerSkills(rawSkills);
 
   let totalStar = 0;
@@ -860,14 +1041,14 @@ export function computeRoleModelGap(
     if (gap > 0) {
       gaps.push({
         key: k,
-        label: SKILL_LABELS_AR[k],
+        label: labels[k],
         playerVal: pv,
         starVal: sv,
         gap,
-        tip: SKILL_TIPS_6V6[k],
+        tip: tips[k],
       });
     } else if (sv >= 7) {
-      strengthsMet.push(SKILL_LABELS_AR[k]);
+      strengthsMet.push(labels[k]);
     }
   }
 
@@ -889,32 +1070,51 @@ export interface CardTierInfo {
   rank: number;
 }
 
-export function computeTierInfo(ovr: number, xp: number, goalsPlusAssists: number): CardTierInfo {
+export function computeTierInfo(
+  ovr: number,
+  xp: number,
+  goalsPlusAssists: number,
+  lang: 'ar' | 'en' = 'ar'
+): CardTierInfo {
+  const isEn = lang === 'en';
   if (ovr >= 86 && xp >= 250) {
-    return { tierKey: 'icon', tierLabel: 'أسطورة ICON 👑', cssClass: 'tier-icon', rank: 5 };
+    return { tierKey: 'icon', tierLabel: isEn ? 'Legend ICON 👑' : 'أسطورة ICON 👑', cssClass: 'tier-icon', rank: 5 };
   }
   if (goalsPlusAssists >= 5 && ovr >= 78) {
-    return { tierKey: 'totw', tierLabel: 'نجم الأسبوع TOTW ⚡', cssClass: 'tier-totw', rank: 4 };
+    return { tierKey: 'totw', tierLabel: isEn ? 'Star of the Week TOTW ⚡' : 'نجم الأسبوع TOTW ⚡', cssClass: 'tier-totw', rank: 4 };
   }
   if (ovr >= 74) {
-    return { tierKey: 'gold', tierLabel: 'ذهبي كريستالي ✨', cssClass: '', rank: 3 };
+    return { tierKey: 'gold', tierLabel: isEn ? 'Crystal Gold ✨' : 'ذهبي كريستالي ✨', cssClass: '', rank: 3 };
   }
   if (ovr >= 68) {
-    return { tierKey: 'silver', tierLabel: 'فضي معدني', cssClass: 'tier-silver', rank: 2 };
+    return { tierKey: 'silver', tierLabel: isEn ? 'Metallic Silver' : 'فضي معدني', cssClass: 'tier-silver', rank: 2 };
   }
-  return { tierKey: 'bronze', tierLabel: 'برونزي', cssClass: 'tier-bronze', rank: 1 };
+  return { tierKey: 'bronze', tierLabel: isEn ? 'Bronze' : 'برونزي', cssClass: 'tier-bronze', rank: 1 };
 }
 
-export function generateCommentatorCall(input: {
-  playerName: string;
-  ovr: number;
-  tierLabel: string;
-  twinName: string;
-  twinPct: number;
-  dnaTitle: string;
-  reason?: string;
-}): { headline: string; commentary: string } {
-  const name = input.playerName || 'البطل';
+export function generateCommentatorCall(
+  input: {
+    playerName: string;
+    ovr: number;
+    tierLabel: string;
+    twinName: string;
+    twinPct: number;
+    dnaTitle: string;
+    reason?: string;
+  },
+  lang: 'ar' | 'en' = 'ar'
+): { headline: string; commentary: string } {
+  const isEn = lang === 'en';
+  const name = input.playerName || (isEn ? 'Champion' : 'البطل');
+  if (isEn) {
+    const headline = input.reason || `Royal Card Upgrade — ${input.tierLabel}`;
+    const commentary =
+      `What a moment for "${name}"! ` +
+      `Stepping onto the pitch at ${input.ovr} OVR (${input.tierLabel}) with the "${input.dnaTitle}" DNA! ` +
+      `A ${input.twinPct}% style match to ${input.twinName} — ` +
+      `defenses beware, the 6v6 arena is about to light up! 🎙️⚽👑`;
+    return { headline, commentary };
+  }
   const headline = input.reason || `ترقية ملكية — ${input.tierLabel}`;
   const commentary =
     `الله الله الله! يا سلام على «${name}»! ` +
@@ -928,7 +1128,10 @@ declare global {
   interface Window {
     MaydanStars?: {
       GLOBAL_STARS_30: GlobalStar[];
+      GLOBAL_STARS_EN: typeof GLOBAL_STARS_EN;
       SKILL_LABELS_AR: Record<SkillKey, string>;
+      SKILL_LABELS_EN: Record<SkillKey, string>;
+      localizeStar: typeof localizeStar;
       findGlobalTwins: typeof findGlobalTwins;
       computePlayerDNA: typeof computePlayerDNA;
       computePlayStyles: typeof computePlayStyles;
@@ -943,7 +1146,10 @@ declare global {
 if (typeof window !== 'undefined') {
   window.MaydanStars = {
     GLOBAL_STARS_30,
+    GLOBAL_STARS_EN,
     SKILL_LABELS_AR,
+    SKILL_LABELS_EN,
+    localizeStar,
     findGlobalTwins,
     computePlayerDNA,
     computePlayStyles,

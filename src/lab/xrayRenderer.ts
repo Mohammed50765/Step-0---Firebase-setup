@@ -1,4 +1,5 @@
 import { escapeHtml } from '../security';
+import { getLang, type AppLang } from '../i18n';
 import { PRO_SVG_H, PRO_SVG_W, portraitPctToProSvg } from '../tacticsProBoard';
 import type { DominanceXRaySnapshot, PassingLaneAnalysis } from '../engine/dominanceXRay';
 import type { PitchPoint } from '../engine/tacticalGeometry';
@@ -189,7 +190,8 @@ export function clearXRayCanvas(canvas: HTMLCanvasElement | null): void {
 /**
  * Renders the compact Royal Black & Gold X-Ray Evaluation & Passing Lanes readout panel.
  */
-export function buildXRayHudHtml(snapshot: DominanceXRaySnapshot): string {
+export function buildXRayHudHtml(snapshot: DominanceXRaySnapshot, lang: AppLang = getLang()): string {
+  const en = lang === 'en';
   const { grid, evaluation, passingLanes } = snapshot;
   const scoreSign = evaluation.score > 0 ? '+' : '';
   const scoreColor =
@@ -215,25 +217,25 @@ export function buildXRayHudHtml(snapshot: DominanceXRaySnapshot): string {
   return `
     <div class="xray-hud-top">
       <div class="xray-hud-title">
-        <span style="color:#facc15;font-weight:900;">أشعة X للسيطرة والمساحات</span>
+        <span style="color:#facc15;font-weight:900;">${en ? 'Control & Space X-Ray' : 'أشعة X للسيطرة والمساحات'}</span>
         ${
           cmp
             ? `<span class="xray-cmp-tag" style="color:${badgeColor};border-color:${badgeColor}55;">${escapeHtml(cmp.badgeLabelAr)} (<bdi dir="ltr">${cmp.delta >= 0 ? '+' : ''}${cmp.delta.toFixed(1)}</bdi>)</span>`
             : ''
         }
       </div>
-      <div class="xray-score-box" dir="ltr" style="color:${scoreColor};" title="مؤشر التقييم التكتيكي من -5 إلى +5">
+      <div class="xray-score-box" dir="ltr" style="color:${scoreColor};" title="${en ? 'Tactical evaluation index from -5 to +5' : 'مؤشر التقييم التكتيكي من -5 إلى +5'}">
         ${scoreSign}${evaluation.score.toFixed(1)} <span style="font-size:0.68rem;color:#a1a1aa;">/ 5</span>
       </div>
     </div>
 
     <div class="xray-control-bar-wrap">
       <div class="xray-control-labels">
-        <span style="color:#facc15;font-weight:800;">فريقك <bdi dir="ltr">${grid.ourControlPct}%</bdi></span>
-        <span class="muted">خطوط التمرير: <strong style="color:#facc15;">${evaluation.openLanesCount} مفتوح</strong> • <strong style="color:#fbbf24;">${evaluation.riskyLanesCount} خطر</strong> • <strong style="color:#fb7185;">${evaluation.blockedLanesCount} مغلق</strong></span>
-        <span style="color:#cbd5e1;font-weight:800;">الخصم <bdi dir="ltr">${grid.oppControlPct}%</bdi></span>
+        <span style="color:#facc15;font-weight:800;">${en ? 'Your Team' : 'فريقك'} <bdi dir="ltr">${grid.ourControlPct}%</bdi></span>
+        <span class="muted">${en ? 'Passing lanes:' : 'خطوط التمرير:'} <strong style="color:#facc15;">${evaluation.openLanesCount} ${en ? 'open' : 'مفتوح'}</strong> • <strong style="color:#fbbf24;">${evaluation.riskyLanesCount} ${en ? 'risky' : 'خطر'}</strong> • <strong style="color:#fb7185;">${evaluation.blockedLanesCount} ${en ? 'blocked' : 'مغلق'}</strong></span>
+        <span style="color:#cbd5e1;font-weight:800;">${en ? 'Opponent' : 'الخصم'} <bdi dir="ltr">${grid.oppControlPct}%</bdi></span>
       </div>
-      <div class="xray-control-track" role="img" aria-label="نسبة السيطرة على الملعب">
+      <div class="xray-control-track" role="img" aria-label="${en ? 'Pitch control percentage' : 'نسبة السيطرة على الملعب'}">
         <div class="xray-control-fill-our" style="width:${grid.ourControlPct}%;"></div>
       </div>
     </div>
@@ -242,14 +244,14 @@ export function buildXRayHudHtml(snapshot: DominanceXRaySnapshot): string {
       ${evaluation.reasonsAr
         .map((r) => `<div class="xray-reason-item">• ${escapeHtml(r)}</div>`)
         .join('')}
-      ${bestOpen ? `<div class="xray-reason-item" style="color:#fde047;">✓ أفضل مسار: ${escapeHtml(bestOpen.reasonAr)}</div>` : ''}
-      ${keyThreat ? `<div class="xray-reason-item" style="color:#fda4af;">⚠ تحذير: ${escapeHtml(keyThreat.reasonAr)}</div>` : ''}
+      ${bestOpen ? `<div class="xray-reason-item" style="color:#fde047;">${en ? '✓ Best lane:' : '✓ أفضل مسار:'} ${escapeHtml(bestOpen.reasonAr)}</div>` : ''}
+      ${keyThreat ? `<div class="xray-reason-item" style="color:#fda4af;">${en ? '⚠ Warning:' : '⚠ تحذير:'} ${escapeHtml(keyThreat.reasonAr)}</div>` : ''}
     </div>
 
     <div class="xray-legend-row">
-      <span><i style="background:#facc15;"></i> سيطرة فريقك / تمريرة آمنة</span>
-      <span><i style="background:#1e293b;border:1px solid #475569;"></i> سيطرة الخصم</span>
-      <span><i style="background:#fb7185;"></i> ظل التغطية / اعتراض</span>
+      <span><i style="background:#facc15;"></i> ${en ? 'Your control / Safe pass' : 'سيطرة فريقك / تمريرة آمنة'}</span>
+      <span><i style="background:#1e293b;border:1px solid #475569;"></i> ${en ? 'Opponent control' : 'سيطرة الخصم'}</span>
+      <span><i style="background:#fb7185;"></i> ${en ? 'Cover shadow / Interception' : 'ظل التغطية / اعتراض'}</span>
     </div>
     <div class="xray-disclaimer">${escapeHtml(evaluation.disclaimerAr)}</div>
   `;

@@ -24,11 +24,14 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+import { getLang, type AppLang } from './i18n';
 import {
+  bootAuthPersistence,
   classifyConnectionError,
   isTrustedDeviceAuthEnabled,
   isTrustedDeviceCacheEnabled,
   isValidRecaptchaSiteKey,
+  orchestrateAuthPersistencePreference,
   purgePersistentTeamSnapshots,
   resolveAuthPersistenceMode,
   resolveFirestoreCacheMode,
@@ -36,6 +39,8 @@ import {
   setTrustedDeviceCachePreference,
   type AppCheckLifecycleState,
   type AppCheckStatus,
+  type AuthPersistenceApplyResult,
+  type AuthPersistenceLayer,
   type AuthPersistenceMode,
   type ConnectionDiagnosticResult,
   type FirestoreCacheMode,
@@ -106,7 +111,7 @@ export {
  * follows Firebase's strict `terminate(db)` -> `clearIndexedDbPersistence(db)` sequence.
  * Never claims IndexedDB was cleared unless both APIs resolve without error.
  */
-export async function disableTrustedDeviceCacheSafely(): Promise<{
+export async function disableTrustedDeviceCacheSafely(lang: AppLang = getLang()): Promise<{
   enabled: false;
   indexedDbAttempted: boolean;
   indexedDbCleared: boolean;
@@ -114,6 +119,7 @@ export async function disableTrustedDeviceCacheSafely(): Promise<{
   errorCode?: string;
   messageAr: string;
 }> {
+  const en = lang === 'en';
   setTrustedDeviceCachePreference(false);
   purgePersistentTeamSnapshots();
 
@@ -123,8 +129,9 @@ export async function disableTrustedDeviceCacheSafely(): Promise<{
       indexedDbAttempted: false,
       indexedDbCleared: false,
       requiresReload: false,
-      messageAr:
-        'الوضع المؤقت الآمن نشط بالفعل وتم التأكد من إزالة لقطات الفريق من localStorage.',
+      messageAr: en
+        ? 'Safe temporary mode is already active and team snapshots were removed from localStorage.'
+        : 'الوضع المؤقت الآمن نشط بالفعل وتم التأكد من إزالة لقطات الفريق من localStorage.',
     };
   }
 
@@ -136,8 +143,9 @@ export async function disableTrustedDeviceCacheSafely(): Promise<{
       indexedDbAttempted: true,
       indexedDbCleared: true,
       requiresReload: true,
-      messageAr:
-        'تم إيقاف التخزين الدائم ومسح بيانات IndexedDB القديمة بنجاح — أعد التحميل الآن لبدء الجلسة بوضع الذاكرة المؤقتة الآمن ✓',
+      messageAr: en
+        ? 'Persistent cache disabled and old IndexedDB data cleared — reload now to start in safe memory-only mode ✓'
+        : 'تم إيقاف التخزين الدائم ومسح بيانات IndexedDB القديمة بنجاح — أعد التحميل الآن لبدء الجلسة بوضع الذاكرة المؤقتة الآمن ✓',
     };
   } catch (err: unknown) {
     const errorCode =
@@ -150,8 +158,9 @@ export async function disableTrustedDeviceCacheSafely(): Promise<{
       indexedDbCleared: false,
       requiresReload: true,
       errorCode,
-      messageAr:
-        'تم تعطيل التخزين الدائم للجلسات القادمة، لكن تعذّر مسح بيانات IndexedDB القديمة الآن (تأكّد من إغلاق باقي تبويبات التطبيق أو امسح بيانات الموقع من المتصفح، ثم أعد التحميل).',
+      messageAr: en
+        ? 'Persistent cache has been disabled for future sessions, but old IndexedDB data could not be cleared right now (close other tabs of the app or clear site data, then reload).'
+        : 'تم تعطيل التخزين الدائم للجلسات القادمة، لكن تعذّر مسح بيانات IndexedDB القديمة الآن (تأكّد من إغلاق باقي تبويبات التطبيق أو امسح بيانات الموقع من المتصفح، ثم أعد التحميل).',
     };
   }
 }
@@ -213,50 +222,64 @@ export function getAppCheckStatus(): AppCheckStatus {
 }
 
 let activeAuthPersistenceMode: AuthPersistenceMode = resolveAuthPersistenceMode();
+let lastAuthPersistenceResult: AuthPersistenceApplyResult | null = null;
 
 export function getAuthPersistenceMode(): AuthPersistenceMode {
   return activeAuthPersistenceMode;
 }
 
-async function configureAuthPersistence(preferredMode: AuthPersistenceMode): Promise<AuthPersistenceMode> {
-  // Shared-device privacy default: browserSessionPersistence so closing the browser
-  // ends the session automatically. browserLocalPersistence is used ONLY on explicit opt-in.
-  const candidates =
-    preferredMode === 'local'
-      ? [
-          { mode: 'local' as const, persistence: browserLocalPersistence },
-          { mode: 'local' as const, persistence: indexedDBLocalPersistence },
-          { mode: 'session' as const, persistence: browserSessionPersistence },
-        ]
-      : [
-          { mode: 'session' as const, persistence: browserSessionPersistence },
-          { mode: 'local' as const, persistence: browserLocalPersistence },
-        ];
+export function getLastAuthPersistenceResult(): AuthPersistenceApplyResult | null {
+  return lastAuthPersistenceResult;
+}
 
-  for (const item of candidates) {
-    try {
-      await setPersistence(auth, item.persistence);
-      activeAuthPersistenceMode = item.mode;
-      return item.mode;
-    } catch {
-      // Try next supported persistence layer
+function applyFirebaseAuthLayer(layer: AuthPersistenceLayer): Promise<void> {
+  if (layer === 'browserLocal') return setPersistence(auth, browserLocalPersistence);
+  if (layer === 'indexedDBLocal') return setPersistence(auth, indexedDBLocalPersistence);
+  return setPersistence(auth, browserSessionPersistence);
+}
+
+const initialAuthPersistencePromise: Promise<void> = bootAuthPersistence(applyFirebaseAuthLayer)
+  .then((res) => {
+    activeAuthPersistenceMode = res.mode;
+    lastAuthPersistenceResult = res;
+    if (!res.applied || res.fellBackToSession) {
+      console.warn('Firebase Auth persistence fallback/notice:', res.errorCode || res.mode);
     }
-  }
-  console.warn('Firebase Auth could not configure explicit persistence; using SDK default.');
-  return activeAuthPersistenceMode;
+  })
+  .catch((err) => {
+    console.warn('Firebase Auth initial persistence setup failed:', err instanceof Error ? err.message : String(err));
+  });
+
+let authPersistenceChain: Promise<void> = initialAuthPersistencePromise;
+
+export const authPersistenceReady: Promise<void> = initialAuthPersistencePromise;
+
+export function waitForAuthPersistence(): Promise<void> {
+  return authPersistenceChain;
 }
 
 export async function applyAuthPersistencePreference(
   rememberOnTrustedDevice: boolean
-): Promise<{ enabled: boolean; mode: AuthPersistenceMode }> {
-  const pref = setTrustedDeviceAuthPreference(rememberOnTrustedDevice);
-  const appliedMode = await configureAuthPersistence(pref.mode);
-  return { enabled: appliedMode === 'local', mode: appliedMode };
+): Promise<AuthPersistenceApplyResult> {
+  const run = async (): Promise<AuthPersistenceApplyResult> => {
+    const res = await orchestrateAuthPersistencePreference(
+      rememberOnTrustedDevice,
+      applyFirebaseAuthLayer
+    );
+    activeAuthPersistenceMode = res.mode;
+    lastAuthPersistenceResult = res;
+    if (!res.applied || res.fellBackToSession) {
+      console.warn('Firebase Auth persistence warning:', res.errorCode || res.mode);
+    }
+    return res;
+  };
+  const nextPromise = authPersistenceChain.then(run, run);
+  authPersistenceChain = nextPromise.then(
+    () => undefined,
+    () => undefined
+  );
+  return nextPromise;
 }
-
-export const authPersistenceReady: Promise<void> = configureAuthPersistence(
-  resolveAuthPersistenceMode()
-).then(() => undefined);
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

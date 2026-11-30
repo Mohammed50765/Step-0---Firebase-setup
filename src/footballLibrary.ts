@@ -1,4 +1,5 @@
 import { escapeHtml } from './security';
+import { getLang, LANG_CHANGED_EVENT, type AppLang } from './i18n';
 
 export const LIBRARY_CATEGORIES = [
   'التكتيكات والخطط',
@@ -451,6 +452,222 @@ export const STARTER_FOOTBALL_LIBRARY: FootballArticle[] = [
   },
 ];
 
+export const LIBRARY_CATEGORIES_EN: Record<LibraryCategory, string> = {
+  'التكتيكات والخطط': 'Tactics & Formations',
+  'أساسيات المراكز والأدوار': 'Positions & Roles',
+  'مهارات المراوغة والتحكم': 'Dribbling & Control',
+  'التمرير وصناعة اللعب': 'Passing & Playmaking',
+  'التسديد والإنهاء': 'Shooting & Finishing',
+  'التحركات بدون كرة': 'Off-the-Ball Movement',
+  'الضغط الجماعي': 'Team Pressing',
+  'التدريب الفردي': 'Solo Training',
+  'اللياقة والتحمل': 'Fitness & Stamina',
+  'الإحماء والتعافي': 'Warm-Up & Recovery',
+  'تطوير الحراس': 'Goalkeeping',
+  'القواعد الكروية': 'Laws of the Game',
+  'الوقاية من الإصابات والإسعافات': 'Injury Prevention & First Aid',
+};
+
+export const LIBRARY_LEVELS_EN: Record<LibraryLevel, string> = {
+  'مبتدئ': 'Beginner',
+  'متوسط': 'Intermediate',
+  'متقدم': 'Advanced',
+};
+
+const ARTICLES_EN_BY_ID: Record<
+  string,
+  {
+    titleEn: string;
+    originalLangEn: string;
+    summaryEn: string;
+    keyTakeawaysEn: string[];
+  }
+> = {
+  lib_counter_pressing: {
+    titleEn: 'Counter-Pressing & the 5-Second Rule on Small Pitches',
+    originalLangEn: 'English',
+    summaryEn:
+      'Explains immediate ball recovery within 5 seconds of losing possession before the opponent organizes a counter-attack. In 6v6, spaces are short, making closing nearby passing lanes immediately more effective than dropping passively.',
+    keyTakeawaysEn: [
+      'The closest two players press the ball carrier directly to keep their head down.',
+      'The third player screens central forward lanes instead of chasing blindly.',
+      'If the opponent breaks the press within 5 seconds, the whole squad recovers into a compact block.',
+    ],
+  },
+  lib_through_ball_creation: {
+    titleEn: 'Playmaking & Through Balls to Break Compact Lines',
+    originalLangEn: 'English',
+    summaryEn:
+      'How a playmaker reads gaps between defenders and times the ideal through ball into space ahead rather than to feet. Focuses on pass weight and disguising body angle until the final moment.',
+    keyTakeawaysEn: [
+      'Scan the pitch quickly before receiving to locate the striker and open gap.',
+      'Pass into space ahead of your teammate’s stride rather than behind them.',
+      'Use quick give-and-go combinations to pull a defender a step out before sliding the ball through.',
+    ],
+  },
+  lib_off_ball_movement: {
+    titleEn: 'Off-the-Ball Movement & Third-Man Runs',
+    originalLangEn: 'English',
+    summaryEn:
+      'Most match minutes are played without the ball; smart movement opens passing angles for teammates and drags markers away. In offside-free 6v6, alternating between checking in and spinning in behind disrupts any defense.',
+    keyTakeawaysEn: [
+      'Never stand in a defender’s shadow — shift two steps sideways into the carrier’s line of sight.',
+      'Use "check away, check toward" timing to shake tight marking.',
+      'Third-man runs surprise defenders focused solely on the ball carrier.',
+    ],
+  },
+  lib_first_touch_dribbling: {
+    titleEn: 'Directional First Touch & Tempo-Change Dribbling',
+    originalLangEn: 'English',
+    summaryEn:
+      'A clean first touch buys an extra second and beats the first press without flashy tricks. Covers opening your body toward space upon receiving and using pace changes in 1v1 duels.',
+    keyTakeawaysEn: [
+      'Receive with your back foot (furthest from the defender) to open immediately forward.',
+      'Check over your shoulder before the ball arrives to spot close pressure.',
+      'In 1v1 duels, slowing down then exploding forward beats overcomplicated step-overs.',
+    ],
+  },
+  lib_tactics_triangles: {
+    titleEn: 'Passing Triangles & Pitch Width in Tactical Shapes',
+    originalLangEn: 'English',
+    summaryEn:
+      'Collective play starts by giving the ball carrier two safe options via connected triangles and diamonds. Stretching width in possession and squeezing centrally out of possession dictates tempo with less fatigue.',
+    keyTakeawaysEn: [
+      'Maintain balanced distances between lines so the striker is never isolated.',
+      'Quick two-touch sequences tire opponents and open the weak side automatically.',
+      'Circulating backward is smart control, not weakness — it draws the press out.',
+    ],
+  },
+  lib_positional_roles: {
+    titleEn: 'Guide to Tactical Positions & Roles in 6v6 & 11v11',
+    originalLangEn: 'English',
+    summaryEn:
+      'Practical comparison of defender, midfielder, winger, and striker duties in and out of possession. In 6v6 every player holds dual responsibilities: supporting attacks and covering immediately on turnover.',
+    keyTakeawaysEn: [
+      'The defender balances calm build-up with central depth protection without reckless lunges.',
+      'The midfielder acts as the team’s compass, linking lines with fast circulation.',
+      'The striker starts the first line of defense by steering opponent build-up wide.',
+    ],
+  },
+  lib_finishing_composure: {
+    titleEn: 'Composed Finishing & Choosing Angles Inside the Box',
+    originalLangEn: 'English',
+    summaryEn:
+      'Accuracy and picking the far corner beat raw power against compact 6v6 goals. Covers planting the standing foot, keeping your knee over the ball, and glancing at the keeper before striking.',
+    keyTakeawaysEn: [
+      'Low driven finishes into the bottom corner are hardest for 6v6 keepers to reach.',
+      'Point your plant foot toward the target and stay balanced without leaning back.',
+      'First-time finishes deny keepers and defenders precious recovery time.',
+    ],
+  },
+  lib_solo_training: {
+    titleEn: 'Smart Solo Training Plan (20 Mins Daily With a Ball)',
+    originalLangEn: 'English',
+    summaryEn:
+      'You do not need a full pitch to level up; 20 minutes against a wall with one ball builds a sharper first touch, weak-foot comfort, and quicker passing habits inside 4 weeks.',
+    keyTakeawaysEn: [
+      '5 mins wall passing & receiving with both feet plus quick shoulder scans.',
+      '5 mins tight-space ball mastery and rapid turns in a 2-meter box.',
+      '10 mins one-touch receive-and-turn reps at rising tempo.',
+    ],
+  },
+  lib_fitness_hiit: {
+    titleEn: 'Football Conditioning & HIIT Stamina for 6v6 Matches',
+    originalLangEn: 'English',
+    summaryEn:
+      '6v6 relies on repeated 5–15s sprints followed by brief recovery spells rather than steady-state jogging. Explains how to build rapid heart-rate recovery between attack and counter-attack.',
+    keyTakeawaysEn: [
+      'Interval blocks (15s fast sprint + 30s walk) closely replicate real 6v6 tempo.',
+      'Steady hydration 2 hours before kickoff prevents early physical drop-off.',
+      'Avoid heavy lower-body workouts 24 hours before matchday to stay fresh.',
+    ],
+  },
+  lib_warmup_recovery: {
+    titleEn: 'Dynamic Pre-Match Warm-Up & Post-Match Recovery Protocol',
+    originalLangEn: 'English',
+    summaryEn:
+      'Jumping straight into intensity without warming up is the #1 cause of muscle pulls. Explains dynamic pre-game activation versus calm post-game cool-down and static stretching.',
+    keyTakeawaysEn: [
+      'Pre-game (8–10 mins): light jog + joint mobility + progressive ball sprints.',
+      'Avoid long static stretches right before kickoff as they briefly dip explosive power.',
+      'Post-game: 3-min walk + gentle stretches + 7–8h sleep for muscle repair.',
+    ],
+  },
+  lib_goalkeeper_dev: {
+    titleEn: 'Goalkeeper Development: Set Position, Angles & Distribution',
+    originalLangEn: 'English',
+    summaryEn:
+      'In 6v6, goalkeepers face rapid close shots and trigger build-up. Covers timing your set stance as the striker swings, narrowing 1v1 angles, and fast throws to launch counters.',
+    keyTakeawaysEn: [
+      'Set both feet in a balanced ready stance a split-second before the shot.',
+      'Step two paces forward in 1v1s to shrink the target area.',
+      'Communicate loudly with defenders — you are the only player seeing the whole pitch.',
+    ],
+  },
+  lib_ifab_rules: {
+    titleEn: 'Core Laws of the Game (IFAB): Fouls, Free Kicks & Back-Pass',
+    originalLangEn: 'English',
+    summaryEn:
+      'Quick reference preventing on-pitch arguments: direct vs. indirect free kicks, accidental handball rules, goalkeeper back-pass restrictions, and offside differences between 11v11 and 6v6.',
+    keyTakeawaysEn: [
+      'An indirect free kick cannot score directly unless another player touches the ball.',
+      'Deliberate foot pass back to the keeper prohibits handling (indirect free kick).',
+      'Respecting wall distance and stopping immediately for head knocks protects everyone.',
+    ],
+  },
+  lib_injury_prevention: {
+    titleEn: 'Pitch Injury Prevention & Safe Field First Aid (Educational)',
+    originalLangEn: 'English',
+    summaryEn:
+      'Core principles for preventing common synthetic-turf injuries (ankle sprains, hamstring pulls, knee twists) and safe immediate response. Educational only — always consult a clinician for severe pain.',
+    keyTakeawaysEn: [
+      'Wear Turf (TF) shoes suited to synthetic pitches to reduce ankle and knee twists.',
+      'For acute pulls: stop immediately, elevate the limb, and apply cloth-wrapped ice (15 mins).',
+      'Never play on with visible swelling, joint instability, or after any head impact.',
+    ],
+  },
+};
+
+export function translateLibCategory(cat: string, lang: AppLang = getLang()): string {
+  if (lang === 'en') {
+    if (cat === 'الكل') return 'All';
+    return LIBRARY_CATEGORIES_EN[cat as LibraryCategory] || cat;
+  }
+  return cat;
+}
+
+export function translateLibLevel(lvl: string, lang: AppLang = getLang()): string {
+  if (lang === 'en') {
+    if (lvl === 'الكل') return 'All';
+    return LIBRARY_LEVELS_EN[lvl as LibraryLevel] || lvl;
+  }
+  return lvl;
+}
+
+export function getLocalizedArticleView(art: FootballArticle, lang: AppLang = getLang()): {
+  title: string;
+  originalLang: string;
+  summary: string;
+  keyTakeaways: string[];
+  categoryLabel: string;
+  levelLabel: string;
+} {
+  const en = lang === 'en';
+  const tr = en ? ARTICLES_EN_BY_ID[art.id] : undefined;
+  return {
+    title: tr ? tr.titleEn : art.titleAr,
+    originalLang: tr
+      ? tr.originalLangEn
+      : en && art.originalLang === 'الإنجليزية'
+        ? 'English'
+        : art.originalLang,
+    summary: tr ? tr.summaryEn : art.summaryAr,
+    keyTakeaways: tr ? tr.keyTakeawaysEn : art.keyTakeawaysAr,
+    categoryLabel: translateLibCategory(art.category, lang),
+    levelLabel: translateLibLevel(art.level, lang),
+  };
+}
+
 export const CORE_GLOSSARY_HIGHLIGHTS: GlossaryTerm[] = [
   { en: 'Counter-Pressing', ar: 'الضغط العكسي' },
   { en: 'Through Ball', ar: 'التمريرة البينية' },
@@ -493,6 +710,7 @@ export function filterLibraryArticles(
     if (cat !== 'الكل' && a.category !== cat) return false;
     if (lvl !== 'الكل' && a.level !== lvl) return false;
     if (!q) return true;
+    const tr = ARTICLES_EN_BY_ID[a.id];
     const hay = [
       a.titleAr,
       a.summaryAr,
@@ -500,6 +718,10 @@ export function filterLibraryArticles(
       a.category,
       a.level,
       a.originalExcerpt,
+      tr ? tr.titleEn : '',
+      tr ? tr.summaryEn : '',
+      LIBRARY_CATEGORIES_EN[a.category] || '',
+      LIBRARY_LEVELS_EN[a.level] || '',
       ...a.terms.flatMap((t) => [t.en, t.ar]),
     ]
       .join(' ')
@@ -508,26 +730,42 @@ export function filterLibraryArticles(
   });
 }
 
-export function validateArticleInput(input: Partial<FootballArticle>): {
+export function validateArticleInput(
+  input: Partial<FootballArticle>,
+  lang: AppLang = 'ar'
+): {
   ok: boolean;
   error?: string;
   article?: FootballArticle;
 } {
+  const en = lang === 'en';
   const titleAr = String(input.titleAr || '').trim();
   if (titleAr.length < 4 || titleAr.length > 120) {
-    return { ok: false, error: 'عنوان المقال يجب أن يكون بين 4 و120 حرفاً' };
+    return {
+      ok: false,
+      error: en ? 'Article title must be between 4 and 120 characters' : 'عنوان المقال يجب أن يكون بين 4 و120 حرفاً',
+    };
   }
   const publisher = String(input.publisher || '').trim();
   if (publisher.length < 2 || publisher.length > 80) {
-    return { ok: false, error: 'يرجى كتابة اسم المصدر/الموقع الأصلي الموثوق' };
+    return {
+      ok: false,
+      error: en ? 'Please enter the trusted original source/publisher name' : 'يرجى كتابة اسم المصدر/الموقع الأصلي الموثوق',
+    };
   }
   const sourceUrl = sanitizeSourceUrl(input.sourceUrl);
   if (!sourceUrl) {
-    return { ok: false, error: 'يرجى إدخال رابط مصدر صحيح يبدأ بـ https://' };
+    return {
+      ok: false,
+      error: en ? 'Please enter a valid source URL starting with https://' : 'يرجى إدخال رابط مصدر صحيح يبدأ بـ https://',
+    };
   }
   const summaryAr = String(input.summaryAr || '').trim();
   if (summaryAr.length < 20 || summaryAr.length > 1600) {
-    return { ok: false, error: 'الملخص العربي يجب أن يكون بين 20 و1600 حرفاً' };
+    return {
+      ok: false,
+      error: en ? 'Article summary must be between 20 and 1600 characters' : 'الملخص العربي يجب أن يكون بين 20 و1600 حرفاً',
+    };
   }
   const today = new Date().toISOString().slice(0, 10);
   const dateRe = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
@@ -601,10 +839,17 @@ class FootballLibraryController {
   private showExcerpt = false;
   private showCaptainForm = false;
   private editingArticleId: string | null = null;
+  private boundLang = false;
 
   public mount(containerId: string, ctx: LibraryMountContext): void {
     this.containerId = containerId;
     this.ctx = ctx;
+    if (!this.boundLang && typeof window !== 'undefined') {
+      this.boundLang = true;
+      window.addEventListener(LANG_CHANGED_EVENT, () => {
+        if (this.ctx) this.render();
+      });
+    }
     this.render();
   }
 
@@ -634,6 +879,8 @@ class FootballLibraryController {
   private render(): void {
     const root = document.getElementById(this.containerId);
     if (!root || !this.ctx) return;
+    const lang = getLang();
+    const en = lang === 'en';
 
     const isCap = this.ctx.isCaptain();
     const allArticles = this.getAllArticles();
@@ -658,14 +905,22 @@ class FootballLibraryController {
       <div class="card" style="margin-bottom:12px;">
         <div class="row between" style="margin-bottom:6px;gap:8px;flex-wrap:wrap;">
           <div>
-            <h2 style="margin-bottom:2px;">🌍 المكتبة الكروية العالمية (مترجمة للعربية)</h2>
-            <p class="muted" style="font-size:0.78rem;">ملخصات تعليمية كروية مترجمة بدقة مع المصطلحات الإنجليزية وروابط المصادر الرسمية الموثوقة</p>
+            <h2 style="margin-bottom:2px;">🌍 ${en ? 'Global Football Library (Bilingual Summaries)' : 'المكتبة الكروية العالمية (مترجمة للعربية)'}</h2>
+            <p class="muted" style="font-size:0.78rem;">${
+              en
+                ? 'Curated football coaching summaries with bilingual terminology and official source links'
+                : 'ملخصات تعليمية كروية مترجمة بدقة مع المصطلحات الإنجليزية وروابط المصادر الرسمية الموثوقة'
+            }</p>
           </div>
           <div class="row" style="gap:6px;">
-            <span class="badge">📚 ${publishedCount} مرجعاً منشوراً${isCap && hiddenCount ? ` • ${hiddenCount} مخفي` : ''}</span>
+            <span class="badge">📚 ${en ? `${publishedCount} published` : `${publishedCount} مرجعاً منشوراً`}${isCap && hiddenCount ? (en ? ` • ${hiddenCount} hidden` : ` • ${hiddenCount} مخفي`) : ''}</span>
             ${
               isCap
-                ? `<button type="button" id="btnLibToggleCms" class="btn-primary" style="min-height:36px;padding:6px 12px;font-size:0.78rem;">${this.showCaptainForm ? '✕ إغلاق لوحة الإدارة' : '➕ إضافة / إدارة المحتوى'}</button>`
+                ? `<button type="button" id="btnLibToggleCms" class="btn-primary" style="min-height:36px;padding:6px 12px;font-size:0.78rem;">${
+                    this.showCaptainForm
+                      ? en ? '✕ Close CMS' : '✕ إغلاق لوحة الإدارة'
+                      : en ? '➕ Add / Manage Content' : '➕ إضافة / إدارة المحتوى'
+                  }</button>`
                 : ''
             }
           </div>
@@ -673,23 +928,29 @@ class FootballLibraryController {
 
         <!-- Core Tactical English-Arabic Glossary Bar -->
         <div class="item-box" style="margin:8px 0;padding:8px 10px;border-color:rgba(250,204,21,0.32);background:rgba(250,204,21,0.05);">
-          <div style="font-size:0.75rem;font-weight:800;color:var(--primary);margin-bottom:6px;">📖 قاموس المصطلحات التكتيكية السريع (اضغط للبحث):</div>
+          <div style="font-size:0.75rem;font-weight:800;color:var(--primary);margin-bottom:6px;">📖 ${
+            en ? 'Quick Tactical Glossary (tap to search):' : 'قاموس المصطلحات التكتيكية السريع (اضغط للبحث):'
+          }</div>
           <div style="display:flex;flex-wrap:wrap;gap:5px;">
             ${CORE_GLOSSARY_HIGHLIGHTS.map(
               (t) =>
-                `<button type="button" data-lib-term="${escapeHtml(t.en)}" class="icon-btn" style="min-height:28px;padding:3px 8px;font-size:0.71rem;"><span dir="ltr" style="color:var(--primary);font-weight:800;">${escapeHtml(t.en)}</span> — ${escapeHtml(t.ar)}</button>`
+                `<button type="button" data-lib-term="${escapeHtml(t.en)}" class="icon-btn" style="min-height:28px;padding:3px 8px;font-size:0.71rem;"><span dir="ltr" style="color:var(--primary);font-weight:800;">${escapeHtml(t.en)}</span>${en ? '' : ` — ${escapeHtml(t.ar)}`}</button>`
             ).join('')}
           </div>
         </div>
 
         <!-- Search & Level Filter -->
         <div class="grid-2" style="gap:8px;margin-bottom:8px;">
-          <input id="libSearchInput" type="search" value="${escapeHtml(this.searchQuery)}" placeholder="🔍 ابحث بالعربية أو بالمصطلح الإنجليزي (مثل Counter-Pressing)..." />
+          <input id="libSearchInput" type="search" value="${escapeHtml(this.searchQuery)}" placeholder="${
+            en
+              ? '🔍 Search by topic or term (e.g., Counter-Pressing)...'
+              : '🔍 ابحث بالعربية أو بالمصطلح الإنجليزي (مثل Counter-Pressing)...'
+          }" />
           <div class="row" style="gap:5px;flex-wrap:wrap;">
             ${(['الكل', ...LIBRARY_LEVELS] as const)
               .map(
                 (lv) =>
-                  `<button type="button" data-lib-level="${escapeHtml(lv)}" class="star-filter-btn ${this.selectedLevel === lv ? 'active' : ''}">${escapeHtml(lv)}</button>`
+                  `<button type="button" data-lib-level="${escapeHtml(lv)}" class="star-filter-btn ${this.selectedLevel === lv ? 'active' : ''}">${escapeHtml(translateLibLevel(lv, lang))}</button>`
               )
               .join('')}
           </div>
@@ -700,30 +961,34 @@ class FootballLibraryController {
           ${(['الكل', ...LIBRARY_CATEGORIES] as const)
             .map(
               (cat) =>
-                `<button type="button" data-lib-cat="${escapeHtml(cat)}" class="star-filter-btn ${this.selectedCategory === cat ? 'active' : ''}">${escapeHtml(cat)}</button>`
+                `<button type="button" data-lib-cat="${escapeHtml(cat)}" class="star-filter-btn ${this.selectedCategory === cat ? 'active' : ''}">${escapeHtml(translateLibCategory(cat, lang))}</button>`
             )
             .join('')}
         </div>
       </div>
 
-      ${isCap && this.showCaptainForm ? this.renderCaptainCmsForm(editingArticle) : ''}
+      ${isCap && this.showCaptainForm ? this.renderCaptainCmsForm(editingArticle, lang) : ''}
 
-      ${activeArticle ? this.renderArticleReader(activeArticle, isCap) : ''}
+      ${activeArticle ? this.renderArticleReader(activeArticle, isCap, lang) : ''}
 
       <div class="card">
         <div class="row between" style="margin-bottom:10px;">
-          <h3>📑 المقالات والملخصات المتاحة (${filtered.length})</h3>
+          <h3>📑 ${en ? `Available Articles & Summaries (${filtered.length})` : `المقالات والملخصات المتاحة (${filtered.length})`}</h3>
           ${
             this.selectedCategory !== 'الكل' || this.selectedLevel !== 'الكل' || this.searchQuery
-              ? `<button type="button" id="btnLibResetFilters" class="icon-btn" style="min-height:32px;font-size:0.74rem;">↻ عرض الكل</button>`
+              ? `<button type="button" id="btnLibResetFilters" class="icon-btn" style="min-height:32px;font-size:0.74rem;">↻ ${en ? 'Show All' : 'عرض الكل'}</button>`
               : ''
           }
         </div>
         <div class="grid-2" style="gap:10px;">
           ${
             filtered.length
-              ? filtered.map((art) => this.renderArticleCard(art, isCap)).join('')
-              : '<div class="item-box" style="grid-column:1/-1;text-align:center;"><p class="muted">لا توجد نتائج مطابقة للبحث الحالي — جرّب تصفية أخرى أو مسح كلمة البحث.</p></div>'
+              ? filtered.map((art) => this.renderArticleCard(art, isCap, lang)).join('')
+              : `<div class="item-box" style="grid-column:1/-1;text-align:center;"><p class="muted">${
+                  en
+                    ? 'No matching articles found — try another filter or clear search.'
+                    : 'لا توجد نتائج مطابقة للبحث الحالي — جرّب تصفية أخرى أو مسح كلمة البحث.'
+                }</p></div>`
           }
         </div>
       </div>
@@ -732,25 +997,33 @@ class FootballLibraryController {
     this.bindEvents(root, allArticles, isCap);
   }
 
-  private renderArticleCard(art: FootballArticle, isCap: boolean): string {
+  private renderArticleCard(art: FootballArticle, isCap: boolean, lang: AppLang): string {
+    const en = lang === 'en';
+    const view = getLocalizedArticleView(art, lang);
     const levelColor =
       art.level === 'مبتدئ' ? '#4ade80' : art.level === 'متوسط' ? '#FACC15' : '#fb7185';
     return `
       <article class="item-box" style="margin:0;display:flex;flex-direction:column;justify-content:space-between;gap:8px;${!art.published ? 'opacity:0.72;border-style:dashed;border-color:rgba(244,63,94,0.45);' : ''}">
         <div>
           <div class="row between" style="gap:6px;margin-bottom:6px;flex-wrap:wrap;">
-            <span class="badge" style="font-size:0.69rem;">${escapeHtml(art.category)}</span>
-            <span class="badge" style="font-size:0.69rem;color:${levelColor};">${escapeHtml(art.level)}</span>
-            ${!art.published ? '<span class="badge" style="font-size:0.68rem;background:rgba(244,63,94,0.2);color:#fecdd3;">مخفي عن اللاعبين</span>' : ''}
+            <span class="badge" style="font-size:0.69rem;">${escapeHtml(view.categoryLabel)}</span>
+            <span class="badge" style="font-size:0.69rem;color:${levelColor};">${escapeHtml(view.levelLabel)}</span>
+            ${
+              !art.published
+                ? `<span class="badge" style="font-size:0.68rem;background:rgba(244,63,94,0.2);color:#fecdd3;">${
+                    en ? 'Hidden from players' : 'مخفي عن اللاعبين'
+                  }</span>`
+                : ''
+            }
           </div>
-          <h3 style="font-size:0.92rem;color:#f8fafc;margin-bottom:5px;line-height:1.45;">${escapeHtml(art.titleAr)}</h3>
-          <p class="muted" style="font-size:0.77rem;line-height:1.55;margin-bottom:7px;">${escapeHtml(art.summaryAr.slice(0, 155))}${art.summaryAr.length > 155 ? '...' : ''}</p>
+          <h3 style="font-size:0.92rem;color:#f8fafc;margin-bottom:5px;line-height:1.45;">${escapeHtml(view.title)}</h3>
+          <p class="muted" style="font-size:0.77rem;line-height:1.55;margin-bottom:7px;">${escapeHtml(view.summary.slice(0, 155))}${view.summary.length > 155 ? '...' : ''}</p>
           <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;">
             ${art.terms
               .slice(0, 3)
               .map(
                 (t) =>
-                  `<span style="font-size:0.68rem;padding:2px 7px;border-radius:8px;background:rgba(250,204,21,0.1);border:1px solid rgba(250,204,21,0.25);color:#fef08a;"><strong dir="ltr">${escapeHtml(t.en)}</strong> • ${escapeHtml(t.ar)}</span>`
+                  `<span style="font-size:0.68rem;padding:2px 7px;border-radius:8px;background:rgba(250,204,21,0.1);border:1px solid rgba(250,204,21,0.25);color:#fef08a;"><strong dir="ltr">${escapeHtml(t.en)}</strong>${en ? '' : ` • ${escapeHtml(t.ar)}`}</span>`
               )
               .join('')}
           </div>
@@ -758,14 +1031,14 @@ class FootballLibraryController {
         <div>
           <div class="row between" style="font-size:0.7rem;color:#a1a1aa;margin-bottom:7px;flex-wrap:wrap;gap:4px;">
             <span>🏛️ ${escapeHtml(art.publisher)}</span>
-            <span>📅 مراجعة: ${escapeHtml(art.lastReviewed)}</span>
+            <span>📅 ${en ? 'Reviewed:' : 'مراجعة:'} ${escapeHtml(art.lastReviewed)}</span>
           </div>
           <div class="row between" style="gap:6px;">
-            <button type="button" data-lib-open="${escapeHtml(art.id)}" class="btn-primary" style="flex:1;min-height:36px;padding:6px 10px;font-size:0.78rem;">📖 قراءة الملخص والمصدر</button>
+            <button type="button" data-lib-open="${escapeHtml(art.id)}" class="btn-primary" style="flex:1;min-height:36px;padding:6px 10px;font-size:0.78rem;">📖 ${en ? 'Read Summary & Source' : 'قراءة الملخص والمصدر'}</button>
             ${
               isCap
-                ? `<button type="button" data-lib-edit="${escapeHtml(art.id)}" class="icon-btn" style="min-height:36px;padding:6px 9px;font-size:0.74rem;" title="تعديل">✏️</button>
-                   <button type="button" data-lib-toggle-pub="${escapeHtml(art.id)}" class="icon-btn" style="min-height:36px;padding:6px 9px;font-size:0.74rem;" title="${art.published ? 'إخفاء' : 'نشر'}">${art.published ? '🙈' : '👁️'}</button>`
+                ? `<button type="button" data-lib-edit="${escapeHtml(art.id)}" class="icon-btn" style="min-height:36px;padding:6px 9px;font-size:0.74rem;" title="${en ? 'Edit' : 'تعديل'}">✏️</button>
+                   <button type="button" data-lib-toggle-pub="${escapeHtml(art.id)}" class="icon-btn" style="min-height:36px;padding:6px 9px;font-size:0.74rem;" title="${art.published ? (en ? 'Hide' : 'إخفاء') : (en ? 'Publish' : 'نشر')}">${art.published ? '🙈' : '👁️'}</button>`
                 : ''
             }
           </div>
@@ -774,38 +1047,40 @@ class FootballLibraryController {
     `;
   }
 
-  private renderArticleReader(art: FootballArticle, isCap: boolean): string {
+  private renderArticleReader(art: FootballArticle, isCap: boolean, lang: AppLang): string {
+    const en = lang === 'en';
+    const view = getLocalizedArticleView(art, lang);
     const safeUrl = sanitizeSourceUrl(art.sourceUrl);
     return `
       <div id="libArticleReader" class="card" style="border-color:rgba(250,204,21,0.55);margin-bottom:12px;">
         <div class="row between" style="margin-bottom:8px;gap:8px;flex-wrap:wrap;">
           <div class="row" style="gap:6px;flex-wrap:wrap;">
-            <span class="badge">${escapeHtml(art.category)}</span>
-            <span class="badge">🎯 ${escapeHtml(art.level)}</span>
-            <span class="badge">🌐 اللغة الأصلية: ${escapeHtml(art.originalLang)}</span>
+            <span class="badge">${escapeHtml(view.categoryLabel)}</span>
+            <span class="badge">🎯 ${escapeHtml(view.levelLabel)}</span>
+            <span class="badge">🌐 ${en ? 'Source Lang:' : 'اللغة الأصلية:'} ${escapeHtml(view.originalLang)}</span>
           </div>
-          <button type="button" id="btnLibCloseReader" class="icon-btn" style="min-height:34px;">✕ إغلاق المقال</button>
+          <button type="button" id="btnLibCloseReader" class="icon-btn" style="min-height:34px;">✕ ${en ? 'Close Article' : 'إغلاق المقال'}</button>
         </div>
 
-        <h2 style="color:var(--primary);margin-bottom:6px;line-height:1.45;">${escapeHtml(art.titleAr)}</h2>
+        <h2 style="color:var(--primary);margin-bottom:6px;line-height:1.45;">${escapeHtml(view.title)}</h2>
 
         <div class="item-box" style="margin-bottom:10px;font-size:0.76rem;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;">
-          <span>🏛️ <strong>المصدر الأصلي:</strong> ${escapeHtml(art.publisher)}</span>
-          <span>📅 <strong>النشر:</strong> ${escapeHtml(art.publishedAt)} • <strong>آخر مراجعة:</strong> ${escapeHtml(art.lastReviewed)}</span>
+          <span>🏛️ <strong>${en ? 'Original Source:' : 'المصدر الأصلي:'}</strong> ${escapeHtml(art.publisher)}</span>
+          <span>📅 <strong>${en ? 'Published:' : 'النشر:'}</strong> ${escapeHtml(art.publishedAt)} • <strong>${en ? 'Last Reviewed:' : 'آخر مراجعة:'}</strong> ${escapeHtml(art.lastReviewed)}</span>
           ${
             safeUrl
-              ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary);font-weight:800;text-decoration:underline;">🔗 فتح المصدر الرسمي الخارجي ↗</a>`
+              ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary);font-weight:800;text-decoration:underline;">🔗 ${en ? 'Open Official External Source ↗' : 'فتح المصدر الرسمي الخارجي ↗'}</a>`
               : ''
           }
         </div>
 
-        <p style="font-size:0.86rem;line-height:1.75;color:#f8fafc;margin-bottom:10px;">${escapeHtml(art.summaryAr)}</p>
+        <p style="font-size:0.86rem;line-height:1.75;color:#f8fafc;margin-bottom:10px;">${escapeHtml(view.summary)}</p>
 
         ${
-          art.keyTakeawaysAr.length
+          view.keyTakeaways.length
             ? `<div class="item-box" style="margin-bottom:10px;border-color:rgba(34,197,94,0.35);background:rgba(34,197,94,0.06);">
-                <div style="font-weight:800;color:#4ade80;margin-bottom:5px;font-size:0.82rem;">⚽ تطبيق عملي في الملعب:</div>
-                ${art.keyTakeawaysAr.map((tip) => `<div style="font-size:0.8rem;line-height:1.6;margin-bottom:4px;">• ${escapeHtml(tip)}</div>`).join('')}
+                <div style="font-weight:800;color:#4ade80;margin-bottom:5px;font-size:0.82rem;">⚽ ${en ? 'On-Pitch Takeaways:' : 'تطبيق عملي في الملعب:'}</div>
+                ${view.keyTakeaways.map((tip) => `<div style="font-size:0.8rem;line-height:1.6;margin-bottom:4px;">• ${escapeHtml(tip)}</div>`).join('')}
               </div>`
             : ''
         }
@@ -813,7 +1088,7 @@ class FootballLibraryController {
         ${
           art.terms.length
             ? `<div class="item-box" style="margin-bottom:10px;">
-                <div style="font-weight:800;color:var(--primary);margin-bottom:6px;font-size:0.8rem;">🔤 المصطلحات الكروية الإنجليزية ومقابلها العربي:</div>
+                <div style="font-weight:800;color:var(--primary);margin-bottom:6px;font-size:0.8rem;">🔤 ${en ? 'Key Football Terms (EN / AR):' : 'المصطلحات الكروية الإنجليزية ومقابلها العربي:'}</div>
                 <div style="display:grid;gap:5px;">
                   ${art.terms
                     .map(
@@ -832,7 +1107,11 @@ class FootballLibraryController {
         ${
           art.originalExcerpt
             ? `<div style="margin-bottom:10px;">
-                <button type="button" id="btnLibToggleExcerpt" class="icon-btn" style="min-height:34px;font-size:0.76rem;">${this.showExcerpt ? '🔼 إخفاء المقتطف الإنجليزي الأصلي' : '🔽 عرض المقتطف الإنجليزي المرجعي القصير'}</button>
+                <button type="button" id="btnLibToggleExcerpt" class="icon-btn" style="min-height:34px;font-size:0.76rem;">${
+                  this.showExcerpt
+                    ? en ? '🔼 Hide Original Excerpt' : '🔼 إخفاء المقتطف الإنجليزي الأصلي'
+                    : en ? '🔽 Show Short Reference Excerpt' : '🔽 عرض المقتطف الإنجليزي المرجعي القصير'
+                }</button>
                 ${
                   this.showExcerpt
                     ? `<blockquote dir="ltr" style="margin-top:8px;padding:10px 12px;border-left:3px solid var(--primary);border-radius:8px;background:rgba(255,255,255,0.04);font-size:0.8rem;color:#d4d4d8;text-align:left;line-height:1.55;">"${escapeHtml(art.originalExcerpt)}"</blockquote>`
@@ -843,18 +1122,22 @@ class FootballLibraryController {
         }
 
         <p class="muted" style="font-size:0.71rem;margin-bottom:${isCap ? '10px' : '0'};">
-          ℹ️ ملخص تعليمي مترجم بأسلوب عربي أصيل مع الإحالة للمصدر الرسمي؛ لا يتم نسخ المقالات المحمية بحقوق النشر بالكامل.
+          ℹ️ ${
+            en
+              ? 'Original educational summary with attribution to the official publisher; no full copyrighted articles are copied.'
+              : 'ملخص تعليمي مترجم بأسلوب عربي أصيل مع الإحالة للمصدر الرسمي؛ لا يتم نسخ المقالات المحمية بحقوق النشر بالكامل.'
+          }
         </p>
 
         ${
           isCap
             ? `<div class="row" style="gap:6px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--border-subtle);">
-                <button type="button" data-lib-edit="${escapeHtml(art.id)}" class="btn-amber" style="min-height:36px;padding:6px 12px;font-size:0.78rem;">✏️ تعديل المقال</button>
-                <button type="button" data-lib-review="${escapeHtml(art.id)}" class="btn-emerald" style="min-height:36px;padding:6px 12px;font-size:0.78rem;">🔄 تحديث تاريخ المراجعة اليوم</button>
-                <button type="button" data-lib-toggle-pub="${escapeHtml(art.id)}" class="icon-btn" style="min-height:36px;padding:6px 12px;font-size:0.78rem;">${art.published ? '🙈 إخفاء عن اللاعبين' : '👁️ نشر للاعبين'}</button>
+                <button type="button" data-lib-edit="${escapeHtml(art.id)}" class="btn-amber" style="min-height:36px;padding:6px 12px;font-size:0.78rem;">✏️ ${en ? 'Edit Article' : 'تعديل المقال'}</button>
+                <button type="button" data-lib-review="${escapeHtml(art.id)}" class="btn-emerald" style="min-height:36px;padding:6px 12px;font-size:0.78rem;">🔄 ${en ? 'Mark Reviewed Today' : 'تحديث تاريخ المراجعة اليوم'}</button>
+                <button type="button" data-lib-toggle-pub="${escapeHtml(art.id)}" class="icon-btn" style="min-height:36px;padding:6px 12px;font-size:0.78rem;">${art.published ? (en ? '🙈 Hide from Players' : '🙈 إخفاء عن اللاعبين') : (en ? '👁️ Publish to Players' : '👁️ نشر للاعبين')}</button>
                 ${
                   art.isCustom
-                    ? `<button type="button" data-lib-delete="${escapeHtml(art.id)}" class="btn-rose" style="min-height:36px;padding:6px 12px;font-size:0.78rem;">🗑️ حذف</button>`
+                    ? `<button type="button" data-lib-delete="${escapeHtml(art.id)}" class="btn-rose" style="min-height:36px;padding:6px 12px;font-size:0.78rem;">🗑️ ${en ? 'Delete' : 'حذف'}</button>`
                     : ''
                 }
               </div>`
@@ -864,7 +1147,8 @@ class FootballLibraryController {
     `;
   }
 
-  private renderCaptainCmsForm(editing: FootballArticle | null): string {
+  private renderCaptainCmsForm(editing: FootballArticle | null, lang: AppLang): string {
+    const en = lang === 'en';
     const termsStr = editing ? editing.terms.map((t) => `${t.en} : ${t.ar}`).join('\n') : '';
     const tipsStr = editing ? editing.keyTakeawaysAr.join('\n') : '';
     const today = new Date().toISOString().slice(0, 10);
@@ -872,55 +1156,55 @@ class FootballLibraryController {
     return `
       <div id="libCaptainCmsBox" class="card" style="border-color:rgba(250,204,21,0.5);margin-bottom:12px;">
         <div class="row between" style="margin-bottom:8px;">
-          <strong style="color:var(--primary);">👑 لوحة إدارة المكتبة الكروية (خاصة بالكابتن)</strong>
-          ${editing ? `<button type="button" id="btnLibNewBlank" class="icon-btn" style="min-height:30px;font-size:0.72rem;">+ مقال جديد</button>` : ''}
+          <strong style="color:var(--primary);">👑 ${en ? 'Football Library CMS (Captain Only)' : 'لوحة إدارة المكتبة الكروية (خاصة بالكابتن)'}</strong>
+          ${editing ? `<button type="button" id="btnLibNewBlank" class="icon-btn" style="min-height:30px;font-size:0.72rem;">+ ${en ? 'New Article' : 'مقال جديد'}</button>` : ''}
         </div>
         <form id="libCmsForm" style="display:flex;flex-direction:column;gap:8px;">
           <input type="hidden" id="libFormId" value="${escapeHtml(editing?.id || '')}" />
-          <input id="libFormTitle" type="text" required maxlength="120" value="${escapeHtml(editing?.titleAr || '')}" placeholder="عنوان المقال/الملخص بالعربية..." />
+          <input id="libFormTitle" type="text" required maxlength="120" value="${escapeHtml(editing?.titleAr || '')}" placeholder="${en ? 'Article / summary title...' : 'عنوان المقال/الملخص بالعربية...'}" />
           <div class="grid-2" style="gap:8px;">
             <div>
-              <label class="muted" style="font-size:0.72rem;">التصنيف</label>
+              <label class="muted" style="font-size:0.72rem;">${en ? 'Category' : 'التصنيف'}</label>
               <select id="libFormCategory">
                 ${LIBRARY_CATEGORIES.map(
-                  (c) => `<option value="${escapeHtml(c)}" ${editing?.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`
+                  (c) => `<option value="${escapeHtml(c)}" ${editing?.category === c ? 'selected' : ''}>${escapeHtml(translateLibCategory(c, lang))}</option>`
                 ).join('')}
               </select>
             </div>
             <div>
-              <label class="muted" style="font-size:0.72rem;">المستوى</label>
+              <label class="muted" style="font-size:0.72rem;">${en ? 'Level' : 'المستوى'}</label>
               <select id="libFormLevel">
                 ${LIBRARY_LEVELS.map(
-                  (lv) => `<option value="${escapeHtml(lv)}" ${editing?.level === lv ? 'selected' : ''}>${escapeHtml(lv)}</option>`
+                  (lv) => `<option value="${escapeHtml(lv)}" ${editing?.level === lv ? 'selected' : ''}>${escapeHtml(translateLibLevel(lv, lang))}</option>`
                 ).join('')}
               </select>
             </div>
           </div>
           <div class="grid-2" style="gap:8px;">
-            <input id="libFormPublisher" type="text" required maxlength="80" value="${escapeHtml(editing?.publisher || '')}" placeholder="المصدر الرسمي (مثلاً: UEFA Coaching)" />
+            <input id="libFormPublisher" type="text" required maxlength="80" value="${escapeHtml(editing?.publisher || '')}" placeholder="${en ? 'Official publisher (e.g., UEFA Coaching)' : 'المصدر الرسمي (مثلاً: UEFA Coaching)'}" />
             <input id="libFormUrl" type="url" dir="ltr" required maxlength="300" value="${escapeHtml(editing?.sourceUrl || '')}" placeholder="https://..." />
           </div>
           <div class="grid-2" style="gap:8px;">
             <div>
-              <label class="muted" style="font-size:0.72rem;">اللغة الأصلية</label>
-              <input id="libFormLang" type="text" maxlength="30" value="${escapeHtml(editing?.originalLang || 'الإنجليزية')}" />
+              <label class="muted" style="font-size:0.72rem;">${en ? 'Original Language' : 'اللغة الأصلية'}</label>
+              <input id="libFormLang" type="text" maxlength="30" value="${escapeHtml(editing?.originalLang || (en ? 'English' : 'الإنجليزية'))}" />
             </div>
             <div>
-              <label class="muted" style="font-size:0.72rem;">تاريخ المراجعة</label>
+              <label class="muted" style="font-size:0.72rem;">${en ? 'Review Date' : 'تاريخ المراجعة'}</label>
               <input id="libFormReviewed" type="date" value="${escapeHtml(editing?.lastReviewed || today)}" />
             </div>
           </div>
-          <textarea id="libFormSummary" rows="3" required maxlength="1600" placeholder="الملخص التعليمي المترجم بلغة عربية واضحة وعملية...">${escapeHtml(editing?.summaryAr || '')}</textarea>
-          <textarea id="libFormTips" rows="2" placeholder="نقاط تطبيق عملي في الملعب (سطر لكل نقطة — اختياري)">${escapeHtml(tipsStr)}</textarea>
-          <textarea id="libFormTerms" rows="2" placeholder="المصطلحات الإنجليزية (سطر لكل مصطلح مثل: Counter-Pressing : الضغط العكسي)">${escapeHtml(termsStr)}</textarea>
+          <textarea id="libFormSummary" rows="3" required maxlength="1600" placeholder="${en ? 'Clear educational summary...' : 'الملخص التعليمي المترجم بلغة عربية واضحة وعملية...'}">${escapeHtml(editing?.summaryAr || '')}</textarea>
+          <textarea id="libFormTips" rows="2" placeholder="${en ? 'On-pitch takeaways (one per line — optional)' : 'نقاط تطبيق عملي في الملعب (سطر لكل نقطة — اختياري)'}">${escapeHtml(tipsStr)}</textarea>
+          <textarea id="libFormTerms" rows="2" placeholder="${en ? 'Key terms (one per line, e.g., Counter-Pressing : الضغط العكسي)' : 'المصطلحات الإنجليزية (سطر لكل مصطلح مثل: Counter-Pressing : الضغط العكسي)'}">${escapeHtml(termsStr)}</textarea>
           <input id="libFormExcerpt" type="text" dir="ltr" maxlength="420" value="${escapeHtml(editing?.originalExcerpt || '')}" placeholder="Short original reference excerpt (optional)" />
           <label class="row" style="gap:6px;font-size:0.8rem;">
             <input id="libFormPublished" type="checkbox" style="width:auto;" ${editing ? (editing.published ? 'checked' : '') : 'checked'} />
-            <span>منشور ومرئي لجميع لاعبي الفريق</span>
+            <span>${en ? 'Published & visible to all squad players' : 'منشور ومرئي لجميع لاعبي الفريق'}</span>
           </label>
           <div class="row" style="gap:8px;">
-            <button type="submit" class="btn-primary" style="flex:1;">💾 ${editing ? 'حفظ التعديلات' : 'إضافة للمكتبة الكروية'}</button>
-            <button type="button" id="btnLibCancelCms" class="icon-btn">إلغاء</button>
+            <button type="submit" class="btn-primary" style="flex:1;">💾 ${editing ? (en ? 'Save Changes' : 'حفظ التعديلات') : (en ? 'Add to Library' : 'إضافة للمكتبة الكروية')}</button>
+            <button type="button" id="btnLibCancelCms" class="icon-btn">${en ? 'Cancel' : 'إلغاء'}</button>
           </div>
         </form>
       </div>
@@ -1025,6 +1309,7 @@ class FootballLibraryController {
     root.querySelectorAll<HTMLButtonElement>('[data-lib-toggle-pub]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         if (!this.ctx) return;
+        const en = getLang() === 'en';
         const art = allArticles.find((a) => a.id === btn.dataset.libTogglePub);
         if (!art) return;
         const updated: FootballArticle = {
@@ -1034,7 +1319,11 @@ class FootballLibraryController {
         };
         const ok = await this.ctx.onSaveArticle(updated);
         if (ok) {
-          this.ctx.toast(updated.published ? 'تم نشر المقال للفريق ✓' : 'تم إخفاء المقال عن اللاعبين ✓');
+          this.ctx.toast(
+            updated.published
+              ? en ? 'Article published to team ✓' : 'تم نشر المقال للفريق ✓'
+              : en ? 'Article hidden from players ✓' : 'تم إخفاء المقال عن اللاعبين ✓'
+          );
           this.render();
         }
       });
@@ -1043,12 +1332,13 @@ class FootballLibraryController {
     root.querySelectorAll<HTMLButtonElement>('[data-lib-review]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         if (!this.ctx) return;
+        const en = getLang() === 'en';
         const art = allArticles.find((a) => a.id === btn.dataset.libReview);
         if (!art) return;
         const today = new Date().toISOString().slice(0, 10);
         const ok = await this.ctx.onSaveArticle({ ...art, lastReviewed: today });
         if (ok) {
-          this.ctx.toast(`تم تحديث تاريخ المراجعة إلى ${today} ✓`);
+          this.ctx.toast(en ? `Review date updated to ${today} ✓` : `تم تحديث تاريخ المراجعة إلى ${today} ✓`);
           this.render();
         }
       });
@@ -1057,13 +1347,14 @@ class FootballLibraryController {
     root.querySelectorAll<HTMLButtonElement>('[data-lib-delete]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         if (!this.ctx) return;
+        const en = getLang() === 'en';
         const id = btn.dataset.libDelete || '';
         if (!id) return;
         const ok = await this.ctx.onDeleteArticle(id);
         if (ok) {
           if (this.openArticleId === id) this.openArticleId = null;
           if (this.editingArticleId === id) this.editingArticleId = null;
-          this.ctx.toast('تم حذف المقال من المكتبة ✓');
+          this.ctx.toast(en ? 'Article deleted from library ✓' : 'تم حذف المقال من المكتبة ✓');
           this.render();
         }
       });
@@ -1072,31 +1363,36 @@ class FootballLibraryController {
     root.querySelector('#libCmsForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!this.ctx) return;
+      const curLang = getLang();
+      const curEn = curLang === 'en';
       const existingId = (root.querySelector<HTMLInputElement>('#libFormId')?.value || '').trim();
       const existing = existingId ? allArticles.find((a) => a.id === existingId) : null;
       const tipsRaw = root.querySelector<HTMLTextAreaElement>('#libFormTips')?.value || '';
       const termsRaw = root.querySelector<HTMLTextAreaElement>('#libFormTerms')?.value || '';
 
-      const res = validateArticleInput({
-        id: existingId || undefined,
-        titleAr: root.querySelector<HTMLInputElement>('#libFormTitle')?.value || '',
-        category: (root.querySelector<HTMLSelectElement>('#libFormCategory')?.value || '') as LibraryCategory,
-        level: (root.querySelector<HTMLSelectElement>('#libFormLevel')?.value || '') as LibraryLevel,
-        publisher: root.querySelector<HTMLInputElement>('#libFormPublisher')?.value || '',
-        sourceUrl: root.querySelector<HTMLInputElement>('#libFormUrl')?.value || '',
-        originalLang: root.querySelector<HTMLInputElement>('#libFormLang')?.value || 'الإنجليزية',
-        publishedAt: existing?.publishedAt || new Date().toISOString().slice(0, 10),
-        lastReviewed: root.querySelector<HTMLInputElement>('#libFormReviewed')?.value || new Date().toISOString().slice(0, 10),
-        summaryAr: root.querySelector<HTMLTextAreaElement>('#libFormSummary')?.value || '',
-        keyTakeawaysAr: tipsRaw.split('\n').map((s) => s.trim()).filter(Boolean),
-        terms: parseGlossaryInput(termsRaw),
-        originalExcerpt: root.querySelector<HTMLInputElement>('#libFormExcerpt')?.value || '',
-        published: Boolean(root.querySelector<HTMLInputElement>('#libFormPublished')?.checked),
-        isCustom: existing ? Boolean(existing.isCustom) : true,
-      });
+      const res = validateArticleInput(
+        {
+          id: existingId || undefined,
+          titleAr: root.querySelector<HTMLInputElement>('#libFormTitle')?.value || '',
+          category: (root.querySelector<HTMLSelectElement>('#libFormCategory')?.value || '') as LibraryCategory,
+          level: (root.querySelector<HTMLSelectElement>('#libFormLevel')?.value || '') as LibraryLevel,
+          publisher: root.querySelector<HTMLInputElement>('#libFormPublisher')?.value || '',
+          sourceUrl: root.querySelector<HTMLInputElement>('#libFormUrl')?.value || '',
+          originalLang: root.querySelector<HTMLInputElement>('#libFormLang')?.value || 'الإنجليزية',
+          publishedAt: existing?.publishedAt || new Date().toISOString().slice(0, 10),
+          lastReviewed: root.querySelector<HTMLInputElement>('#libFormReviewed')?.value || new Date().toISOString().slice(0, 10),
+          summaryAr: root.querySelector<HTMLTextAreaElement>('#libFormSummary')?.value || '',
+          keyTakeawaysAr: tipsRaw.split('\n').map((s) => s.trim()).filter(Boolean),
+          terms: parseGlossaryInput(termsRaw),
+          originalExcerpt: root.querySelector<HTMLInputElement>('#libFormExcerpt')?.value || '',
+          published: Boolean(root.querySelector<HTMLInputElement>('#libFormPublished')?.checked),
+          isCustom: existing ? Boolean(existing.isCustom) : true,
+        },
+        curLang
+      );
 
       if (!res.ok || !res.article) {
-        this.ctx.toast(res.error || 'بيانات المقال غير مكتملة', true);
+        this.ctx.toast(res.error || (curEn ? 'Incomplete article details' : 'بيانات المقال غير مكتملة'), true);
         return;
       }
 
@@ -1105,7 +1401,11 @@ class FootballLibraryController {
         this.openArticleId = res.article.id;
         this.showCaptainForm = false;
         this.editingArticleId = null;
-        this.ctx.toast(existing ? 'تم تحديث المقال بنجاح ✓' : 'تمت إضافة المقال للمكتبة الكروية ✓');
+        this.ctx.toast(
+          existing
+            ? curEn ? 'Article updated ✓' : 'تم تحديث المقال بنجاح ✓'
+            : curEn ? 'Article added to library ✓' : 'تمت إضافة المقال للمكتبة الكروية ✓'
+        );
         this.render();
       }
     });

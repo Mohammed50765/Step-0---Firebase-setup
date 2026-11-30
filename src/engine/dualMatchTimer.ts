@@ -5,6 +5,8 @@
  * notifications, wall-clock timestamp accuracy across inactive tabs, and safe session persistence.
  */
 
+import type { AppLang } from '../i18n';
+
 export const MATCH_DURATION_PRESETS = [30, 45, 60, 75, 90] as const;
 export const SUB_INTERVAL_PRESETS = [5, 10, 12, 15, 20] as const;
 export const SNOOZE_DELAY_OPTIONS = [1, 2, 5] as const;
@@ -97,34 +99,52 @@ export function formatMatchClock(sec: number): string {
 }
 
 export function validateMatchDurationMinutes(
-  raw: unknown
+  raw: unknown,
+  lang: AppLang = 'ar'
 ): { ok: true; minutes: number } | { ok: false; errorAr: string } {
+  const isEn = lang === 'en';
   const num = typeof raw === 'string' ? Number(raw.trim()) : Number(raw);
   if (!Number.isFinite(num) || Number.isNaN(num)) {
-    return { ok: false, errorAr: 'يرجى إدخال مدة مباراة رقمية صحيحة بالدقائق.' };
+    return {
+      ok: false,
+      errorAr: isEn
+        ? 'Please enter a valid numeric match duration in minutes.'
+        : 'يرجى إدخال مدة مباراة رقمية صحيحة بالدقائق.',
+    };
   }
   const rounded = Math.round(num);
   if (rounded < MIN_MATCH_DURATION_MIN || rounded > MAX_MATCH_DURATION_MIN) {
     return {
       ok: false,
-      errorAr: `يجب أن تكون مدة المباراة بين ${MIN_MATCH_DURATION_MIN} و ${MAX_MATCH_DURATION_MIN} دقيقة.`,
+      errorAr: isEn
+        ? `Match duration must be between ${MIN_MATCH_DURATION_MIN} and ${MAX_MATCH_DURATION_MIN} minutes.`
+        : `يجب أن تكون مدة المباراة بين ${MIN_MATCH_DURATION_MIN} و ${MAX_MATCH_DURATION_MIN} دقيقة.`,
     };
   }
   return { ok: true, minutes: rounded };
 }
 
 export function validateSubIntervalMinutes(
-  raw: unknown
+  raw: unknown,
+  lang: AppLang = 'ar'
 ): { ok: true; minutes: number } | { ok: false; errorAr: string } {
+  const isEn = lang === 'en';
   const num = typeof raw === 'string' ? Number(raw.trim()) : Number(raw);
   if (!Number.isFinite(num) || Number.isNaN(num)) {
-    return { ok: false, errorAr: 'يرجى إدخال فترة تكرار رقمية صحيحة بالدقائق.' };
+    return {
+      ok: false,
+      errorAr: isEn
+        ? 'Please enter a valid numeric repeat interval in minutes.'
+        : 'يرجى إدخال فترة تكرار رقمية صحيحة بالدقائق.',
+    };
   }
   const rounded = Math.round(num);
   if (rounded < MIN_SUB_INTERVAL_MIN || rounded > MAX_SUB_INTERVAL_MIN) {
     return {
       ok: false,
-      errorAr: `يجب أن تكون فترة التبديل الدوري بين ${MIN_SUB_INTERVAL_MIN} و ${MAX_SUB_INTERVAL_MIN} دقيقة.`,
+      errorAr: isEn
+        ? `Repeating sub interval must be between ${MIN_SUB_INTERVAL_MIN} and ${MAX_SUB_INTERVAL_MIN} minutes.`
+        : `يجب أن تكون فترة التبديل الدوري بين ${MIN_SUB_INTERVAL_MIN} و ${MAX_SUB_INTERVAL_MIN} دقيقة.`,
     };
   }
   return { ok: true, minutes: rounded };
@@ -134,17 +154,26 @@ export function validateManualSubMinute(
   raw: unknown,
   matchDurationMinutes: number,
   existingMinutes: number[],
-  editingOriginalMinute: number | null = null
+  editingOriginalMinute: number | null = null,
+  lang: AppLang = 'ar'
 ): { ok: true; minute: number } | { ok: false; errorAr: string } {
+  const isEn = lang === 'en';
   const num = typeof raw === 'string' ? Number(raw.trim()) : Number(raw);
   if (!Number.isFinite(num) || Number.isNaN(num) || !Number.isInteger(num)) {
-    return { ok: false, errorAr: 'يرجى إدخال دقيقة تبديل صحيحة (رقم صحيح).' };
+    return {
+      ok: false,
+      errorAr: isEn
+        ? 'Please enter a valid whole-number substitution minute.'
+        : 'يرجى إدخال دقيقة تبديل صحيحة (رقم صحيح).',
+    };
   }
   const maxAllowed = Math.max(1, matchDurationMinutes - 1);
   if (num < 1 || num >= matchDurationMinutes) {
     return {
       ok: false,
-      errorAr: `يجب أن تكون دقيقة التبديل بين الدقيقة 1 والدقيقة ${maxAllowed} (قبل نهاية المباراة).`,
+      errorAr: isEn
+        ? `Substitution minute must be between 1 and ${maxAllowed} (before full-time).`
+        : `يجب أن تكون دقيقة التبديل بين الدقيقة 1 والدقيقة ${maxAllowed} (قبل نهاية المباراة).`,
     };
   }
   const isDuplicate = existingMinutes.some(
@@ -153,7 +182,9 @@ export function validateManualSubMinute(
   if (isDuplicate) {
     return {
       ok: false,
-      errorAr: `الدقيقة ${num} مضافة مسبقاً في جدول التبديلات.`,
+      errorAr: isEn
+        ? `Minute ${num} is already in the substitution schedule.`
+        : `الدقيقة ${num} مضافة مسبقاً في جدول التبديلات.`,
     };
   }
   return { ok: true, minute: num };
@@ -639,13 +670,15 @@ export function setSubIntervalMinutes(
 export function addManualSubMinute(
   state: DualMatchTimerState,
   rawMinute: unknown,
-  pairingsByMinute?: Map<number, SubPlayerPairing>
+  pairingsByMinute?: Map<number, SubPlayerPairing>,
+  lang: AppLang = 'ar'
 ): { ok: true; state: DualMatchTimerState } | { ok: false; errorAr: string } {
   const valid = validateManualSubMinute(
     rawMinute,
     state.matchDurationMinutes,
     state.manualMinutes,
-    null
+    null,
+    lang
   );
   if (!valid.ok) return valid;
 
@@ -673,13 +706,15 @@ export function editManualSubMinute(
   state: DualMatchTimerState,
   originalMinuteToEdit: number,
   newRawMinute: unknown,
-  pairingsByMinute?: Map<number, SubPlayerPairing>
+  pairingsByMinute?: Map<number, SubPlayerPairing>,
+  lang: AppLang = 'ar'
 ): { ok: true; state: DualMatchTimerState } | { ok: false; errorAr: string } {
   const valid = validateManualSubMinute(
     newRawMinute,
     state.matchDurationMinutes,
     state.manualMinutes,
-    originalMinuteToEdit
+    originalMinuteToEdit,
+    lang
   );
   if (!valid.ok) return valid;
 

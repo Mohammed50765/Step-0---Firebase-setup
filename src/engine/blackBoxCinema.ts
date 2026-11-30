@@ -12,6 +12,7 @@ import type { Point2D } from '../tacticsLayout';
 import { getComparisonById } from '../tacticsComparisons';
 import { easeInOutCubic, evalBallArc, interpolatePoints } from '../tacticsEngine';
 import type { BlackBoxRoleId } from './roleDna';
+import type { AppLang } from '../i18n';
 
 export type CinemaPhaseId = 'setup' | 'error' | 'freeze' | 'rewind' | 'correct' | 'challenge';
 
@@ -22,7 +23,7 @@ export interface CinemaNarrationSegment {
   instruction: string;
   trigger: string;
   why: string;
-  /** Concise full Arabic script (~8-10s for primary tactical chapters, crisp for transitions) */
+  /** Concise full narration script (~8-10s for primary tactical chapters, crisp for transitions) */
   spokenScript: string;
 }
 
@@ -124,7 +125,7 @@ function requireComparisonFrames(comparisonId: string): {
   };
 }
 
-function buildBlackBoxScenarios(): ReadonlyArray<BlackBoxScenarioDef> {
+function buildBlackBoxScenariosAr(): ReadonlyArray<BlackBoxScenarioDef> {
   const buildup = requireComparisonFrames('buildup_bunching');
   const defCover = requireComparisonFrames('defensive_ball_watching');
 
@@ -377,10 +378,269 @@ function buildBlackBoxScenarios(): ReadonlyArray<BlackBoxScenarioDef> {
   return [scenario1, scenario2];
 }
 
-export const BLACK_BOX_SCENARIOS: ReadonlyArray<BlackBoxScenarioDef> = buildBlackBoxScenarios();
+function buildBlackBoxScenariosEn(): ReadonlyArray<BlackBoxScenarioDef> {
+  const buildup = requireComparisonFrames('buildup_bunching');
+  const defCover = requireComparisonFrames('defensive_ball_watching');
 
-export function getBlackBoxScenarioById(id: string): BlackBoxScenarioDef {
-  return BLACK_BOX_SCENARIOS.find((s) => s.id === id) || BLACK_BOX_SCENARIOS[0];
+  const scenario1: BlackBoxScenarioDef = {
+    id: 'buildup_under_pressure',
+    comparisonId: 'buildup_bunching',
+    formationId: '2-2-1',
+    title: 'Playing Out Under Pressure',
+    subtitle: 'Beat a high press with touchline width and a passing triangle in 2-2-1',
+    primaryRoleIds: ['buildup_libero', 'inverted_winger', 'anchor', 'false_9'],
+    phaseDurationsMs: {
+      setup: 2800,
+      error: 5400,
+      freeze: 4000,
+      rewind: 1700,
+      correct: 7600,
+    },
+    mistakeFrames: buildup.mistake,
+    correctFrames: buildup.correct,
+    freezeFrameIndex: 1,
+    freezeDangerZone: { x: 49, y: 70, r: 12, color: 'rose', label: 'Crowded & Intercepted' },
+    freezeCallout: 'Mistake Freeze: Both defenders bunched centrally, letting one striker screen both passing lanes.',
+    segments: {
+      setup: {
+        phase: 'setup',
+        heading: 'Initial Setup — Start of Build-Up',
+        principle: 'Building out under pressure begins with creating width before passing.',
+        instruction: 'Watch the Build-up Libero and Anchor positions in front of the goalkeeper.',
+        trigger: 'When the opponent presses high, never drift inward toward your center teammate.',
+        why: 'Stretching horizontally forces the pressing forward to commit to just one lane.',
+        spokenScript:
+          'Building out under pressure starts with space before the pass. Watch how the team sets up in front of the keeper before the press arrives.',
+      },
+      error: {
+        phase: 'error',
+        heading: 'Mistake Scene — Central Bunching',
+        principle: 'Standing in the same vertical lane kills every exit angle.',
+        instruction: 'Notice how both defenders and midfielders squeezed into the center.',
+        trigger: 'When you bunch centrally, the pass becomes predictable and easy to jump.',
+        why: 'One opponent striker can block the middle and win the ball right in front of goal.',
+        spokenScript:
+          'Here is the common mistake. Both defenders stepped into the same central lane, allowing the opponent to shut down all angles and intercept.',
+      },
+      freeze: {
+        phase: 'freeze',
+        heading: 'Freeze Moment — The Error',
+        principle: 'Losing possession centrally concedes an immediate 1v1.',
+        instruction: 'Pause on this frame and notice the wide-open space along the right touchline.',
+        trigger: 'When you shrink the distance to your keeper, you destroy decision time.',
+        why: 'Zero width creates the highest-risk turnover zone in 6v6.',
+        spokenScript:
+          'Stop here. Three teammates crowded a narrow central corridor, handing away a clean 1v1 even though the right flank was completely free.',
+      },
+      rewind: {
+        phase: 'rewind',
+        heading: 'Time Rewind — Rebuilding the Decision',
+        principle: 'Rewinding to the exact moment the goalkeeper holds the ball.',
+        instruction: 'Watch how one off-ball movement transforms the entire pitch before the pass.',
+        trigger: 'The moment the press steps up, stretch the pitch immediately.',
+        why: 'Two steps toward the touchline reshape every passing triangle.',
+        spokenScript: 'Rewinding back to when the goalkeeper has the ball to fix the positioning.',
+      },
+      correct: {
+        phase: 'correct',
+        heading: 'Tactical Fix — Touchline Width & Passing Triangle',
+        principle: 'Wide spacing breaks a high press in two calm passes.',
+        instruction: 'Open the Build-up Libero to the touchline and drop the Inverted Winger between the lines.',
+        trigger: 'When the striker presses centrally, dart immediately toward the open flank.',
+        why: 'This forms a safe passing triangle that exits into free space without risk.',
+        spokenScript:
+          'The rule is simple: create width to build a triangle. As the striker presses the middle, the Build-up Libero opens to the touchline and the Inverted Winger drops between the lines to break the press calmly.',
+      },
+    },
+    challenge: {
+      promptTitle: 'Decision Challenge: Where should the Build-up Libero move?',
+      promptInstruction:
+        'Your goalkeeper has the ball while the opponent presses the center. Drag the Build-up Libero (#3) or tap the right zone to open a safe exit.',
+      playerIndex: 2,
+      roleId: 'buildup_libero',
+      initialFrame: buildup.mistake[0],
+      targetZone: { x: 82, y: 74, radius: 13, label: 'Stretch wide on the right flank' },
+      mistakeZone: { x: 52, y: 71, radius: 13, label: 'Bunching inside the crowded middle' },
+      candidateZones: [
+        {
+          id: 'zone_wide_right',
+          label: 'Open wide on right touchline',
+          x: 82,
+          y: 74,
+          r: 10,
+          isCorrect: true,
+          feedbackTitle: 'Spot-on tactical decision',
+          feedbackBody: 'Stretching wide pulled the press away and opened a clean lane from keeper to winger.',
+        },
+        {
+          id: 'zone_center_bunch',
+          label: 'Step into the crowded middle',
+          x: 52,
+          y: 70,
+          r: 10,
+          isCorrect: false,
+          feedbackTitle: 'Dangerous central crowding',
+          feedbackBody: 'Standing centrally in front of goal lets one striker intercept and score 1v1.',
+        },
+        {
+          id: 'zone_too_high',
+          label: 'Push far upfield too early',
+          x: 78,
+          y: 42,
+          r: 10,
+          isCorrect: false,
+          feedbackTitle: 'Too far & screened',
+          feedbackBody: 'Pushing too high cuts the short ground outlet and forces a hopeful long ball.',
+        },
+      ],
+      successHeadline: 'Great read — you broke the press with a clean exit angle',
+      successExplanation:
+        'Moving the Build-up Libero toward the right touchline widened the pitch, giving the goalkeeper a safe pass into the triangle with the Inverted Winger.',
+      mistakeHeadline: 'Watch out — that recreates the central crowding trap',
+      mistakeExplanation:
+        'Standing in the middle near the pressing forward closes the passing lane and invites an instant turnover. Stretch toward the right touchline instead.',
+      offTargetHeadline: 'Not yet opening a safe passing triangle',
+      offTargetExplanation:
+        'Position yourself near the right touchline in the defensive third so the goalkeeper has an unpressured ground pass.',
+    },
+  };
+
+  const scenario2: BlackBoxScenarioDef = {
+    id: 'defensive_cover_space',
+    comparisonId: 'defensive_ball_watching',
+    formationId: '2-2-1',
+    title: 'Defensive Cover & Protecting the Middle',
+    subtitle: 'One presses the ball while the second shields the goal-hanger in no-offside 6v6',
+    primaryRoleIds: ['anchor', 'buildup_libero', 'inverted_winger', 'false_9'],
+    phaseDurationsMs: {
+      setup: 2800,
+      error: 5400,
+      freeze: 4000,
+      rewind: 1700,
+      correct: 7600,
+    },
+    mistakeFrames: defCover.mistake,
+    correctFrames: defCover.correct,
+    freezeFrameIndex: 1,
+    freezeDangerZone: { x: 44, y: 80, r: 12, color: 'rose', label: 'Unmarked Target Striker' },
+    freezeCallout: 'Mistake Freeze: Both defenders chased the wing, leaving the target striker completely free at the back post.',
+    segments: {
+      setup: {
+        phase: 'setup',
+        heading: 'Initial Setup — Wide Opponent Attack',
+        principle: 'In no-offside 6v6, protecting the central slot comes before chasing the ball.',
+        instruction: 'Keep track of the stationary striker near the box as the ball moves wide.',
+        trigger: 'The moment your teammate steps out to press wide, your job is central cover.',
+        why: 'Shielding the slot prevents the most lethal diagonal cutback in 6v6.',
+        spokenScript:
+          'In no-offside 6v6, central protection is priority one. Keep an eye on the stationary striker near goal while the ball shifts to the flank.',
+      },
+      error: {
+        phase: 'error',
+        heading: 'Mistake Scene — Double-Chasing the Ball',
+        principle: 'Two defenders on one ball leaves an unguarded tap-in.',
+        instruction: 'See how the Anchor abandoned the middle and sprinted toward the right flank.',
+        trigger: 'Ball-watching makes you lose track of the striker behind your shoulder.',
+        why: 'One diagonal pass puts the striker 1v1 with your goalkeeper.',
+        spokenScript:
+          'Here is the mistake: both defenders chased the ball carrier together, erasing central cover and gifting a diagonal pass to the free striker.',
+      },
+      freeze: {
+        phase: 'freeze',
+        heading: 'Freeze Moment — Central Exposure',
+        principle: 'Defensive balance collapses the second the middle is vacated.',
+        instruction: 'Look at the red gap behind the defenders — nobody sits between ball and striker.',
+        trigger: 'When your teammate engages on the touchline, never follow them out wide.',
+        why: 'Cutting off the striker lane matters far more than doubling up on the touchline.',
+        spokenScript:
+          'Freeze right here. The Anchor chasing out wide exposed the entire central corridor to a striker with no offside rule to stop him.',
+      },
+      rewind: {
+        phase: 'rewind',
+        heading: 'Time Rewind — Restoring Defensive Balance',
+        principle: 'Rewinding to just before the Anchor commits toward the touchline.',
+        instruction: 'Watch how one smart tuck-in shuts down the entire attack.',
+        trigger: 'When your partner presses the wing, step onto the line between ball and striker.',
+        why: 'You deny the central option and force the carrier down a dead end.',
+        spokenScript: 'Rewinding to the moment the ball reaches the flank so we can seal the middle properly.',
+      },
+      correct: {
+        phase: 'correct',
+        heading: 'Tactical Fix — Wing Press + Central Cover',
+        principle: 'One seals the angle on the ball; the other guards the goal and back shoulder.',
+        instruction: 'Hold the Anchor in front of the target striker while the Inverted Winger tracks back to trap the carrier.',
+        trigger: 'When the opponent attacks wide, step into the passing lane between ball and striker.',
+        why: 'The carrier gets trapped on the touchline and your recovery sparks a fast counter.',
+        spokenScript:
+          'Defensive balance decides 6v6 games. When the Build-up Libero closes the flank, the Anchor seals the diagonal lane to the striker while the Inverted Winger recovers to complete the trap and launch the counter.',
+      },
+    },
+    challenge: {
+      promptTitle: 'Decision Challenge: Where should the Anchor position?',
+      promptInstruction:
+        'The Build-up Libero stepped wide to press on the right flank. Drag the Anchor (#2) or tap the right zone to guard the center.',
+      playerIndex: 1,
+      roleId: 'anchor',
+      initialFrame: defCover.mistake[0],
+      targetZone: { x: 47, y: 77, radius: 13, label: 'Seal the lane between ball and striker' },
+      mistakeZone: { x: 65, y: 65, radius: 13, label: 'Chasing out toward the right wing' },
+      candidateZones: [
+        {
+          id: 'zone_cover_center',
+          label: 'Protect the middle by striker',
+          x: 47,
+          y: 77,
+          r: 10,
+          isCorrect: true,
+          feedbackTitle: 'Textbook central cover',
+          feedbackBody: 'You cut the diagonal pass into the target striker and pinned the carrier to the touchline.',
+        },
+        {
+          id: 'zone_chase_wing',
+          label: 'Chase the ball out wide',
+          x: 65,
+          y: 65,
+          r: 10,
+          isCorrect: false,
+          feedbackTitle: 'Fatal exposure in behind',
+          feedbackBody: 'Doubling the wing leaves the target striker completely alone in front of goal.',
+        },
+        {
+          id: 'zone_stay_wide_left',
+          label: 'Stay tucked far on the left',
+          x: 20,
+          y: 72,
+          r: 10,
+          isCorrect: false,
+          feedbackTitle: 'Too far from the striker',
+          feedbackBody: 'Staying on the far left touchline leaves a huge diagonal channel straight to the box.',
+        },
+      ],
+      successHeadline: 'Excellent — central slot sealed and striker neutralized',
+      successExplanation:
+        'Positioning the Anchor between the ball and the target striker blocks the diagonal pass while giving your winger time to recover and win the ball.',
+      mistakeHeadline: 'Careful — you left your back exposed to the target striker',
+      mistakeExplanation:
+        'Chasing out wide while your teammate already covers the ball opens the center in no-offside 6v6. Tuck between the ball and striker instead.',
+      offTargetHeadline: 'The diagonal passing lane is still open',
+      offTargetExplanation:
+        'Slide closer to the central corridor in front of the target striker to screen the pass coming from the right wing.',
+    },
+  };
+
+  return [scenario1, scenario2];
+}
+
+export const BLACK_BOX_SCENARIOS: ReadonlyArray<BlackBoxScenarioDef> = buildBlackBoxScenariosAr();
+const BLACK_BOX_SCENARIOS_EN: ReadonlyArray<BlackBoxScenarioDef> = buildBlackBoxScenariosEn();
+
+export function getBlackBoxScenarios(lang: AppLang = 'ar'): ReadonlyArray<BlackBoxScenarioDef> {
+  return lang === 'en' ? BLACK_BOX_SCENARIOS_EN : BLACK_BOX_SCENARIOS;
+}
+
+export function getBlackBoxScenarioById(id: string, lang: AppLang = 'ar'): BlackBoxScenarioDef {
+  const list = getBlackBoxScenarios(lang);
+  return list.find((s) => s.id === id) || list[0];
 }
 
 export interface CinemaPhaseBounds {
