@@ -448,9 +448,153 @@ export function evaluateWipeGuard(input: WipeGuardInput, lang: AppLang = 'ar'): 
   };
 }
 
+export const FIREBASE_AUTH_DOMAIN = 'maydan-6v6.pages.dev';
+
+/**
+ * Produces the Firebase initialization config with the configured custom authDomain
+ * without mutating the source config object.
+ */
+export function buildFirebaseAppConfig<T extends Record<string, unknown>>(
+  baseConfig: T
+): T & { authDomain: string } {
+  return {
+    ...baseConfig,
+    authDomain: FIREBASE_AUTH_DOMAIN,
+  };
+}
+
+export interface GoogleAuthErrorResult {
+  code: string;
+  message: string;
+  isPopupBlocked: boolean;
+  isUserCancelled: boolean;
+}
+
+/**
+ * Translates Firebase Auth signInWithPopup errors into clear, user-facing Arabic/English messages
+ * so the UI can always recover gracefully without blank or stuck screens.
+ */
+export function formatGoogleAuthError(
+  error: unknown,
+  lang: AppLang = 'ar'
+): GoogleAuthErrorResult {
+  const en = lang === 'en';
+  const rawCode =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code?: unknown }).code || '').trim()
+      : '';
+  const code = rawCode || 'auth/unknown';
+
+  switch (code) {
+    case 'auth/popup-blocked':
+      return {
+        code,
+        isPopupBlocked: true,
+        isUserCancelled: false,
+        message: en
+          ? 'The Google sign-in popup was blocked by your browser. Please allow pop-ups for this site in your browser settings and try again.'
+          : 'تم حظر النافذة المنبثقة لتسجيل الدخول بواسطة المتصفح. الرجاء السماح بالنوافذ المنبثقة (Pop-ups) لهذا الموقع ثم المحاولة مجدداً.',
+      };
+    case 'auth/popup-closed-by-user':
+      return {
+        code,
+        isPopupBlocked: false,
+        isUserCancelled: true,
+        message: en
+          ? 'The Google sign-in window was closed before completion. Click Sign In again to continue.'
+          : 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. اضغط على زر الدخول مجدداً للمتابعة.',
+      };
+    case 'auth/cancelled-popup-request':
+      return {
+        code,
+        isPopupBlocked: false,
+        isUserCancelled: true,
+        message: en
+          ? 'Another sign-in popup was already open, so the previous request was cancelled. Wait a moment and try again.'
+          : 'تم إلغاء طلب تسجيل الدخول السابق لوجود نافذة أخرى مفتوحة. انتظر لحظة ثم حاول مجدداً.',
+      };
+    case 'auth/unauthorized-domain':
+      return {
+        code,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: en
+          ? `Sign-in failed: this domain is not authorized in Firebase Auth (Authorized domains). Add the current domain or open via ${FIREBASE_AUTH_DOMAIN}.`
+          : `تعذّر تسجيل الدخول: النطاق الحالي غير مصرّح به في إعدادات Firebase Auth (Authorized domains). أضف النطاق الحالي أو افتح التطبيق عبر ${FIREBASE_AUTH_DOMAIN}.`,
+      };
+    case 'auth/network-request-failed':
+      return {
+        code,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: en
+          ? 'Could not reach Google services. Please check your internet connection and try again.'
+          : 'تعذّر الاتصال بخدمات Google. تحقّق من اتصال الإنترنت لديك وأعد المحاولة.',
+      };
+    case 'auth/operation-not-supported-in-this-environment':
+      return {
+        code,
+        isPopupBlocked: true,
+        isUserCancelled: false,
+        message: en
+          ? 'This browser does not support sign-in popups (for example, an in-app browser or restricted mode). Please open the app in Safari or Chrome and try again.'
+          : 'المتصفح الحالي لا يدعم النوافذ المنبثقة لتسجيل الدخول (مثل المتصفح المدمج داخل التطبيقات). افتح التطبيق في Safari أو Chrome وحاول مجدداً.',
+      };
+    case 'auth/user-disabled':
+      return {
+        code,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: en
+          ? 'This account has been disabled. Please contact your team administrator.'
+          : 'تم تعطيل هذا الحساب. يرجى التواصل مع إدارة الفريق.',
+      };
+    case 'auth/too-many-requests':
+      return {
+        code,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: en
+          ? 'Too many sign-in attempts in a short time. Please wait a moment and try again.'
+          : 'محاولات تسجيل دخول كثيرة خلال وقت قصير. انتظر قليلاً ثم أعد المحاولة.',
+      };
+    case 'auth/account-exists-with-different-credential':
+      return {
+        code,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: en
+          ? 'An account already exists with the same email using a different sign-in method.'
+          : 'يوجد حساب مرتبط بنفس البريد الإلكتروني بطريقة تسجيل دخول مختلفة.',
+      };
+    case 'auth/internal-error':
+    case 'auth/web-storage-unsupported':
+      return {
+        code,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: en
+          ? 'Browser storage/cookies or an internal auth error blocked Google Sign-In. Enable cookies and pop-ups, then try again.'
+          : 'تعذّر إتمام تسجيل الدخول بسبب قيود ملفات تعريف الارتباط (Cookies) أو خطأ مؤقت. فعّل ملفات تعريف الارتباط والنوافذ المنبثقة ثم أعد المحاولة.',
+      };
+    default:
+      return {
+        code,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: en
+          ? 'Could not complete Google Sign-In. Please check your connection, allow pop-ups, and try again.'
+          : 'تعذّر إتمام تسجيل الدخول بحساب Google. تأكد من اتصال الإنترنت والسماح بالنوافذ المنبثقة ثم حاول مجدداً.',
+      };
+  }
+}
+
 declare global {
   interface Window {
     MaydanAuthFlow?: {
+      FIREBASE_AUTH_DOMAIN: string;
+      buildFirebaseAppConfig: typeof buildFirebaseAppConfig;
+      formatGoogleAuthError: typeof formatGoogleAuthError;
       resolvePostAuthRoute: typeof resolvePostAuthRoute;
       buildGoogleLocalStorageKey: typeof buildGoogleLocalStorageKey;
       buildDefaultGooglePlayerProfile: typeof buildDefaultGooglePlayerProfile;
@@ -469,6 +613,9 @@ declare global {
 
 if (typeof window !== 'undefined') {
   window.MaydanAuthFlow = {
+    FIREBASE_AUTH_DOMAIN,
+    buildFirebaseAppConfig,
+    formatGoogleAuthError,
     resolvePostAuthRoute,
     buildGoogleLocalStorageKey,
     buildDefaultGooglePlayerProfile,

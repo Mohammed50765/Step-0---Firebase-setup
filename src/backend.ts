@@ -38,18 +38,18 @@ import {
   deleteUser,
   diagnoseConnection,
   disableTrustedDeviceCacheSafely,
+  FIREBASE_AUTH_DOMAIN,
   getAppCheckStatus,
   getAuthPersistenceMode,
   getLastAuthPersistenceResult,
   getLocalCacheMode,
-  getRedirectResult,
   googleProvider,
   handleFirestoreError,
+  isAuthPersistenceSettled,
   isTrustedDeviceAuthEnabled,
   isTrustedDeviceCacheEnabled,
   OperationType,
   setTrustedDeviceCachePreference,
-  signInWithRedirect,
   testConnection,
   waitForAuthPersistence,
 } from './firebase';
@@ -139,7 +139,7 @@ import {
   QUOTA_EXCEEDED_EN_MSG,
   quotaMonitor,
 } from './quotaMonitor';
-import { resolveEffectivePlayerName, sanitizePlayerDisplayName } from './authFlow';
+import { formatGoogleAuthError, resolveEffectivePlayerName, sanitizePlayerDisplayName } from './authFlow';
 import {
   buildAttendanceMatchKey,
   buildDefaultTeamCreatePayload,
@@ -368,68 +368,34 @@ class MaydanBackendService {
     };
   }
 
-  async consumeRedirectResult(): Promise<{ user: User | null; errorAr?: string }> {
-    await waitForAuthPersistence();
-    try {
-      const res = await getRedirectResult(auth);
-      return { user: res?.user ?? null };
-    } catch (err: unknown) {
-      const en = getLang() === 'en';
-      const code = (err && typeof err === 'object' && 'code' in err)
-        ? String((err as { code?: unknown }).code || '')
-        : '';
-      if (code === 'auth/unauthorized-domain') {
-        return {
-          user: null,
-          errorAr: en
-            ? 'This domain is not added in Firebase Auth (Authorized domains). Open via chromatic-instrument-dpz3c.firebaseapp.com or add the domain in the console.'
-            : 'النطاق الحالي غير مضاف في إعدادات Firebase Auth (Authorized domains). افتح عبر chromatic-instrument-dpz3c.firebaseapp.com أو أضف النطاق في وحدة التحكم.',
-        };
-      }
-      return { user: null };
-    }
+  getAuthDomain(): string {
+    return auth.config.authDomain || FIREBASE_AUTH_DOMAIN;
   }
 
-  async signInWithGoogle(): Promise<User | null> {
-    await waitForAuthPersistence();
-    const en = getLang() === 'en';
+  async consumeRedirectResult(): Promise<{ user: User | null; errorAr?: string }> {
+    return { user: null };
+  }
+
+  async signInWithGoogle(): Promise<User> {
     try {
+      if (!isAuthPersistenceSettled()) {
+        try {
+          await waitForAuthPersistence();
+        } catch (persistErr) {
+          console.warn('Auth persistence wait warning before popup sign-in:', persistErr);
+        }
+      }
       const cred = await signInWithPopup(auth, googleProvider);
+      if (!cred || !cred.user) {
+        throw { code: 'auth/internal-error' };
+      }
       return cred.user;
     } catch (err: unknown) {
-      const code = (err && typeof err === 'object' && 'code' in err)
-        ? String((err as { code?: unknown }).code || '')
-        : '';
-      if (
-        code === 'auth/popup-blocked' ||
-        code === 'auth/cancelled-popup-request' ||
-        code === 'auth/operation-not-supported-in-this-environment'
-      ) {
-        await signInWithRedirect(auth, googleProvider);
-        return null;
-      }
-      if (code === 'auth/unauthorized-domain') {
-        throw new Error(
-          en
-            ? 'Sign-in failed: this domain is not authorized in Firebase Auth. Add it to Authorized domains or open chromatic-instrument-dpz3c.firebaseapp.com.'
-            : 'تعذّر تسجيل الدخول: هذا النطاق غير مصرّح به في Firebase Auth. أضف النطاق الحالي إلى Authorized domains أو افتح عبر chromatic-instrument-dpz3c.firebaseapp.com.'
-        );
-      }
-      if (code === 'auth/popup-closed-by-user') {
-        throw new Error(
-          en ? 'The sign-in window was closed before completion.' : 'تم إغلاق نافذة تسجيل الدخول قبل الإتمام.'
-        );
-      }
-      if (code === 'auth/network-request-failed') {
-        throw new Error(
-          en
-            ? 'Could not reach Google services — check your connection and try again.'
-            : 'تعذّر الاتصال بخدمة Google — تحقّق من الشبكة وأعد المحاولة.'
-        );
-      }
-      throw new Error(
-        en ? 'Could not complete Google Sign-In. Please try again.' : 'تعذّر إتمام تسجيل الدخول بحساب Google، حاول مجدداً.'
-      );
+      const formatted = formatGoogleAuthError(err, getLang());
+      console.error('Google Sign-In popup error:', formatted.code, err);
+      const wrapped = new Error(formatted.message) as Error & { code?: string };
+      wrapped.code = formatted.code;
+      throw wrapped;
     }
   }
 

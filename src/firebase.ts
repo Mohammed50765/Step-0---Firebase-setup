@@ -5,11 +5,9 @@ import {
   browserSessionPersistence,
   deleteUser,
   getAuth,
-  getRedirectResult,
   GoogleAuthProvider,
   indexedDBLocalPersistence,
   setPersistence,
-  signInWithRedirect,
 } from 'firebase/auth';
 import {
   clearIndexedDbPersistence,
@@ -46,7 +44,12 @@ import {
   type FirestoreCacheMode,
 } from './localCachePrivacy';
 
-const app = initializeApp(firebaseConfig);
+import { buildFirebaseAppConfig, FIREBASE_AUTH_DOMAIN } from './authFlow';
+
+const resolvedFirebaseConfig = buildFirebaseAppConfig(firebaseConfig);
+const app = initializeApp(resolvedFirebaseConfig);
+
+export { FIREBASE_AUTH_DOMAIN };
 
 export const ACTIVE_FIRESTORE_CACHE_MODE: FirestoreCacheMode = resolveFirestoreCacheMode();
 
@@ -238,6 +241,8 @@ function applyFirebaseAuthLayer(layer: AuthPersistenceLayer): Promise<void> {
   return setPersistence(auth, browserSessionPersistence);
 }
 
+let authPersistenceSettled = false;
+
 const initialAuthPersistencePromise: Promise<void> = bootAuthPersistence(applyFirebaseAuthLayer)
   .then((res) => {
     activeAuthPersistenceMode = res.mode;
@@ -248,11 +253,18 @@ const initialAuthPersistencePromise: Promise<void> = bootAuthPersistence(applyFi
   })
   .catch((err) => {
     console.warn('Firebase Auth initial persistence setup failed:', err instanceof Error ? err.message : String(err));
+  })
+  .finally(() => {
+    authPersistenceSettled = true;
   });
 
 let authPersistenceChain: Promise<void> = initialAuthPersistencePromise;
 
 export const authPersistenceReady: Promise<void> = initialAuthPersistencePromise;
+
+export function isAuthPersistenceSettled(): boolean {
+  return authPersistenceSettled;
+}
 
 export function waitForAuthPersistence(): Promise<void> {
   return authPersistenceChain;
@@ -283,7 +295,7 @@ export async function applyAuthPersistencePreference(
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
-export { deleteUser, getRedirectResult, signInWithRedirect };
+export { deleteUser };
 
 export enum OperationType {
   CREATE = 'create',

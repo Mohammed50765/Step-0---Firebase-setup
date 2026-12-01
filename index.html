@@ -506,6 +506,13 @@
       color: #f4f4f5;
     }
 
+    .login-status-box.is-error {
+      border-color: rgba(244, 63, 94, 0.55);
+      background: rgba(127, 29, 29, 0.34);
+      color: #ffe4e6;
+      font-weight: 600;
+    }
+
     .login-actions {
       margin-top: 15px;
       display: flex;
@@ -11715,7 +11722,7 @@
         syncLoginCopy();
       }
 
-      function showLoginScreenState(mode, message) {
+      function showLoginScreenState(mode, message, isError) {
         hideAuthBootLoader();
         appStarted = false;
         lastLoginMode = mode;
@@ -11734,8 +11741,22 @@
           loginAuthTab = 'signup';
         }
 
+        if (box) {
+          box.classList.toggle('is-error', Boolean(isError));
+          box.setAttribute('role', isError ? 'alert' : 'status');
+          box.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+        }
+
         if (mode === 'signed_out') {
-          box.classList.add('hidden');
+          if (message) {
+            box.textContent = message;
+            box.classList.remove('hidden');
+          } else {
+            box.textContent = '';
+            box.classList.add('hidden');
+          }
+          btnGoogle.disabled = false;
+          btnGoogle.removeAttribute('aria-busy');
           btnGoogle.classList.remove('hidden');
           btnJoin.classList.add('hidden');
           btnSignOutP.classList.add('hidden');
@@ -12916,11 +12937,18 @@
                 refreshAllViews();
               }
             },
-            (errMsg) => toast(errMsg, true)
+            (errMsg) => {
+              const safeErr = trErr(errMsg) || bi('تعذّر تحميل بيانات الفريق. تأكد من الاتصال وحاول مجدداً.', 'Failed to load team data. Check your connection and try again.');
+              toast(safeErr, true);
+              if (!appStarted) {
+                showLoginScreenState('signed_out', safeErr, true);
+              }
+            }
           );
         } catch (err) {
-          toast(bi('تعذّر تحميل بيانات الفريق. تأكد من الاتصال وحاول مجدداً.', 'Failed to load team data. Check your connection and try again.'), true);
-          showLoginScreenState('signed_out');
+          const loadErrMsg = bi('تعذّر تحميل بيانات الفريق. تأكد من الاتصال وحاول مجدداً.', 'Failed to load team data. Check your connection and try again.');
+          toast(loadErrMsg, true);
+          showLoginScreenState('signed_out', loadErrMsg, true);
         }
       }
 
@@ -15992,24 +16020,81 @@
         });
       }
 
+      let googleSignInInFlight = false;
+
+      function showGoogleAuthError(msg) {
+        const cleanMsg = String(msg || '').trim()
+          || bi('تعذّر إتمام تسجيل الدخول بحساب Google. تأكد من السماح بالنوافذ المنبثقة ثم حاول مجدداً.', 'Could not complete Google Sign-In. Please allow pop-ups and try again.');
+        hideAuthBootLoader();
+        const box = document.getElementById('authStatusBox');
+        if (!appStarted) {
+          showLoginScreenState('signed_out', cleanMsg, true);
+        } else if (box) {
+          box.textContent = cleanMsg;
+          box.classList.add('is-error');
+          box.setAttribute('role', 'alert');
+          box.setAttribute('aria-live', 'assertive');
+          box.classList.remove('hidden');
+        }
+        toast(cleanMsg, true);
+      }
+
       document.getElementById('btnGoogleSignIn').addEventListener('click', async () => {
-        if (!window.MaydanBackend) { toast(bi('جاري تهيئة Firebase، حاول بعد لحظة', 'Initializing Firebase, try again in a moment'), true); return; }
+        if (googleSignInInFlight) return;
+        const btnGoogle = document.getElementById('btnGoogleSignIn');
+        if (!window.MaydanBackend) {
+          showGoogleAuthError(bi('جاري تهيئة Firebase، حاول بعد لحظة.', 'Initializing Firebase, try again in a moment.'));
+          return;
+        }
+        googleSignInInFlight = true;
+        if (btnGoogle) {
+          btnGoogle.disabled = true;
+          btnGoogle.setAttribute('aria-busy', 'true');
+        }
+        const statusBox = document.getElementById('authStatusBox');
+        if (statusBox && !appStarted) {
+          statusBox.classList.add('hidden');
+          statusBox.classList.remove('is-error');
+          statusBox.textContent = '';
+        }
         try {
           if (chkRememberDeviceEl && typeof window.MaydanBackend.applyAuthPersistencePreference === 'function') {
-            const applied = await window.MaydanBackend.applyAuthPersistencePreference(Boolean(chkRememberDeviceEl.checked));
-            syncLoginRememberDeviceUi(applied);
-            if (applied.fellBackToSession || !applied.applied) {
-              const en = isAppEn();
-              toast((en && applied.warningMessageEn) ? applied.warningMessageEn : trErr(applied.warningMessageAr || bi('تعذّر حفظ التذكّر — سيتم الدخول بجلسة مؤقتة.', 'Could not save Remember Me — signing in with a temporary session.')), true);
+            const desired = Boolean(chkRememberDeviceEl.checked);
+            const curMode = typeof window.MaydanBackend.getAuthPersistenceMode === 'function'
+              ? window.MaydanBackend.getAuthPersistenceMode()
+              : null;
+            const needsApply = (desired && curMode !== 'local') || (!desired && curMode !== 'session');
+            if (needsApply) {
+              try {
+                const applied = await window.MaydanBackend.applyAuthPersistencePreference(desired);
+                syncLoginRememberDeviceUi(applied);
+                if (applied.fellBackToSession || !applied.applied) {
+                  const en = isAppEn();
+                  toast((en && applied.warningMessageEn) ? applied.warningMessageEn : trErr(applied.warningMessageAr || bi('تعذّر حفظ التذكّر — سيتم الدخول بجلسة مؤقتة.', 'Could not save Remember Me — signing in with a temporary session.')), true);
+                }
+              } catch (persistErr) {
+                console.warn('Auth persistence preference apply failed before popup sign-in:', persistErr);
+              }
             }
           }
-          toast(bi('جاري فتح تسجيل دخول Google...', 'Opening Google Sign-In...'));
+          toast(bi('جاري فتح نافذة تسجيل دخول Google...', 'Opening Google Sign-In popup...'));
           await window.MaydanBackend.signInWithGoogle();
         } catch (err) {
-          const msg = (err && err.message && !err.message.startsWith('{'))
-            ? trErr(err.message)
-            : bi('تعذّر الاتصال بـ Google — حاول مجدداً.', 'Could not connect to Google — please try again.');
-          toast(msg, true);
+          let msg = '';
+          if (err && err.message && !String(err.message).startsWith('{')) {
+            msg = trErr(err.message);
+          } else if (window.MaydanAuthFlow && typeof window.MaydanAuthFlow.formatGoogleAuthError === 'function') {
+            msg = window.MaydanAuthFlow.formatGoogleAuthError(err, getAppLang()).message;
+          } else {
+            msg = bi('تعذّر الاتصال بـ Google — تأكد من السماح بالنوافذ المنبثقة وحاول مجدداً.', 'Could not connect to Google — allow pop-ups and try again.');
+          }
+          showGoogleAuthError(msg);
+        } finally {
+          googleSignInInFlight = false;
+          if (btnGoogle) {
+            btnGoogle.disabled = false;
+            btnGoogle.removeAttribute('aria-busy');
+          }
         }
       });
 
@@ -19726,17 +19811,8 @@
 
       const btnRetryAuthBoot = document.getElementById('btnRetryAuthBoot');
       if (btnRetryAuthBoot) {
-        btnRetryAuthBoot.addEventListener('click', async () => {
+        btnRetryAuthBoot.addEventListener('click', () => {
           armAuthBootSafetyTimer();
-          if (window.MaydanBackend && typeof window.MaydanBackend.consumeRedirectResult === 'function') {
-            const redir = await window.MaydanBackend.consumeRedirectResult();
-            if (redir && redir.errorAr) toast(redir.errorAr, true);
-            if (redir && redir.user) {
-              clearTimeout(authBootSafetyTimer);
-              await doLogin(redir.user);
-              return;
-            }
-          }
           window.location.reload();
         });
       }
@@ -19750,28 +19826,28 @@
 
       (async () => {
         armAuthBootSafetyTimer();
-        if (window.MaydanBackend) {
-          if (typeof window.MaydanBackend.consumeRedirectResult === 'function') {
-            const redir = await window.MaydanBackend.consumeRedirectResult();
-            if (redir && redir.errorAr) {
+        try {
+          if (window.MaydanBackend && typeof window.MaydanBackend.onAuthChange === 'function') {
+            window.MaydanBackend.onAuthChange(fbUser => {
               clearTimeout(authBootSafetyTimer);
-              showLoginScreenState('signed_out');
-              toast(redir.errorAr, true);
-            }
-          }
-          window.MaydanBackend.onAuthChange(fbUser => {
+              if (fbUser) {
+                void doLogin(fbUser);
+              } else {
+                ++authTransitionSeq;
+                resetAppSessionState({ resetTab: true, clearTeamCache: true });
+                showLoginScreenState('signed_out');
+              }
+            });
+          } else {
             clearTimeout(authBootSafetyTimer);
-            if (fbUser) {
-              doLogin(fbUser);
-            } else {
-              ++authTransitionSeq;
-              resetAppSessionState({ resetTab: true, clearTeamCache: true });
-              showLoginScreenState('signed_out');
-            }
-          });
-        } else {
+            showLoginScreenState('signed_out');
+          }
+        } catch (bootErr) {
           clearTimeout(authBootSafetyTimer);
-          showLoginScreenState('signed_out');
+          const bootMsg = (window.MaydanAuthFlow && typeof window.MaydanAuthFlow.formatGoogleAuthError === 'function')
+            ? window.MaydanAuthFlow.formatGoogleAuthError(bootErr, getAppLang()).message
+            : bi('تعذّر تهيئة حالة الدخول تلقائياً. يمكنك تسجيل الدخول يدوياً أدناه.', 'Could not initialize sign-in automatically. You can sign in manually below.');
+          showLoginScreenState('signed_out', bootMsg, true);
         }
       })();
       if ('serviceWorker' in navigator) {
