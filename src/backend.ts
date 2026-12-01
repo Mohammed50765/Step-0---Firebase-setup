@@ -387,14 +387,15 @@ class MaydanBackendService {
       }
       const cred = await signInWithPopup(auth, googleProvider);
       if (!cred || !cred.user) {
-        throw { code: 'auth/internal-error' };
+        throw { code: 'auth/internal-error', message: 'Empty sign-in credential returned.' };
       }
       return cred.user;
     } catch (err: unknown) {
       const formatted = formatGoogleAuthError(err, getLang());
-      console.error('Google Sign-In popup error:', formatted.code, err);
-      const wrapped = new Error(formatted.message) as Error & { code?: string };
+      console.error('Google Sign-In popup error:', formatted.code, formatted.rawMessage, err);
+      const wrapped = new Error(formatted.message) as Error & { code?: string; rawMessage?: string };
       wrapped.code = formatted.code;
+      wrapped.rawMessage = formatted.rawMessage;
       throw wrapped;
     }
   }

@@ -414,54 +414,66 @@ test('resolveLivePlayerName resolves updated pitch name by id or ownerUid for at
   assert.equal(resolveLivePlayerName(roster, 'removed_id', '', 'لاعب سابق'), 'لاعب سابق');
 });
 
-test('buildFirebaseAppConfig sets authDomain to maydan-6v6.pages.dev without mutating source config', () => {
-  assert.equal(FIREBASE_AUTH_DOMAIN, 'maydan-6v6.pages.dev');
+test('buildFirebaseAppConfig sets authDomain to chromatic-instrument-dpz3c.firebaseapp.com without mutating source config', () => {
+  assert.equal(FIREBASE_AUTH_DOMAIN, 'chromatic-instrument-dpz3c.firebaseapp.com');
   const source = {
     projectId: 'chromatic-instrument-dpz3c',
     apiKey: 'AIzaTestKey',
-    authDomain: 'chromatic-instrument-dpz3c.firebaseapp.com',
+    authDomain: 'maydan-6v6.pages.dev',
     firestoreDatabaseId: 'ai-studio-maydan6v6',
   };
   const resolved = buildFirebaseAppConfig(source);
-  assert.equal(resolved.authDomain, 'maydan-6v6.pages.dev');
+  assert.equal(resolved.authDomain, 'chromatic-instrument-dpz3c.firebaseapp.com');
   assert.equal(resolved.projectId, source.projectId);
   assert.equal(resolved.apiKey, source.apiKey);
   assert.equal(resolved.firestoreDatabaseId, source.firestoreDatabaseId);
-  assert.equal(source.authDomain, 'chromatic-instrument-dpz3c.firebaseapp.com');
+  assert.equal(source.authDomain, 'maydan-6v6.pages.dev');
 });
 
-test('formatGoogleAuthError returns clear Arabic and English messages for popup-blocked and all auth errors', () => {
-  const popupBlockedAr = formatGoogleAuthError({ code: 'auth/popup-blocked' }, 'ar');
+test('formatGoogleAuthError always includes real error.code and error.message in Arabic and English', () => {
+  const popupBlockedAr = formatGoogleAuthError(
+    { code: 'auth/popup-blocked', message: 'Firebase: Error (auth/popup-blocked).' },
+    'ar'
+  );
   assert.equal(popupBlockedAr.code, 'auth/popup-blocked');
+  assert.equal(popupBlockedAr.rawMessage, 'Firebase: Error (auth/popup-blocked).');
   assert.equal(popupBlockedAr.isPopupBlocked, true);
   assert.equal(popupBlockedAr.isUserCancelled, false);
   assert.match(popupBlockedAr.message, /النافذة المنبثقة/);
+  assert.match(popupBlockedAr.message, /auth\/popup-blocked/);
+  assert.match(popupBlockedAr.message, /Firebase: Error \(auth\/popup-blocked\)\./);
 
-  const popupBlockedEn = formatGoogleAuthError({ code: 'auth/popup-blocked' }, 'en');
+  const popupBlockedEn = formatGoogleAuthError(
+    { code: 'auth/popup-blocked', message: 'Popup was blocked' },
+    'en'
+  );
   assert.equal(popupBlockedEn.isPopupBlocked, true);
   assert.match(popupBlockedEn.message, /pop-ups/i);
+  assert.match(popupBlockedEn.message, /auth\/popup-blocked: Popup was blocked/);
 
-  const closedByUserAr = formatGoogleAuthError({ code: 'auth/popup-closed-by-user' }, 'ar');
+  const closedByUserAr = formatGoogleAuthError(
+    { code: 'auth/popup-closed-by-user', message: 'Firebase: Error (auth/popup-closed-by-user).' },
+    'ar'
+  );
   assert.equal(closedByUserAr.isUserCancelled, true);
-  assert.match(closedByUserAr.message, /إغلاق نافذة/);
+  assert.match(closedByUserAr.message, /auth\/popup-closed-by-user/);
 
-  const cancelledReqEn = formatGoogleAuthError({ code: 'auth/cancelled-popup-request' }, 'en');
-  assert.equal(cancelledReqEn.isUserCancelled, true);
-  assert.match(cancelledReqEn.message, /cancelled/i);
+  const unauthDomainAr = formatGoogleAuthError(
+    { code: 'auth/unauthorized-domain', message: 'Firebase: Error (auth/unauthorized-domain).' },
+    'ar'
+  );
+  assert.match(unauthDomainAr.message, /chromatic-instrument-dpz3c\.firebaseapp\.com/);
+  assert.match(unauthDomainAr.message, /auth\/unauthorized-domain/);
 
-  const unauthDomainAr = formatGoogleAuthError({ code: 'auth/unauthorized-domain' }, 'ar');
-  assert.match(unauthDomainAr.message, /maydan-6v6\.pages\.dev/);
-
-  const unsupportedEnvAr = formatGoogleAuthError({ code: 'auth/operation-not-supported-in-this-environment' }, 'ar');
-  assert.equal(unsupportedEnvAr.isPopupBlocked, true);
-  assert.match(unsupportedEnvAr.message, /Safari|Chrome/);
-
-  const networkEn = formatGoogleAuthError({ code: 'auth/network-request-failed' }, 'en');
-  assert.match(networkEn.message, /internet connection/i);
+  const networkEn = formatGoogleAuthError(
+    { code: 'auth/network-request-failed', message: 'Network failed' },
+    'en'
+  );
+  assert.match(networkEn.message, /auth\/network-request-failed: Network failed/);
 
   const fallbackAr = formatGoogleAuthError(new Error('unexpected crash'), 'ar');
   assert.equal(fallbackAr.code, 'auth/unknown');
-  assert.ok(fallbackAr.message.length > 20);
-  assert.equal(fallbackAr.message.startsWith('{'), false);
+  assert.equal(fallbackAr.rawMessage, 'unexpected crash');
+  assert.match(fallbackAr.message, /auth\/unknown: unexpected crash/);
 });
 

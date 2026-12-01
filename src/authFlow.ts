@@ -448,10 +448,10 @@ export function evaluateWipeGuard(input: WipeGuardInput, lang: AppLang = 'ar'): 
   };
 }
 
-export const FIREBASE_AUTH_DOMAIN = 'maydan-6v6.pages.dev';
+export const FIREBASE_AUTH_DOMAIN = 'chromatic-instrument-dpz3c.firebaseapp.com';
 
 /**
- * Produces the Firebase initialization config with the configured custom authDomain
+ * Produces the Firebase initialization config with the configured authDomain
  * without mutating the source config object.
  */
 export function buildFirebaseAppConfig<T extends Record<string, unknown>>(
@@ -465,6 +465,7 @@ export function buildFirebaseAppConfig<T extends Record<string, unknown>>(
 
 export interface GoogleAuthErrorResult {
   code: string;
+  rawMessage: string;
   message: string;
   isPopupBlocked: boolean;
   isUserCancelled: boolean;
@@ -472,7 +473,7 @@ export interface GoogleAuthErrorResult {
 
 /**
  * Translates Firebase Auth signInWithPopup errors into clear, user-facing Arabic/English messages
- * so the UI can always recover gracefully without blank or stuck screens.
+ * while always preserving and displaying the real error.code and error.message.
  */
 export function formatGoogleAuthError(
   error: unknown,
@@ -483,108 +484,150 @@ export function formatGoogleAuthError(
     error && typeof error === 'object' && 'code' in error
       ? String((error as { code?: unknown }).code || '').trim()
       : '';
+  const rawMessage =
+    error && typeof error === 'object' && 'message' in error
+      ? String((error as { message?: unknown }).message || '').trim()
+      : typeof error === 'string'
+        ? error.trim()
+        : '';
   const code = rawCode || 'auth/unknown';
+  const detailLine = rawMessage ? `${code}: ${rawMessage}` : code;
+
+  const withDetails = (friendly: string): string => `${friendly}\n(${detailLine})`;
 
   switch (code) {
     case 'auth/popup-blocked':
       return {
         code,
+        rawMessage,
         isPopupBlocked: true,
         isUserCancelled: false,
-        message: en
-          ? 'The Google sign-in popup was blocked by your browser. Please allow pop-ups for this site in your browser settings and try again.'
-          : 'تم حظر النافذة المنبثقة لتسجيل الدخول بواسطة المتصفح. الرجاء السماح بالنوافذ المنبثقة (Pop-ups) لهذا الموقع ثم المحاولة مجدداً.',
+        message: withDetails(
+          en
+            ? 'The Google sign-in popup was blocked by your browser. Please allow pop-ups for this site and try again.'
+            : 'تم حظر النافذة المنبثقة لتسجيل الدخول بواسطة المتصفح. الرجاء السماح بالنوافذ المنبثقة (Pop-ups) ثم المحاولة مجدداً.'
+        ),
       };
     case 'auth/popup-closed-by-user':
       return {
         code,
+        rawMessage,
         isPopupBlocked: false,
         isUserCancelled: true,
-        message: en
-          ? 'The Google sign-in window was closed before completion. Click Sign In again to continue.'
-          : 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. اضغط على زر الدخول مجدداً للمتابعة.',
+        message: withDetails(
+          en
+            ? 'The Google sign-in window was closed before completion. Click Sign In again to continue.'
+            : 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. اضغط على زر الدخول مجدداً للمتابعة.'
+        ),
       };
     case 'auth/cancelled-popup-request':
       return {
         code,
+        rawMessage,
         isPopupBlocked: false,
         isUserCancelled: true,
-        message: en
-          ? 'Another sign-in popup was already open, so the previous request was cancelled. Wait a moment and try again.'
-          : 'تم إلغاء طلب تسجيل الدخول السابق لوجود نافذة أخرى مفتوحة. انتظر لحظة ثم حاول مجدداً.',
+        message: withDetails(
+          en
+            ? 'Another sign-in popup was already open, so the previous request was cancelled. Wait a moment and try again.'
+            : 'تم إلغاء طلب تسجيل الدخول السابق لوجود نافذة أخرى مفتوحة. انتظر لحظة ثم حاول مجدداً.'
+        ),
       };
     case 'auth/unauthorized-domain':
       return {
         code,
+        rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: en
-          ? `Sign-in failed: this domain is not authorized in Firebase Auth (Authorized domains). Add the current domain or open via ${FIREBASE_AUTH_DOMAIN}.`
-          : `تعذّر تسجيل الدخول: النطاق الحالي غير مصرّح به في إعدادات Firebase Auth (Authorized domains). أضف النطاق الحالي أو افتح التطبيق عبر ${FIREBASE_AUTH_DOMAIN}.`,
+        message: withDetails(
+          en
+            ? `Sign-in failed: this domain is not authorized in Firebase Auth (Authorized domains). Add the current domain or open via ${FIREBASE_AUTH_DOMAIN}.`
+            : `تعذّر تسجيل الدخول: النطاق الحالي غير مصرّح به في إعدادات Firebase Auth (Authorized domains). أضف النطاق الحالي أو افتح التطبيق عبر ${FIREBASE_AUTH_DOMAIN}.`
+        ),
       };
     case 'auth/network-request-failed':
       return {
         code,
+        rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: en
-          ? 'Could not reach Google services. Please check your internet connection and try again.'
-          : 'تعذّر الاتصال بخدمات Google. تحقّق من اتصال الإنترنت لديك وأعد المحاولة.',
+        message: withDetails(
+          en
+            ? 'Could not reach Google services. Please check your internet connection and try again.'
+            : 'تعذّر الاتصال بخدمات Google. تحقّق من اتصال الإنترنت لديك وأعد المحاولة.'
+        ),
       };
     case 'auth/operation-not-supported-in-this-environment':
       return {
         code,
+        rawMessage,
         isPopupBlocked: true,
         isUserCancelled: false,
-        message: en
-          ? 'This browser does not support sign-in popups (for example, an in-app browser or restricted mode). Please open the app in Safari or Chrome and try again.'
-          : 'المتصفح الحالي لا يدعم النوافذ المنبثقة لتسجيل الدخول (مثل المتصفح المدمج داخل التطبيقات). افتح التطبيق في Safari أو Chrome وحاول مجدداً.',
+        message: withDetails(
+          en
+            ? 'This browser does not support sign-in popups (for example, an in-app browser or restricted mode). Please open the app in Safari or Chrome and try again.'
+            : 'المتصفح الحالي لا يدعم النوافذ المنبثقة لتسجيل الدخول (مثل المتصفح المدمج داخل التطبيقات). افتح التطبيق في Safari أو Chrome وحاول مجدداً.'
+        ),
       };
     case 'auth/user-disabled':
       return {
         code,
+        rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: en
-          ? 'This account has been disabled. Please contact your team administrator.'
-          : 'تم تعطيل هذا الحساب. يرجى التواصل مع إدارة الفريق.',
+        message: withDetails(
+          en
+            ? 'This account has been disabled. Please contact your team administrator.'
+            : 'تم تعطيل هذا الحساب. يرجى التواصل مع إدارة الفريق.'
+        ),
       };
     case 'auth/too-many-requests':
       return {
         code,
+        rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: en
-          ? 'Too many sign-in attempts in a short time. Please wait a moment and try again.'
-          : 'محاولات تسجيل دخول كثيرة خلال وقت قصير. انتظر قليلاً ثم أعد المحاولة.',
+        message: withDetails(
+          en
+            ? 'Too many sign-in attempts in a short time. Please wait a moment and try again.'
+            : 'محاولات تسجيل دخول كثيرة خلال وقت قصير. انتظر قليلاً ثم أعد المحاولة.'
+        ),
       };
     case 'auth/account-exists-with-different-credential':
       return {
         code,
+        rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: en
-          ? 'An account already exists with the same email using a different sign-in method.'
-          : 'يوجد حساب مرتبط بنفس البريد الإلكتروني بطريقة تسجيل دخول مختلفة.',
+        message: withDetails(
+          en
+            ? 'An account already exists with the same email using a different sign-in method.'
+            : 'يوجد حساب مرتبط بنفس البريد الإلكتروني بطريقة تسجيل دخول مختلفة.'
+        ),
       };
     case 'auth/internal-error':
     case 'auth/web-storage-unsupported':
       return {
         code,
+        rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: en
-          ? 'Browser storage/cookies or an internal auth error blocked Google Sign-In. Enable cookies and pop-ups, then try again.'
-          : 'تعذّر إتمام تسجيل الدخول بسبب قيود ملفات تعريف الارتباط (Cookies) أو خطأ مؤقت. فعّل ملفات تعريف الارتباط والنوافذ المنبثقة ثم أعد المحاولة.',
+        message: withDetails(
+          en
+            ? 'Browser storage/cookies or an internal auth error blocked Google Sign-In. Enable cookies and pop-ups, then try again.'
+            : 'تعذّر إتمام تسجيل الدخول بسبب قيود ملفات تعريف الارتباط (Cookies) أو خطأ مؤقت. فعّل ملفات تعريف الارتباط والنوافذ المنبثقة ثم أعد المحاولة.'
+        ),
       };
     default:
       return {
         code,
+        rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: en
-          ? 'Could not complete Google Sign-In. Please check your connection, allow pop-ups, and try again.'
-          : 'تعذّر إتمام تسجيل الدخول بحساب Google. تأكد من اتصال الإنترنت والسماح بالنوافذ المنبثقة ثم حاول مجدداً.',
+        message: withDetails(
+          en
+            ? 'Could not complete Google Sign-In. Please check your connection, allow pop-ups, and try again.'
+            : 'تعذّر إتمام تسجيل الدخول بحساب Google. تأكد من اتصال الإنترنت والسماح بالنوافذ المنبثقة ثم حاول مجدداً.'
+        ),
       };
   }
 }

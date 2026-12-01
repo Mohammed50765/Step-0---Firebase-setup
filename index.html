@@ -511,6 +511,8 @@
       background: rgba(127, 29, 29, 0.34);
       color: #ffe4e6;
       font-weight: 600;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
     }
 
     .login-actions {
@@ -16080,13 +16082,25 @@
           toast(bi('جاري فتح نافذة تسجيل دخول Google...', 'Opening Google Sign-In popup...'));
           await window.MaydanBackend.signInWithGoogle();
         } catch (err) {
+          googleSignInInFlight = false;
+          if (btnGoogle) {
+            btnGoogle.disabled = false;
+            btnGoogle.removeAttribute('aria-busy');
+          }
+          hideAuthBootLoader();
           let msg = '';
-          if (err && err.message && !String(err.message).startsWith('{')) {
-            msg = trErr(err.message);
+          const errCode = (err && typeof err === 'object' && 'code' in err && err.code) ? String(err.code).trim() : '';
+          const errRawMsg = (err && typeof err === 'object' && 'rawMessage' in err && err.rawMessage)
+            ? String(err.rawMessage).trim()
+            : (err && err.message ? String(err.message).trim() : '');
+          if (err && err.message && errCode && String(err.message).includes(errCode)) {
+            msg = String(err.message);
           } else if (window.MaydanAuthFlow && typeof window.MaydanAuthFlow.formatGoogleAuthError === 'function') {
             msg = window.MaydanAuthFlow.formatGoogleAuthError(err, getAppLang()).message;
           } else {
-            msg = bi('تعذّر الاتصال بـ Google — تأكد من السماح بالنوافذ المنبثقة وحاول مجدداً.', 'Could not connect to Google — allow pop-ups and try again.');
+            const detail = [errCode, errRawMsg].filter(Boolean).join(': ');
+            const base = bi('تعذّر إتمام تسجيل الدخول بحساب Google.', 'Could not complete Google Sign-In.');
+            msg = detail ? `${base}\n(${detail})` : base;
           }
           showGoogleAuthError(msg);
         } finally {
