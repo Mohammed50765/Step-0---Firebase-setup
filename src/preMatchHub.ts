@@ -1493,6 +1493,7 @@ class MaydanPreMatchHubUI {
         });
       }
       pushNotificationsService.subscribe(() => {
+        this.syncAdminPushTriggerVisibility();
         this.renderNotificationsBell();
         const modal = document.getElementById('notifModal');
         if (modal && !modal.classList.contains('hidden')) {
@@ -1500,6 +1501,7 @@ class MaydanPreMatchHubUI {
         }
       });
     }
+    this.syncAdminPushTriggerVisibility();
     this.syncAdminPushModalCopy();
     this.render();
     this.renderNotificationsBell();
@@ -1693,8 +1695,12 @@ class MaydanPreMatchHubUI {
       );
     });
 
-    // Admin Push Broadcast Modal open/close/submit
+    // Admin Push Broadcast Modal open/close/submit (strictly verified admin email only)
     document.getElementById('btnOpenAdminPushModal')?.addEventListener('click', () => {
+      if (!pushNotificationsService.isCurrentUserPushAdmin()) {
+        this.syncAdminPushTriggerVisibility();
+        return;
+      }
       this.syncAdminPushModalCopy();
       const statusEl = document.getElementById('adminPushStatus');
       if (statusEl) {
@@ -1702,7 +1708,7 @@ class MaydanPreMatchHubUI {
         statusEl.className = 'maydan-admin-push-status hidden';
       }
       document.getElementById('adminPushModal')?.classList.remove('hidden');
-      (document.getElementById('adminPushSecret') as HTMLInputElement | null)?.focus();
+      (document.getElementById('adminPushTitle') as HTMLInputElement | null)?.focus();
     });
     document.getElementById('closeAdminPushModal')?.addEventListener('click', () => {
       document.getElementById('adminPushModal')?.classList.add('hidden');
@@ -1714,13 +1720,17 @@ class MaydanPreMatchHubUI {
     });
     document.getElementById('adminPushForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!pushNotificationsService.isCurrentUserPushAdmin()) {
+        this.syncAdminPushTriggerVisibility();
+        document.getElementById('adminPushModal')?.classList.add('hidden');
+        return;
+      }
       const en = getLang() === 'en';
-      const secretEl = document.getElementById('adminPushSecret') as HTMLInputElement | null;
       const titleEl = document.getElementById('adminPushTitle') as HTMLInputElement | null;
       const bodyEl = document.getElementById('adminPushBody') as HTMLTextAreaElement | null;
       const submitBtn = document.getElementById('btnSendAdminPush') as HTMLButtonElement | null;
       const statusEl = document.getElementById('adminPushStatus');
-      if (!secretEl || !titleEl || !bodyEl || !submitBtn || submitBtn.disabled) return;
+      if (!titleEl || !bodyEl || !submitBtn || submitBtn.disabled) return;
 
       const prevLabel = submitBtn.textContent || (en ? 'Send to All' : 'إرسال للجميع');
       submitBtn.disabled = true;
@@ -1732,7 +1742,6 @@ class MaydanPreMatchHubUI {
 
       try {
         const res = await pushNotificationsService.sendAdminBroadcast({
-          secret: secretEl.value,
           title: titleEl.value,
           body: bodyEl.value,
           url: '/',
@@ -1760,7 +1769,20 @@ class MaydanPreMatchHubUI {
     });
   }
 
+  private syncAdminPushTriggerVisibility(): void {
+    const isAdmin = pushNotificationsService.isCurrentUserPushAdmin();
+    const triggerBtn = document.getElementById('btnOpenAdminPushModal');
+    if (triggerBtn) {
+      triggerBtn.classList.toggle('hidden', !isAdmin);
+      triggerBtn.setAttribute('aria-hidden', isAdmin ? 'false' : 'true');
+    }
+    if (!isAdmin) {
+      document.getElementById('adminPushModal')?.classList.add('hidden');
+    }
+  }
+
   private syncAdminPushModalCopy(): void {
+    this.syncAdminPushTriggerVisibility();
     const en = getLang() === 'en';
     const setTxt = (id: string, txt: string) => {
       const el = document.getElementById(id);
@@ -1776,18 +1798,15 @@ class MaydanPreMatchHubUI {
     setTxt(
       'adminPushModalSubtitle',
       en
-        ? 'Admin only — publishes to the in-app bell and sends mobile Web Push'
-        : 'للمدير فقط — يُحفظ في جرس التطبيق ويُرسل لشاشات الجوال'
+        ? 'Verified Platform Admin — publishes to the in-app bell and sends mobile Web Push'
+        : 'المدير الموثّق — يُحفظ في جرس التطبيق ويُرسل تلقائياً لشاشات الجوال'
     );
-    setTxt('lblAdminPushSecret', en ? 'Admin Password (ADMIN_PUSH_SECRET)' : 'كلمة سر المدير (ADMIN_PUSH_SECRET)');
     setTxt('lblAdminPushTitle', en ? 'Notification Title' : 'عنوان الإشعار');
     setTxt('lblAdminPushBody', en ? 'Notification Message' : 'نص الإشعار');
     const sendBtn = document.getElementById('btnSendAdminPush') as HTMLButtonElement | null;
     if (sendBtn && !sendBtn.disabled) {
       sendBtn.textContent = en ? 'Send to All' : 'إرسال للجميع';
     }
-    const secretIn = document.getElementById('adminPushSecret') as HTMLInputElement | null;
-    if (secretIn) secretIn.placeholder = en ? 'Enter admin secret...' : 'أدخل كلمة سر المدير...';
     const titleIn = document.getElementById('adminPushTitle') as HTMLInputElement | null;
     if (titleIn) titleIn.placeholder = en ? 'e.g. Tonight’s Match Schedule ⚽' : 'مثال: موعد مباراة اليوم ⚽';
     const bodyIn = document.getElementById('adminPushBody') as HTMLTextAreaElement | null;
@@ -2334,6 +2353,7 @@ class MaydanPreMatchHubUI {
   }
 
   renderNotificationsBell(): void {
+    this.syncAdminPushTriggerVisibility();
     const badge = document.getElementById('notifUnreadBadge');
     if (!badge) return;
     const { badgeCount } = this.collectNotifications();
@@ -2408,6 +2428,7 @@ class MaydanPreMatchHubUI {
   }
 
   private renderNotificationsModal(): void {
+    this.syncAdminPushTriggerVisibility();
     void this.renderPushActivationBar();
     const listEl = document.getElementById('notifModalList');
     if (!listEl) return;

@@ -1,5 +1,6 @@
 import type { TacticalArrow, TacticalKeyframe } from './tacticsData';
 import type { Point2D } from './tacticsLayout';
+import { mapClientPointToPitchCoords } from './tacticsMobileResponsive';
 
 export interface TimelineMetrics {
   frameCount: number;
@@ -287,17 +288,18 @@ export function interpolatePoints(
 
 /**
  * Converts a client pointer coordinate inside a flat (un-tilted) SVG bounding rect into clamped pitch % [6..94, 7..94].
+ * Accurately compensates for 90° clockwise CSS rotation when `isRotated90` is true.
  */
 export function projectClientToPitchPct(
   clientX: number,
   clientY: number,
   rect: { left: number; top: number; width: number; height: number },
   svgW = 360,
-  svgH = 520
+  svgH = 520,
+  isRotated90 = false
 ): Point2D {
-  const rx = ((clientX - rect.left) / Math.max(1, rect.width)) * svgW;
-  const ry = ((clientY - rect.top) / Math.max(1, rect.height)) * svgH;
-  const x = Math.max(6, Math.min(94, ((rx - 18) / (svgW - 36)) * 100));
-  const y = Math.max(7, Math.min(94, ((ry - 20) / (svgH - 40)) * 100));
+  const mapped = mapClientPointToPitchCoords(clientX, clientY, rect, svgW, svgH, isRotated90);
+  const x = Math.max(6, Math.min(94, ((mapped.x - 18) / (svgW - 36)) * 100));
+  const y = Math.max(7, Math.min(94, ((mapped.y - 20) / (svgH - 40)) * 100));
   return { x, y };
 }

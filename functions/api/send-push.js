@@ -3,19 +3,26 @@
  * Path: /api/send-push (functions/api/send-push.js)
  *
  * 100% Cloudflare Edge / Web Crypto API compliant (zero Node.js dependencies):
- * - Authenticates admin requests via constant-time comparison against env.ADMIN_PUSH_SECRET.
- * - Enforces an HTTPS push-service hostname allowlist to prevent SSRF.
+ * - Authenticates admin requests via Firebase Auth ID Token (`Authorization: Bearer <token>`)
+ *   verified cryptographically (RS256) against Google Secure Token JWKS, enforcing
+ *   `aud`, `iss`, `exp`, `email_verified === true`, and `email === 'ammarfara210@gmail.com'`.
+ * - Enforces a strict HTTPS push-service hostname allowlist to prevent SSRF.
  * - Signs RFC 8292 VAPID ES256 JWTs using env.VAPID_PUBLIC_KEY & env.VAPID_PRIVATE_KEY.
  * - Encrypts notification JSON payloads using RFC 8291 (aes128gcm) so Apple APNs (iOS Safari PWA),
  *   Google FCM (Android/Chrome), Mozilla Autopush (Firefox), and Edge WNS all display title + body.
  */
 
 const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+export const FIREBASE_PROJECT_ID = 'chromatic-instrument-dpz3c';
+export const PLATFORM_PUSH_ADMIN_EMAIL = 'ammarfara210@gmail.com';
+export const FIREBASE_JWKS_URL =
+  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 
 const ALLOWED_PUSH_HOST_SUFFIXES = [
   '.push.apple.com',
   '.fcm.googleapis.com',
-  '.googleapis.com',
   '.push.services.mozilla.com',
   '.notify.windows.com',
   '.push.samsungosp.com',
@@ -26,6 +33,14 @@ const ALLOWED_PUSH_EXACT_HOSTS = new Set([
   'updates.push.services.mozilla.com',
   'web.push.apple.com',
 ]);
+
+let cachedJwks = null;
+let cachedJwksExpiresAtMs = 0;
+
+export function clearFirebaseJwksCache() {
+  cachedJwks = null;
+  cachedJwksExpiresAtMs = 0;
+}
 
 export function base64UrlEncode(bytes) {
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -93,6 +108,155 @@ export async function timingSafeEqualStrings(a, b) {
     diff |= bytesA[i] ^ bytesB[i];
   }
   return diff === 0;
+}
+
+async function fetchFirebaseJwks(fetchImpl, forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedJwks && now < cachedJwksExpiresAtMs) {
+    return cachedJwks;
+  }
+  const res = await fetchImpl(FIREBASE_JWKS_URL, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  if (!res || !res.ok) {
+    throw new Error(`Failed to fetch Firebase public keys (HTTP ${res?.status || 0})`);
+  }
+  const body = await res.json();
+  const keys = Array.isArray(body?.keys) ? body.keys : [];
+  if (keys.length === 0) {
+    throw new Error('Firebase JWKS response contained no signing keys');
+  }
+  let ttlMs = 300_000;
+  const cc = typeof res.headers?.get === 'function' ? String(res.headers.get('cache-control') || '') : '';
+  const maxAgeMatch = cc.match(/max-age=(\d+)/i);
+  if (maxAgeMatch) {
+    const secs = Number(maxAgeMatch[1]);
+    if (Number.isFinite(secs) && secs >= 60) {
+      ttlMs = Math.min(3600_000, secs * 1000);
+    }
+  }
+  cachedJwks = keys;
+  cachedJwksExpiresAtMs = now + ttlMs;
+  return keys;
+}
+
+/**
+ * Cryptographically verifies a Firebase Auth ID Token (RS256) using Google Secure Token JWKS
+ * and enforces strictly verified platform push admin email (`ammarfara210@gmail.com`).
+ */
+export async function verifyFirebaseAdminIdToken(
+  authorizationHeader,
+  options = {}
+) {
+  const projectId = String(options.projectId || FIREBASE_PROJECT_ID).trim();
+  const adminEmail = String(options.adminEmail || PLATFORM_PUSH_ADMIN_EMAIL).trim().toLowerCase();
+  const fetchImpl = typeof options.fetchImpl === 'function' ? options.fetchImpl : fetch;
+  const nowSec = typeof options.nowSec === 'number' ? options.nowSec : Math.floor(Date.now() / 1000);
+  const useCache = options.useCache !== false;
+
+  const authVal = String(authorizationHeader || '').trim();
+  const bearerMatch = authVal.match(/^Bearer\s+([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i);
+  if (!bearerMatch) {
+    return { ok: false, status: 401, error: 'Missing or malformed Authorization Bearer token.' };
+  }
+
+  const token = bearerMatch[1];
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return { ok: false, status: 401, error: 'Malformed JWT token.' };
+  }
+
+  let header;
+  let payload;
+  try {
+    header = JSON.parse(textDecoder.decode(base64UrlDecode(parts[0])));
+    payload = JSON.parse(textDecoder.decode(base64UrlDecode(parts[1])));
+  } catch {
+    return { ok: false, status: 401, error: 'Unable to decode Firebase ID Token.' };
+  }
+
+  if (!header || header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
+    return { ok: false, status: 401, error: 'Invalid Firebase ID Token header.' };
+  }
+
+  const expectedIssuer = `https://securetoken.google.com/${projectId}`;
+  if (!payload || typeof payload !== 'object') {
+    return { ok: false, status: 401, error: 'Invalid Firebase ID Token payload.' };
+  }
+  if (payload.aud !== projectId) {
+    return { ok: false, status: 401, error: 'Invalid token audience.' };
+  }
+  if (payload.iss !== expectedIssuer) {
+    return { ok: false, status: 401, error: 'Invalid token issuer.' };
+  }
+  if (typeof payload.sub !== 'string' || !payload.sub.trim() || payload.sub.length > 128) {
+    return { ok: false, status: 401, error: 'Invalid token subject.' };
+  }
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSec) {
+    return { ok: false, status: 401, error: 'Firebase ID Token has expired.' };
+  }
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) {
+    return { ok: false, status: 401, error: 'Invalid token issued-at timestamp.' };
+  }
+
+  let jwk = null;
+  try {
+    let keys = await fetchFirebaseJwks(fetchImpl, !useCache);
+    jwk = keys.find((k) => k && k.kid === header.kid);
+    if (!jwk && useCache) {
+      keys = await fetchFirebaseJwks(fetchImpl, true);
+      jwk = keys.find((k) => k && k.kid === header.kid);
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      status: 500,
+      error: err instanceof Error ? err.message : 'Unable to fetch Google signing keys.',
+    };
+  }
+
+  if (!jwk) {
+    return { ok: false, status: 401, error: 'Unknown Firebase signing key ID (kid).' };
+  }
+
+  try {
+    const publicKey = await crypto.subtle.importKey(
+      'jwk',
+      jwk,
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+    const sigBytes = base64UrlDecode(parts[2]);
+    const signingInput = textEncoder.encode(`${parts[0]}.${parts[1]}`);
+    const sigValid = await crypto.subtle.verify(
+      { name: 'RSASSA-PKCS1-v1_5' },
+      publicKey,
+      sigBytes,
+      signingInput
+    );
+    if (!sigValid) {
+      return { ok: false, status: 401, error: 'Invalid Firebase ID Token signature.' };
+    }
+  } catch {
+    return { ok: false, status: 401, error: 'Signature verification failed.' };
+  }
+
+  if (payload.email_verified !== true) {
+    return { ok: false, status: 403, error: 'Forbidden: administrator email is not verified.' };
+  }
+  const tokenEmail = String(payload.email || '').trim().toLowerCase();
+  if (tokenEmail !== adminEmail) {
+    return { ok: false, status: 403, error: 'Forbidden: account is not the authorized platform push admin.' };
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    uid: payload.sub,
+    email: tokenEmail,
+  };
 }
 
 async function hmacSha256(keyBytes, dataBytes) {
@@ -263,7 +427,7 @@ export async function onRequestOptions(context) {
   const allowedOrigin = resolveAllowedOrigin(context.request);
   const headers = {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
   };
   if (allowedOrigin) {
@@ -278,15 +442,29 @@ export async function onRequestPost(context) {
   const fetchImpl = typeof context.fetchImpl === 'function' ? context.fetchImpl : fetch;
   const allowedOrigin = resolveAllowedOrigin(request);
 
-  const adminSecret = String(env?.ADMIN_PUSH_SECRET || '').trim();
   const vapidPublicKey = String(env?.VAPID_PUBLIC_KEY || '').trim();
   const vapidPrivateKey = String(env?.VAPID_PRIVATE_KEY || '').trim();
   const vapidSubject = String(env?.VAPID_SUBJECT || 'mailto:admin@maydan-6v6.pages.dev').trim();
+  const projectId = String(env?.FIREBASE_PROJECT_ID || FIREBASE_PROJECT_ID).trim();
 
-  if (!adminSecret || !vapidPublicKey || !vapidPrivateKey) {
+  if (!vapidPublicKey || !vapidPrivateKey) {
     return jsonResponse(
-      { ok: false, error: 'Push server environment variables are not configured.' },
+      { ok: false, error: 'Push server VAPID environment variables are not configured.' },
       500,
+      allowedOrigin
+    );
+  }
+
+  const authCheck = await verifyFirebaseAdminIdToken(request.headers.get('Authorization') || '', {
+    projectId,
+    adminEmail: PLATFORM_PUSH_ADMIN_EMAIL,
+    fetchImpl,
+    useCache: typeof context.fetchImpl !== 'function',
+  });
+  if (!authCheck.ok) {
+    return jsonResponse(
+      { ok: false, error: authCheck.error || 'Unauthorized.' },
+      authCheck.status || 401,
       allowedOrigin
     );
   }
@@ -296,12 +474,6 @@ export async function onRequestPost(context) {
     body = await request.json();
   } catch {
     return jsonResponse({ ok: false, error: 'Invalid JSON request body.' }, 400, allowedOrigin);
-  }
-
-  const providedSecret = String(body?.secret || '');
-  const authorized = await timingSafeEqualStrings(providedSecret, adminSecret);
-  if (!authorized) {
-    return jsonResponse({ ok: false, error: 'Unauthorized: invalid admin secret.' }, 401, allowedOrigin);
   }
 
   const title = String(body?.title || '').trim().slice(0, 120);

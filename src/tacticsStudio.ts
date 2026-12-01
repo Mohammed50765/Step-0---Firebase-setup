@@ -170,6 +170,7 @@ import {
   computeCinematicMobileMetrics,
   computeMobilePitchFullscreenLayout,
   isMobileTacticsViewport,
+  mapClientPointToPitchCoords,
   shouldShowPosterCornerNumber,
 } from './tacticsMobileResponsive';
 import {
@@ -1747,6 +1748,65 @@ class TacticsStudioController {
     return this.isProFullscreen;
   }
 
+  private requestNativeLandscapeFullscreen(overlay: HTMLElement): void {
+    try {
+      const fsTarget = overlay as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+      if (!document.fullscreenElement) {
+        if (typeof fsTarget.requestFullscreen === 'function') {
+          void fsTarget.requestFullscreen()
+            .then(() => {
+              this.tryLockLandscapeOrientation();
+            })
+            .catch(() => {
+              this.tryLockLandscapeOrientation();
+            });
+        } else if (typeof fsTarget.webkitRequestFullscreen === 'function') {
+          fsTarget.webkitRequestFullscreen();
+          this.tryLockLandscapeOrientation();
+        } else {
+          this.tryLockLandscapeOrientation();
+        }
+      } else {
+        this.tryLockLandscapeOrientation();
+      }
+    } catch {
+      // Gracefully fall back to CSS landscape-fill rotation on iOS Safari / browsers without Fullscreen API
+    }
+  }
+
+  private tryLockLandscapeOrientation(): void {
+    try {
+      const orient = screen?.orientation as (ScreenOrientation & { lock?: (mode: string) => Promise<void> }) | undefined;
+      if (orient && typeof orient.lock === 'function') {
+        void orient.lock('landscape')
+          .then(() => {
+            if (this.isMobilePitchFullscreen) {
+              this.syncMobilePitchFullscreenLayout();
+            }
+          })
+          .catch(() => {
+            // Unsupported (e.g., iOS Safari or desktop) — keep CSS landscape fallback active
+          });
+      }
+    } catch {
+      // Ignore orientation lock errors
+    }
+  }
+
+  private releaseNativeLandscapeFullscreen(): void {
+    try {
+      const orient = screen?.orientation as (ScreenOrientation & { unlock?: () => void }) | undefined;
+      if (orient && typeof orient.unlock === 'function') {
+        orient.unlock();
+      }
+      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        void document.exitFullscreen().catch(() => {});
+      }
+    } catch {
+      // Ignore unlock/exit errors if browser already exited fullscreen
+    }
+  }
+
   public enterProFullscreen(): void {
     const overlay = document.getElementById('tacFullscreenOverlay');
     if (!overlay) return;
@@ -1757,12 +1817,17 @@ class TacticsStudioController {
     overlay.classList.remove('hidden');
     overlay.setAttribute('aria-hidden', 'false');
     document.body.classList.add('tac-pro-fullscreen-open');
+    if (typeof window !== 'undefined' && isMobileTacticsViewport(window.innerWidth)) {
+      this.requestNativeLandscapeFullscreen(overlay);
+    }
     this.renderAll();
   }
 
   public exitProFullscreen(): void {
     if (this.isMobilePitchFullscreen) {
       this.exitMobilePitchFullscreen(true);
+    } else {
+      this.releaseNativeLandscapeFullscreen();
     }
     const overlay = document.getElementById('tacFullscreenOverlay');
     this.isProFullscreen = false;
@@ -1797,22 +1862,7 @@ class TacticsStudioController {
     this.syncMobilePitchFullscreenLayout();
 
     // Progressive enhancement: request native fullscreen & landscape orientation lock when supported
-    try {
-      const fsTarget = overlay as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
-      if (!document.fullscreenElement) {
-        if (typeof fsTarget.requestFullscreen === 'function') {
-          void fsTarget.requestFullscreen().catch(() => {});
-        } else if (typeof fsTarget.webkitRequestFullscreen === 'function') {
-          fsTarget.webkitRequestFullscreen();
-        }
-      }
-      const orient = screen?.orientation as (ScreenOrientation & { lock?: (mode: string) => Promise<void> }) | undefined;
-      if (orient && typeof orient.lock === 'function') {
-        void orient.lock('landscape').catch(() => {});
-      }
-    } catch {
-      // Gracefully fall back to CSS landscape-fill rotation on iOS Safari / browsers without Orientation Lock API
-    }
+    this.requestNativeLandscapeFullscreen(overlay);
 
     this.renderProControlsState();
     this.renderActiveViewBody();
@@ -1826,17 +1876,7 @@ class TacticsStudioController {
       overlay.style.removeProperty('--mob-fs-pitch-w');
     }
     document.body.classList.remove('tac-mobile-pitch-fs-open');
-    try {
-      const orient = screen?.orientation as (ScreenOrientation & { unlock?: () => void }) | undefined;
-      if (orient && typeof orient.unlock === 'function') {
-        orient.unlock();
-      }
-      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
-        void document.exitFullscreen().catch(() => {});
-      }
-    } catch {
-      // Ignore unlock/exit errors if browser already exited fullscreen
-    }
+    this.releaseNativeLandscapeFullscreen();
     if (!skipRerender) {
       this.renderProControlsState();
       this.renderActiveViewBody();
@@ -1850,6 +1890,12 @@ class TacticsStudioController {
     const layout = computeMobilePitchFullscreenLayout(window.innerWidth, window.innerHeight);
     overlay.classList.toggle('is-fs-rotated', layout.rotateToLandscape);
     overlay.style.setProperty('--mob-fs-pitch-w', `${layout.pitchWidthPx}px`);
+  }
+
+  private isPitchSvgRotated90(svg?: Element | null): boolean {
+    if (!this.isMobilePitchFullscreen) return false;
+    const overlay = (svg?.closest?.('.tac-pro-overlay') as HTMLElement | null) || document.getElementById('tacFullscreenOverlay');
+    return Boolean(overlay?.classList.contains('is-fs-rotated'));
   }
 
   private restoreNativeViewports(): void {
@@ -3097,10 +3143,11 @@ class TacticsStudioController {
   // ==================== POINTER DRAG-AND-DROP BOARD (WITH 2.5D TOUCH FLATTENING) ====================
 
   private getSvgPointFromEvent(svg: SVGSVGElement, e: PointerEvent): { x: number; y: number } {
+    const isRot90 = this.isPitchSvgRotated90(svg);
     if (this.isProFullscreen && this.viewMode === 'cinematic') {
-      return projectProClientToPortraitPct(e.clientX, e.clientY, svg.getBoundingClientRect());
+      return projectProClientToPortraitPct(e.clientX, e.clientY, svg.getBoundingClientRect(), isRot90);
     }
-    return projectClientToPitchPct(e.clientX, e.clientY, svg.getBoundingClientRect(), SVG_W, SVG_H);
+    return projectClientToPitchPct(e.clientX, e.clientY, svg.getBoundingClientRect(), SVG_W, SVG_H, isRot90);
   }
 
   private handlePointerDown = (e: PointerEvent): void => {
@@ -3170,7 +3217,12 @@ class TacticsStudioController {
       this.viewMode === 'cinematic' &&
       svg
     ) {
-      const pt = projectProClientToPortraitPct(e.clientX, e.clientY, svg.getBoundingClientRect());
+      const pt = projectProClientToPortraitPct(
+        e.clientX,
+        e.clientY,
+        svg.getBoundingClientRect(),
+        this.isPitchSvgRotated90(svg)
+      );
       this.proDraftAnnotation = {
         ...this.proDraftAnnotation,
         x2: pt.x,
@@ -7178,8 +7230,10 @@ class TacticsStudioController {
         if (!pitchSvg || !this.currentOur.length) return;
         const rect = pitchSvg.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return;
-        const relX = ((e.clientX - rect.left) / rect.width) * SVG_W;
-        const relY = ((e.clientY - rect.top) / rect.height) * SVG_H;
+        const isRot90 = this.isPitchSvgRotated90(pitchSvg);
+        const mapped = mapClientPointToPitchCoords(e.clientX, e.clientY, rect, SVG_W, SVG_H, isRot90);
+        const relX = mapped.x;
+        const relY = mapped.y;
 
         let nearestIdx = 0;
         let bestDist = Infinity;
@@ -8171,7 +8225,12 @@ class TacticsStudioController {
       this.renderProLibraryModal();
     }
 
-    const pt = projectProClientToPortraitPct(e.clientX, e.clientY, svg.getBoundingClientRect());
+    const pt = projectProClientToPortraitPct(
+      e.clientX,
+      e.clientY,
+      svg.getBoundingClientRect(),
+      this.isPitchSvgRotated90(svg)
+    );
 
     // 1. Eraser tool -> delete clicked annotation
     if (this.proTool === 'erase') {
@@ -8273,7 +8332,12 @@ class TacticsStudioController {
     if (!svg) return;
 
     if (this.proDraftAnnotation && this.proDrawStartPortrait) {
-      const pt = projectProClientToPortraitPct(e.clientX, e.clientY, svg.getBoundingClientRect());
+      const pt = projectProClientToPortraitPct(
+        e.clientX,
+        e.clientY,
+        svg.getBoundingClientRect(),
+        this.isPitchSvgRotated90(svg)
+      );
       this.proDraftAnnotation = {
         ...this.proDraftAnnotation,
         x2: pt.x,
@@ -8292,7 +8356,12 @@ class TacticsStudioController {
       this.pushCurrentBoardHistory();
       this.proDragSnapshotTaken = true;
     }
-    const pt = projectProClientToPortraitPct(e.clientX, e.clientY, svg.getBoundingClientRect());
+    const pt = projectProClientToPortraitPct(
+      e.clientX,
+      e.clientY,
+      svg.getBoundingClientRect(),
+      this.isPitchSvgRotated90(svg)
+    );
     if (this.dragTarget.kind === 'our' && this.currentOur[this.dragTarget.idx]) {
       this.currentOur[this.dragTarget.idx] = pt;
     } else if (this.dragTarget.kind === 'opp' && this.currentOpp[this.dragTarget.idx]) {
@@ -8817,7 +8886,12 @@ class TacticsStudioController {
         if (!this.proDraftAnnotation || !this.proDrawStartPortrait || this.activeBoardOverlaySvg !== overlaySvg) {
           return;
         }
-        const pt = projectProClientToPortraitPct(e.clientX, e.clientY, overlaySvg.getBoundingClientRect());
+        const pt = projectProClientToPortraitPct(
+          e.clientX,
+          e.clientY,
+          overlaySvg.getBoundingClientRect(),
+          this.isPitchSvgRotated90(overlaySvg)
+        );
         this.proDraftAnnotation = {
           ...this.proDraftAnnotation,
           x2: pt.x,

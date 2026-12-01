@@ -7753,14 +7753,6 @@
                 </span>
                 <span id="btnGoogleSignInLabel" class="btn-google-label"><span class="btn-google-primary">الدخول بحساب Google</span> <span class="btn-google-sub">(للعب الجماعي مع الأصدقاء)</span></span>
               </button>
-              <label id="authRememberDeviceLabel" for="chkRememberDevice" class="auth-remember-row">
-                <input id="chkRememberDevice" type="checkbox" class="mech-toggle-input" />
-                <span class="auth-remember-copy">
-                  <strong class="auth-remember-title" data-i18n="login.rememberTitle">تذكر تسجيلي على هذا الجهاز الشخصي الموثوق</strong>
-                  <span class="muted auth-remember-desc" data-i18n="login.rememberDesc">الوضع الافتراضي ينهي الجلسة عند إغلاق المتصفح لحماية خصوصيتك على الأجهزة المشتركة.</span>
-                </span>
-              </label>
-              <div id="authRememberStatusNote" class="auth-remember-status hidden" role="status" aria-live="polite"></div>
               <button id="btnOpenJoinModal" type="button" class="btn-amber hidden" style="width:100%;min-height:48px;">
                 🤝 الانضمام لفريق بكود دعوة
               </button>
@@ -8006,6 +7998,16 @@
 
       <!-- 1. FIFA CARD & PROFILE (CARD-FIRST HIERARCHY: ROYAL CRYSTAL SHIELD + DNA + TRANSPARENCY + SOCIAL + COLLAPSIBLE ADVANCED EDITOR) -->
       <section id="tab-fifa" class="tab-panel hidden">
+        <!-- Direct-UID Personal Card Sync Error Banner with Retry (Obsidian + Gold/Rose accent) -->
+        <div id="myCardErrorBanner" class="card hidden" role="alert" aria-live="assertive" style="margin-bottom:12px;border:1px solid rgba(244,63,94,0.45);background:linear-gradient(135deg,rgba(24,10,16,0.95),rgba(12,12,16,0.96));padding:12px 14px;">
+          <div class="row between" style="gap:10px;flex-wrap:wrap;align-items:center;">
+            <div style="flex:1 1 220px;">
+              <strong style="display:block;font-size:0.84rem;color:#fda4af;margin-bottom:3px;">⚠️ تعذّر مزامنة «بطاقتي» مع السحابة</strong>
+              <div id="myCardErrorMsg" style="font-size:0.78rem;color:#fde68a;line-height:1.5;"></div>
+            </div>
+            <button id="btnRetryMyCard" type="button" class="btn-amber" style="min-height:38px;padding:6px 14px;font-size:0.78rem;white-space:nowrap;">🔄 إعادة المحاولة</button>
+          </div>
+        </div>
         <!-- Skipped First-Entry Onboarding Reminder Banner (shown only if player previously clicked Skip) -->
         <div id="cardOnboardingReminderBanner" class="card-onboarding-reminder hidden">
           <div>
@@ -8303,6 +8305,10 @@
                 <input id="pfWeak" type="text" placeholder="أضعف 3 نقاط" data-i18n-placeholder="fifa.phWeaknesses" />
                 <input id="pfGoal" type="text" placeholder="هدفك الشخصي بالموسم" data-i18n-placeholder="fifa.phSeasonGoal" />
                 <input id="pfAvail" type="text" placeholder="أوقات التوفر" data-i18n-placeholder="fifa.phAvailability" />
+              </div>
+              <div id="profileSaveErrorBox" class="hidden" role="alert" aria-live="assertive" style="padding:10px 12px;border-radius:12px;border:1px solid rgba(244,63,94,0.45);background:rgba(244,63,94,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <span id="profileSaveErrorMsg" style="font-size:0.78rem;color:#fecdd3;line-height:1.45;flex:1 1 200px;"></span>
+                <button id="btnRetrySaveProfile" type="button" class="btn-amber" style="min-height:34px;padding:4px 12px;font-size:0.74rem;white-space:nowrap;">🔄 إعادة المحاولة</button>
               </div>
               <button id="btnSaveProfile" type="submit" class="btn-primary" data-i18n="fifa.saveProfileBtn">حفظ وتحديث البطاقة</button>
             </form>
@@ -9775,29 +9781,18 @@
         <div id="tsQuotaBody"></div>
       </div>
 
-      <!-- Local Offline Cache & Auth Session Privacy Control (Shared-Device Safe Default) -->
+      <!-- Local Offline Cache Control (Persistent Offline Cache Default) -->
       <div id="tsTrustedCacheSection" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border-subtle);">
         <div class="row between" style="margin-bottom:6px;gap:6px;">
-          <strong style="font-size:0.84rem;color:#FEF08A;" data-i18n="settings.authPrivacyTitle">🔐 خصوصية الجلسة على هذا الجهاز</strong>
-          <span id="tsAuthPersistBadge" class="badge" data-i18n="settings.authPersistBadgeOff">جلسة مؤقتة (آمن)</span>
-        </div>
-        <p class="muted" style="font-size:0.72rem;line-height:1.5;margin-bottom:8px;" data-i18n="settings.authPrivacyDesc">
-          افتراضياً ينتهي تسجيل الدخول عند إغلاق المتصفح لحماية حسابك على الأجهزة المشتركة.
-        </p>
-        <button id="btnToggleAuthPersist" type="button" class="icon-btn" style="min-height:40px;font-size:0.75rem;margin-bottom:12px;" data-i18n="settings.authPrivacyEnableBtn">
-          تفعيل تذكّر تسجيل الدخول لهذا الجهاز الشخصي
-        </button>
-
-        <div class="row between" style="margin-bottom:6px;gap:6px;">
-          <strong style="font-size:0.84rem;color:#FEF08A;" data-i18n="settings.cachePrivacyTitle">💾 خصوصية التخزين المحلي على هذا الجهاز</strong>
-          <span id="tsCacheModeBadge" class="badge" data-i18n="settings.cacheBadgeOff">ذاكرة مؤقتة (آمن)</span>
+          <strong style="font-size:0.84rem;color:#FEF08A;" data-i18n="settings.cachePrivacyTitle">💾 التخزين المحلي والعمل بدون إنترنت</strong>
+          <span id="tsCacheModeBadge" class="badge" data-i18n="settings.cacheBadgeOn">تخزين دائم (افتراضي)</span>
         </div>
         <p class="muted" style="font-size:0.73rem;line-height:1.55;margin-bottom:8px;" data-i18n="settings.cachePrivacyDesc">
-          الوضع الافتراضي لا يحفظ بيانات فريقك في IndexedDB أو localStorage لحماية خصوصيتك على الأجهزة المشتركة. فعّل التخزين الدائم فقط على هاتفك أو حاسوبك الشخصي لتقليل القراءات عند ضعف الشبكة.
+          التخزين المحلي الدائم (IndexedDB) مفعّل افتراضياً لتسريع الفتح وتقليل استهلاك قراءات Firestore والعمل عند ضعف الاتصال. يمكنك تعطيله مؤقتاً على الأجهزة المشتركة.
         </p>
         <div class="row" style="gap:8px;flex-wrap:wrap;">
-          <button id="btnToggleTrustedCache" type="button" class="icon-btn" style="min-height:40px;font-size:0.75rem;" data-i18n="settings.cacheEnableBtn">
-            تفعيل التخزين الدائم لهذا الجهاز الشخصي
+          <button id="btnToggleTrustedCache" type="button" class="icon-btn" style="min-height:40px;font-size:0.75rem;" data-i18n="settings.cacheDisableBtn">
+            التبديل إلى وضع الذاكرة المؤقتة (لجهاز مشترك)
           </button>
           <button id="btnReloadForCacheMode" type="button" class="btn-amber hidden" style="min-height:40px;padding:4px 12px;font-size:0.74rem;" data-i18n="settings.reloadCacheBtn">
             🔄 إعادة التحميل لتطبيق التغيير
@@ -10143,8 +10138,8 @@
       <div class="row between" style="margin-bottom:10px;gap:6px;">
         <h3 id="notifModalTitle" style="margin:0;" data-i18n="notif.title">🔔 مركز التنبيهات</h3>
         <div class="row" style="gap:6px;">
-          <button id="btnOpenAdminPushModal" type="button" class="maydan-admin-push-trigger" title="إرسال إشعار للجميع (للمدير)" aria-label="لوحة إرسال الإشعارات للمدير">
-            <span aria-hidden="true">🔐</span>
+          <button id="btnOpenAdminPushModal" type="button" class="maydan-admin-push-trigger hidden" aria-hidden="true" title="إرسال إشعار للجميع (للمدير)" aria-label="لوحة إرسال الإشعارات للمدير">
+            <span aria-hidden="true">📢</span>
             <span id="btnOpenAdminPushLabel">المدير</span>
           </button>
           <button id="btnMarkAllNotifsRead" type="button" class="icon-btn" style="font-size:0.72rem;" data-i18n="notif.markAll">✓ الكل مقروء</button>
@@ -10156,21 +10151,17 @@
     </div>
   </div>
 
-  <!-- ADMIN WEB PUSH & IN-APP BROADCAST MODAL -->
+  <!-- ADMIN WEB PUSH & IN-APP BROADCAST MODAL (Verified Admin Identity Only — No Manual Secret) -->
   <div id="adminPushModal" class="modal-bg hidden" role="dialog" aria-modal="true" aria-labelledby="adminPushModalTitle">
     <div class="card modal-box maydan-admin-push-modal">
       <div class="maydan-admin-push-header">
         <div class="maydan-admin-push-header__text">
           <h3 id="adminPushModalTitle" style="margin:0;font-size:1rem;color:#F2D675;">📢 إرسال إشعار للجميع</h3>
-          <div id="adminPushModalSubtitle" class="muted" style="font-size:0.72rem;margin-top:3px;line-height:1.4;">للمدير فقط — يُحفظ في جرس التطبيق ويُرسل لشاشات الجوال</div>
+          <div id="adminPushModalSubtitle" class="muted" style="font-size:0.72rem;margin-top:3px;line-height:1.4;">المدير الموثّق — يُحفظ في جرس التطبيق ويُرسل تلقائياً لشاشات الجوال</div>
         </div>
         <button id="closeAdminPushModal" type="button" class="icon-btn maydan-admin-push-close" aria-label="إغلاق" data-i18n-aria-label="common.close">✕</button>
       </div>
       <form id="adminPushForm" novalidate>
-        <div class="maydan-admin-push-field">
-          <label id="lblAdminPushSecret" for="adminPushSecret">كلمة سر المدير (ADMIN_PUSH_SECRET)</label>
-          <input id="adminPushSecret" type="password" autocomplete="off" placeholder="أدخل كلمة سر المدير..." required />
-        </div>
         <div class="maydan-admin-push-field">
           <label id="lblAdminPushTitle" for="adminPushTitle">عنوان الإشعار</label>
           <input id="adminPushTitle" type="text" maxlength="120" placeholder="مثال: موعد مباراة اليوم ⚽" required />
@@ -11207,29 +11198,86 @@
       }
 
       let lastPersistOk = true;
+      let myCardRetryCallback = null;
+
+      function formatCloudError(err) {
+        if (window.MaydanBackend && typeof window.MaydanBackend.formatError === 'function') {
+          return window.MaydanBackend.formatError(err, getAppLang());
+        }
+        if (err && err.message && !String(err.message).startsWith('{')) {
+          return String(err.message);
+        }
+        return bi('تعذّر الحفظ على الخادم — يرجى إعادة المحاولة.', 'Could not save to the server — please retry.');
+      }
+
+      function showMyCardError(msg, retryFn) {
+        myCardRetryCallback = typeof retryFn === 'function' ? retryFn : null;
+        const banner = document.getElementById('myCardErrorBanner');
+        const msgEl = document.getElementById('myCardErrorMsg');
+        const retryBtn = document.getElementById('btnRetryMyCard');
+        if (msgEl) msgEl.textContent = msg;
+        if (retryBtn) retryBtn.classList.toggle('hidden', !myCardRetryCallback);
+        if (banner) banner.classList.remove('hidden');
+      }
+
+      function clearMyCardError() {
+        myCardRetryCallback = null;
+        const banner = document.getElementById('myCardErrorBanner');
+        const box = document.getElementById('profileSaveErrorBox');
+        if (banner) banner.classList.add('hidden');
+        if (box) box.classList.add('hidden');
+      }
+
+      const btnRetryMyCardEl = document.getElementById('btnRetryMyCard');
+      if (btnRetryMyCardEl) {
+        btnRetryMyCardEl.addEventListener('click', async () => {
+          if (typeof myCardRetryCallback !== 'function') return;
+          const fn = myCardRetryCallback;
+          btnRetryMyCardEl.disabled = true;
+          try {
+            await fn();
+          } finally {
+            btnRetryMyCardEl.disabled = false;
+          }
+        });
+      }
+      const btnRetrySaveProfileEl = document.getElementById('btnRetrySaveProfile');
+      if (btnRetrySaveProfileEl) {
+        btnRetrySaveProfileEl.addEventListener('click', () => {
+          const form = document.getElementById('profileForm');
+          if (form) form.requestSubmit();
+        });
+      }
+
       async function persistActionChecked(action, payload) {
-        if (isFirebaseMode && window.MaydanBackend) {
+        const shouldUseCloud = Boolean(
+          window.MaydanBackend &&
+          (isFirebaseMode || (isGoogleStandardMode && (action === 'profile' || action === 'displayName' || action === 'photo')))
+        );
+        if (shouldUseCloud) {
           if (!navigator.onLine) {
             lastPersistOk = false;
-            toast('📡 لا يوجد اتصال — تعذّر تأكيد الحفظ السحابي. أعد المحاولة عند عودة الإنترنت.', true);
-            return { ok: false, data: undefined, mode: 'offline' };
+            const offlineMsg = bi(
+              '📡 لا يوجد اتصال بالإنترنت — تعذّر تأكيد الحفظ السحابي. أعد المحاولة عند عودة الاتصال.',
+              '📡 No internet connection — could not confirm cloud save. Please retry when online.'
+            );
+            toast(offlineMsg, true);
+            return { ok: false, data: undefined, mode: 'offline', errorMessage: offlineMsg };
           }
           try {
             const data = await window.MaydanBackend.dispatchAction(action, payload || {}, user || {});
             lastPersistOk = true;
-            return { ok: true, data, mode: 'cloud' };
+            return { ok: true, data, mode: 'cloud', errorMessage: '' };
           } catch (err) {
             lastPersistOk = false;
-            const msg = err && err.message && !err.message.startsWith('{')
-              ? err.message
-              : 'تعذّر حفظ التعديل على الخادم. تحقق من الصلاحيات وحاول مجدداً.';
+            const msg = formatCloudError(err);
             toast(msg, true);
-            return { ok: false, data: undefined, mode: 'error' };
+            return { ok: false, data: undefined, mode: 'error', errorMessage: msg };
           }
         } else {
           saveLocal(db);
           lastPersistOk = true;
-          return { ok: true, data: undefined, mode: 'local' };
+          return { ok: true, data: undefined, mode: 'local', errorMessage: '' };
         }
       }
 
@@ -11657,7 +11705,6 @@
         }
         syncLanguageSwitchersUI(l);
         syncLoginCopy();
-        if (typeof syncLoginRememberDeviceUi === 'function') syncLoginRememberDeviceUi();
         if (db) applyTheme();
         if (db && user) {
           refreshAllViews();
@@ -11787,7 +11834,6 @@
         }
         syncLanguageSwitchersUI(getAppLang());
         syncLoginCopy();
-        if (typeof syncLoginRememberDeviceUi === 'function') syncLoginRememberDeviceUi();
         if (window.MaydanDesign && window.MaydanDesign.tunnelEntrance) {
           window.MaydanDesign.tunnelEntrance.onLoginVisible();
         }
@@ -12886,6 +12932,26 @@
             const { workspace, player } = loadOrInitGoogleStandardWorkspace(fbUser, res.branding);
             db = workspace;
             user = player;
+            const hydratePersonalCardFromCloud = async () => {
+              if (!window.MaydanBackend || typeof window.MaydanBackend.loadOrCreatePersonalCard !== 'function') return;
+              try {
+                const cloudCard = await window.MaydanBackend.loadOrCreatePersonalCard(fbUser);
+                if (seq !== authTransitionSeq || !currentFbUser || currentFbUser.uid !== fbUser.uid || !db || !user) return;
+                Object.assign(user, cloudCard, { id: fbUser.uid, ownerUid: fbUser.uid, role: 'player' });
+                const pIdx = db.players.findIndex(p => p && (p.id === fbUser.uid || p.ownerUid === fbUser.uid));
+                if (pIdx !== -1) db.players[pIdx] = user;
+                else db.players.unshift(user);
+                saveLocal(db);
+                clearMyCardError();
+                if (appStarted) refreshAllViews();
+              } catch (cardErr) {
+                const msg = formatCloudError(cardErr);
+                showMyCardError(msg, hydratePersonalCardFromCloud);
+                toast(msg, true);
+              }
+            };
+            await hydratePersonalCardFromCloud();
+            if (seq !== authTransitionSeq) return;
             startApp();
             presentPrivacyNoticeIfNeeded(Boolean(res.needsPrivacyNotice), () => {
               if (route.openJoinModal) {
@@ -15964,64 +16030,6 @@
         toast(next ? bi('تم تفعيل وضع توفير البيانات والخفة ⚡', 'Data Saver & Lite Mode enabled ⚡') : bi('تم إرجاع المؤثرات الملكية ✨', 'Royal visual effects restored ✨'));
       });
 
-      const chkRememberDeviceEl = document.getElementById('chkRememberDevice');
-      const authRememberStatusNoteEl = document.getElementById('authRememberStatusNote');
-
-      function syncLoginRememberDeviceUi(applyResult) {
-        const bk = window.MaydanBackend;
-        const en = loginLang === 'en';
-        const effectiveRes = applyResult || (bk && typeof bk.getLastAuthPersistenceResult === 'function' ? bk.getLastAuthPersistenceResult() : null);
-        const enabled = effectiveRes
-          ? Boolean(effectiveRes.enabled)
-          : (bk && typeof bk.isTrustedDeviceAuthEnabled === 'function' ? bk.isTrustedDeviceAuthEnabled() : false);
-        if (chkRememberDeviceEl) {
-          chkRememberDeviceEl.checked = enabled;
-        }
-        if (authRememberStatusNoteEl) {
-          if (effectiveRes && (effectiveRes.fellBackToSession || !effectiveRes.applied || effectiveRes.warningMessageAr)) {
-            authRememberStatusNoteEl.textContent = (en && effectiveRes.warningMessageEn)
-              ? effectiveRes.warningMessageEn
-              : (effectiveRes.warningMessageAr || (en
-                ? 'Browser storage is restricted — active mode is session-only.'
-                : 'المتصفح يقيّد الحفظ الدائم — تم تفعيل الجلسة المؤقتة الآمنة.'));
-            authRememberStatusNoteEl.className = 'auth-remember-status is-warn';
-          } else if (enabled) {
-            authRememberStatusNoteEl.textContent = en
-              ? 'Active: Your Google session will stay signed in on this personal device until you sign out.'
-              : 'مفعّل: سيبقى دخولك محفوظاً على هذا الجهاز الشخصي حتى تضغط تسجيل الخروج.';
-            authRememberStatusNoteEl.className = 'auth-remember-status';
-          } else if (applyResult) {
-            authRememberStatusNoteEl.textContent = en
-              ? 'Safe session mode: Your login clears automatically when the browser closes.'
-              : 'وضع الجلسة المؤقتة الآمن: ينتهي تسجيل دخولك تلقائياً عند إغلاق المتصفح.';
-            authRememberStatusNoteEl.className = 'auth-remember-status is-safe';
-          } else {
-            authRememberStatusNoteEl.textContent = '';
-            authRememberStatusNoteEl.className = 'auth-remember-status hidden';
-          }
-        }
-      }
-
-      if (chkRememberDeviceEl) {
-        syncLoginRememberDeviceUi();
-        chkRememberDeviceEl.addEventListener('change', async () => {
-          const bk = window.MaydanBackend;
-          if (!bk || typeof bk.applyAuthPersistencePreference !== 'function') return;
-          const desired = Boolean(chkRememberDeviceEl.checked);
-          chkRememberDeviceEl.disabled = true;
-          try {
-            const applied = await bk.applyAuthPersistencePreference(desired);
-            syncLoginRememberDeviceUi(applied);
-            if (applied.fellBackToSession || !applied.applied) {
-              const en = isAppEn();
-              toast((en && applied.warningMessageEn) ? applied.warningMessageEn : trErr(applied.warningMessageAr || bi('تم التراجع للجلسة المؤقتة بسبب قيود المتصفح.', 'Reverted to temporary session due to browser storage limits.')), true);
-            }
-          } finally {
-            chkRememberDeviceEl.disabled = false;
-          }
-        });
-      }
-
       let googleSignInInFlight = false;
 
       function showGoogleAuthError(msg) {
@@ -16060,25 +16068,6 @@
           statusBox.textContent = '';
         }
         try {
-          if (chkRememberDeviceEl && typeof window.MaydanBackend.applyAuthPersistencePreference === 'function') {
-            const desired = Boolean(chkRememberDeviceEl.checked);
-            const curMode = typeof window.MaydanBackend.getAuthPersistenceMode === 'function'
-              ? window.MaydanBackend.getAuthPersistenceMode()
-              : null;
-            const needsApply = (desired && curMode !== 'local') || (!desired && curMode !== 'session');
-            if (needsApply) {
-              try {
-                const applied = await window.MaydanBackend.applyAuthPersistencePreference(desired);
-                syncLoginRememberDeviceUi(applied);
-                if (applied.fellBackToSession || !applied.applied) {
-                  const en = isAppEn();
-                  toast((en && applied.warningMessageEn) ? applied.warningMessageEn : trErr(applied.warningMessageAr || bi('تعذّر حفظ التذكّر — سيتم الدخول بجلسة مؤقتة.', 'Could not save Remember Me — signing in with a temporary session.')), true);
-                }
-              } catch (persistErr) {
-                console.warn('Auth persistence preference apply failed before popup sign-in:', persistErr);
-              }
-            }
-          }
           toast(bi('جاري فتح نافذة تسجيل دخول Google...', 'Opening Google Sign-In popup...'));
           await window.MaydanBackend.signInWithGoogle();
         } catch (err) {
@@ -17259,8 +17248,50 @@
           up.stats6 = liveStats6;
         }
         const prevStats6BeforeSave = user.stats6 || (prevMetaForSave && prevMetaForSave.stats6) || null;
-        const res = await persistActionChecked('profile', up);
-        if (!res.ok) return;
+        // Optimistic UI: clone previous state for guaranteed rollback if cloud write fails
+        const prevUserSnapshot = JSON.parse(JSON.stringify(user));
+        const pIdx = db.players.findIndex(p => p && p.id === user.id);
+        const saveBtn = document.getElementById('btnSaveProfile');
+        clearMyCardError();
+        if (saveBtn) {
+          saveBtn.disabled = true;
+          saveBtn.setAttribute('aria-busy', 'true');
+        }
+
+        // Apply optimistic update immediately so card reflects changes without lag
+        Object.assign(user, up);
+        if (pIdx !== -1) db.players[pIdx] = user;
+        syncAfterPlayerNameOrProfileUpdate();
+
+        let res;
+        try {
+          res = await persistActionChecked('profile', up);
+        } finally {
+          if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.removeAttribute('aria-busy');
+          }
+        }
+
+        if (!res.ok) {
+          // Strict rollback on write failure + root-cause error with Retry button
+          Object.keys(user).forEach(k => { if (!(k in prevUserSnapshot)) delete user[k]; });
+          Object.assign(user, prevUserSnapshot);
+          if (pIdx !== -1) db.players[pIdx] = user;
+          syncAfterPlayerNameOrProfileUpdate();
+          const errMsg = res.errorMessage || bi('تعذّر حفظ تعديلات البطاقة — أعد المحاولة.', 'Could not save card changes — please retry.');
+          const saveErrBox = document.getElementById('profileSaveErrorBox');
+          const saveErrMsg = document.getElementById('profileSaveErrorMsg');
+          if (saveErrMsg) saveErrMsg.textContent = errMsg;
+          if (saveErrBox) saveErrBox.classList.remove('hidden');
+          showMyCardError(errMsg, () => {
+            const form = document.getElementById('profileForm');
+            if (form) form.requestSubmit();
+          });
+          return;
+        }
+
+        clearMyCardError();
         if (!isLocked && rat) {
           rat.savePlayerRatingMeta(user.id, {
             stats6: liveStats6,
@@ -17280,9 +17311,6 @@
             }
           }
         }
-        Object.assign(user, up);
-        const idx = db.players.findIndex(p => p.id === user.id);
-        if (idx !== -1) db.players[idx] = user;
         if (!isFirebaseMode) saveLocal(db);
         if (!isLocked && rat) {
           const afterR = getRealisticRatingForPlayer(user);
@@ -18002,18 +18030,27 @@
       async function setAttend(st) {
         const matchDate = (db.pitchSession && db.pitchSession.matchDate) || new Date().toISOString().slice(0, 10);
         const a = { playerId: user.id, ownerUid: user.ownerUid || user.id, playerName: user.name, date: matchDate, type: 'مباراة', status: st };
-        const res = await persistActionChecked('attendance', a);
-        if (!res.ok) return;
-        if (!isFirebaseMode) {
-          db.attendance = (db.attendance || []).filter(x => !(x && (x.playerId === user.id || x.ownerUid === a.ownerUid) && x.date === matchDate));
-          db.attendance.push(a);
-          saveLocal(db);
-        }
+        // Optimistic UI with automatic Rollback on failure
+        const prevAttendance = (db.attendance || []).map(x => (x ? { ...x } : x));
+        db.attendance = (db.attendance || []).filter(x => !(x && (x.playerId === user.id || x.ownerUid === a.ownerUid) && x.date === matchDate));
+        db.attendance.push(a);
         renderAttendance();
         renderPreMatch();
         renderTeamHub();
         renderFifaAndProfile();
         renderNextActionCard();
+
+        const res = await persistActionChecked('attendance', a);
+        if (!res.ok) {
+          db.attendance = prevAttendance;
+          renderAttendance();
+          renderPreMatch();
+          renderTeamHub();
+          renderFifaAndProfile();
+          renderNextActionCard();
+          return;
+        }
+        if (!isFirebaseMode) saveLocal(db);
         toast(bi(`تم تسجيل حضورك: ${st} ${res.mode === 'cloud' ? '(سحابي ✓)' : '(محلي ✓)'}`, `Attendance saved: ${trAttend(st)} ${res.mode === 'cloud' ? '(Cloud ✓)' : '(Local ✓)'}`));
       }
       document.getElementById('btnAttendYes').addEventListener('click', () => setAttend('جاي'));
@@ -18644,6 +18681,7 @@
             publishedAtMs: Date.now()
           };
           if (isFirebaseMode) {
+            const prevFullTactics = db.tactics ? JSON.parse(JSON.stringify(db.tactics)) : null;
             const prevTac = db.tactics ? {
               formation: db.tactics.formation || '2-2-1',
               slots: db.tactics.slots || {},
@@ -18651,13 +18689,16 @@
               ...(db.tactics.publishedByName ? { publishedByName: db.tactics.publishedByName } : {}),
               ...(db.tactics.publishedAtMs ? { publishedAtMs: db.tactics.publishedAtMs } : {})
             } : null;
+            // Optimistic UI update with guaranteed Rollback on cloud failure
+            db.tactics = { ...payload, previousSnapshot: prevTac };
+            renderTacticsMultiplayerBar();
             const res = await persistActionChecked('tactics', payload);
             if (res.ok) {
-              db.tactics = { ...payload, previousSnapshot: prevTac };
-              renderTacticsMultiplayerBar();
               toast(bi('تم حفظ ونشر التشكيلة الرسمية 📢', 'Official lineup saved & published 📢'));
               return true;
             }
+            db.tactics = prevFullTactics || { formation: '2-2-1', slots: {} };
+            renderTacticsMultiplayerBar();
             return false;
           } else {
             const prevSnap = db.tactics ? {
@@ -19030,30 +19071,19 @@
         }
 
         renderQuotaEstimator();
-        // Sync Auth Session Persistence, Trusted-Device Cache & Permanent Account Deletion UI
-        const authBadge = document.getElementById('tsAuthPersistBadge');
-        const authBtn = document.getElementById('btnToggleAuthPersist');
-        const authTrusted = (bk && typeof bk.isTrustedDeviceAuthEnabled === 'function') ? bk.isTrustedDeviceAuthEnabled() : false;
-        if (authBadge) {
-          authBadge.textContent = authTrusted ? bi('جهاز شخصي (تذكّر الدخول)', 'Personal Device (Remember Me)') : bi('جلسة مؤقتة (آمن)', 'Temporary Session (Safe)');
-        }
-        if (authBtn) {
-          authBtn.textContent = authTrusted
-            ? bi('العودة لوضع الجلسة المؤقتة (إلغاء تذكّر الدخول)', 'Switch back to Temporary Session (disable Remember Me)')
-            : bi('تفعيل تذكّر تسجيل الدخول لهذا الجهاز الشخصي', 'Enable Remember Me for this personal device');
-        }
+        // Sync Offline Cache & Permanent Account Deletion UI (Persistent Cache Default)
         const cacheBadge = document.getElementById('tsCacheModeBadge');
         const cacheBtn = document.getElementById('btnToggleTrustedCache');
         const cacheReloadBtn = document.getElementById('btnReloadForCacheMode');
         const cacheNote = document.getElementById('tsCacheStatusNote');
-        const trustedPref = (bk && typeof bk.isTrustedDeviceCacheEnabled === 'function') ? bk.isTrustedDeviceCacheEnabled() : false;
+        const trustedPref = (bk && typeof bk.isTrustedDeviceCacheEnabled === 'function') ? bk.isTrustedDeviceCacheEnabled() : true;
         if (cacheBadge) {
-          cacheBadge.textContent = trustedPref ? bi('تخزين دائم (جهاز شخصي)', 'Persistent Cache (Personal Device)') : bi('ذاكرة مؤقتة (آمن)', 'Memory-Only Cache (Safe)');
+          cacheBadge.textContent = trustedPref ? bi('تخزين دائم (افتراضي)', 'Persistent Cache (Default)') : bi('ذاكرة مؤقتة (جهاز مشترك)', 'Memory-Only Cache (Shared Device)');
         }
         if (cacheBtn) {
           cacheBtn.textContent = trustedPref
-            ? bi('العودة لوضع الذاكرة المؤقتة الآمن (إلغاء التخزين الدائم)', 'Switch back to Safe Memory Cache (disable persistent storage)')
-            : bi('تفعيل التخزين الدائم لهذا الجهاز الشخصي', 'Enable Persistent Offline Cache for this personal device');
+            ? bi('التبديل إلى وضع الذاكرة المؤقتة (لجهاز مشترك)', 'Switch to Memory-Only Cache (Shared Device)')
+            : bi('إعادة تفعيل التخزين الدائم (افتراضي)', 'Re-enable Persistent Offline Cache (Default)');
         }
         if (cacheReloadBtn) cacheReloadBtn.classList.add('hidden');
         if (cacheNote) {
@@ -19316,36 +19346,7 @@
         });
       }
 
-      // Auth Session Persistence Toggle Handler (Shared-Device Safe Default)
-      const btnToggleAuthPersist = document.getElementById('btnToggleAuthPersist');
-      if (btnToggleAuthPersist) {
-        btnToggleAuthPersist.addEventListener('click', async () => {
-          const bk = window.MaydanBackend;
-          if (!bk || typeof bk.applyAuthPersistencePreference !== 'function') return;
-          const nextVal = !bk.isTrustedDeviceAuthEnabled();
-          btnToggleAuthPersist.disabled = true;
-          try {
-            const applied = await bk.applyAuthPersistencePreference(nextVal);
-            const authBadge = document.getElementById('tsAuthPersistBadge');
-            if (authBadge) authBadge.textContent = applied.enabled ? bi('جهاز شخصي (تذكّر الدخول)', 'Personal Device (Remember Me)') : bi('جلسة مؤقتة (آمن)', 'Temporary Session (Safe)');
-            btnToggleAuthPersist.textContent = applied.enabled
-              ? bi('العودة لوضع الجلسة المؤقتة (إلغاء تذكّر الدخول)', 'Switch back to Temporary Session (disable Remember Me)')
-              : bi('تفعيل تذكّر تسجيل الدخول لهذا الجهاز الشخصي', 'Enable Remember Me for this personal device');
-            syncLoginRememberDeviceUi(applied);
-            if (applied.fellBackToSession || !applied.applied) {
-              toast((isAppEn() && applied.warningMessageEn) ? applied.warningMessageEn : trErr(applied.warningMessageAr || bi('تعذّر تفعيل تذكّر الدخول بسبب قيود المتصفح — تم الإبقاء على الجلسة المؤقتة الآمنة.', 'Could not enable Remember Me due to browser limits — keeping safe temporary session.')), true);
-            } else {
-              toast(applied.enabled
-                ? bi('تم تفعيل تذكّر تسجيل الدخول لهذا الجهاز الشخصي ✓', 'Remember Me enabled for this personal device ✓')
-                : bi('تم التبديل لوضع الجلسة المؤقتة الآمن (ينتهي الدخول بإغلاق المتصفح) ✓', 'Switched to Safe Temporary Session (clears when browser closes) ✓'));
-            }
-          } finally {
-            btnToggleAuthPersist.disabled = false;
-          }
-        });
-      }
-
-      // Trusted Personal Device Cache Preference Handler (with Honest IndexedDB Teardown)
+      // Offline Cache Preference Handler (Persistent IndexedDB Default, Optional Shared-Device Teardown)
       const btnToggleTrustedCache = document.getElementById('btnToggleTrustedCache');
       const btnReloadForCacheMode = document.getElementById('btnReloadForCacheMode');
       if (btnToggleTrustedCache) {

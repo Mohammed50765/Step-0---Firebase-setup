@@ -75,13 +75,21 @@ function initPrivacySafeDb(mode: FirestoreCacheMode): Firestore {
           firebaseConfig.firestoreDatabaseId
         );
       } catch {
-        return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+        try {
+          return initializeFirestore(
+            app,
+            {
+              localCache: memoryLocalCache(),
+            },
+            firebaseConfig.firestoreDatabaseId
+          );
+        } catch {
+          return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+        }
       }
     }
   }
 
-  // Shared-device safe default: strictly in-memory cache so zero team/player/health
-  // documents persist to IndexedDB across sessions or accounts.
   try {
     return initializeFirestore(
       app,
@@ -308,6 +316,7 @@ export enum OperationType {
 
 export interface FirestoreErrorInfo {
   error: string;
+  code?: string;
   operationType: OperationType;
   path: string | null;
   authInfo: {
@@ -323,13 +332,47 @@ export interface FirestoreErrorInfo {
   };
 }
 
+export function extractFirestoreErrorCode(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error && typeof (error as { code?: unknown }).code === 'string') {
+    const raw = String((error as { code: string }).code).trim();
+    if (raw) return raw;
+  }
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  const lower = msg.toLowerCase();
+  if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
+    return 'permission-denied';
+  }
+  if (lower.includes('unavailable') || lower.includes('offline') || lower.includes('failed to fetch')) {
+    return 'unavailable';
+  }
+  if (lower.includes('failed-precondition') || lower.includes('requires an index')) {
+    return 'failed-precondition';
+  }
+  if (lower.includes('resource-exhausted') || lower.includes('quota')) {
+    return 'resource-exhausted';
+  }
+  if (lower.includes('unauthenticated')) {
+    return 'unauthenticated';
+  }
+  if (lower.includes('not-found') || lower.includes('no document to update')) {
+    return 'not-found';
+  }
+  if (lower.includes('invalid-argument')) {
+    return 'invalid-argument';
+  }
+  return 'unknown';
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
 ): never {
+  const code = extractFirestoreErrorCode(error);
+  const rawMessage = error instanceof Error ? error.message : String(error);
   const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    error: rawMessage,
+    code,
     authInfo: {
       userId: auth.currentUser?.uid ?? null,
       email: auth.currentUser?.email ?? null,
@@ -346,7 +389,17 @@ export function handleFirestoreError(
     path,
   };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  const wrapped = new Error(JSON.stringify(errInfo)) as Error & {
+    code?: string;
+    operationType?: OperationType;
+    path?: string | null;
+    rawMessage?: string;
+  };
+  wrapped.code = code;
+  wrapped.operationType = operationType;
+  wrapped.path = path;
+  wrapped.rawMessage = rawMessage;
+  throw wrapped;
 }
 
 export async function diagnoseConnection(): Promise<ConnectionDiagnosticResult> {

@@ -1,15 +1,13 @@
 /**
- * ميدان 6v6 — Privacy-Safe Local Cache, Auth Persistence, App Check & Account Cleanup Helpers
+ * ميدان 6v6 — Local Cache, Automatic Auth Persistence, App Check & Account Cleanup Helpers
  *
- * Security & Shared-Device Privacy Policy:
- * - Default Auth persistence is `browserSessionPersistence` (tab/session-only) so closing
- *   the browser on a shared device never leaves the account signed in. Users can opt in to
- *   `browserLocalPersistence` only on a trusted personal device.
- * - Default Firestore local cache mode is `memoryLocalCache()` and team snapshots stay
- *   strictly in `sessionStorage` so zero team/player/health records persist to disk or
- *   IndexedDB on shared/borrowed devices.
- * - Opt-in `persistentLocalCache()` & `localStorage` snapshot caching activate ONLY when
- *   the user explicitly marks the current device as a trusted personal device.
+ * Persistence & Offline-First Policy:
+ * - Automatic Auth persistence defaults to `browserLocalPersistence` (with `indexedDBLocalPersistence`
+ *   fallback, and `browserSessionPersistence` fallback only if local storage is blocked) so users stay
+ *   signed in seamlessly across app restarts without any manual toggle.
+ * - Default Firestore local cache mode is `persistentLocalCache` (multi-tab IndexedDB) and team
+ *   snapshots use `localStorage` for instant offline-capable loads and minimal Firestore reads,
+ *   unless explicitly switched to memory-only mode (`'false'`).
  * - On sign-out or account switch, `scrubAllAccountLocalCaches()` performs targeted cleanup
  *   of sensitive user/team keys while keeping non-sensitive display/UI preferences intact.
  */
@@ -200,21 +198,23 @@ function getDefaultSessionStorage(): StorageLikeFull | null {
 }
 
 /**
- * Returns true ONLY if the user has explicitly opted in to persistent local caching
- * on this personal device. Defaults safely to false (memory-only).
+ * Returns true by default (persistent multi-tab IndexedDB cache enabled) unless the user
+ * explicitly opted out (`'false'`) or storage is unavailable.
  */
 export function isTrustedDeviceCacheEnabled(storage?: StorageLikeReader | null): boolean {
   const store = storage === undefined ? getDefaultLocalStorage() : storage;
-  if (!store) return false;
+  if (!store) return true;
   try {
-    return store.getItem(TRUSTED_DEVICE_CACHE_PREF_KEY) === 'true';
+    return store.getItem(TRUSTED_DEVICE_CACHE_PREF_KEY) !== 'false';
   } catch {
-    return false;
+    return true;
   }
 }
 
 /**
  * Decides the Firestore localCache mode BEFORE initializeFirestore() is called.
+ * Defaults to `'persistent'` (persistentLocalCache with persistentMultipleTabManager)
+ * unless explicitly disabled (`'false'`).
  */
 export function resolveFirestoreCacheMode(storage?: StorageLikeReader | null): FirestoreCacheMode {
   return isTrustedDeviceCacheEnabled(storage) ? 'persistent' : 'memory';
@@ -222,24 +222,24 @@ export function resolveFirestoreCacheMode(storage?: StorageLikeReader | null): F
 
 /**
  * Decides where team snapshot caches are stored:
- * - 'session' (sessionStorage) in default shared-device safe mode so zero team data persists on disk.
- * - 'local' (localStorage) ONLY when the user explicitly opted into trusted personal device caching.
+ * - `'local'` (localStorage) by default for fast offline-ready hydration.
+ * - `'session'` (sessionStorage) only when persistent caching is explicitly disabled.
  */
 export function resolveSnapshotCacheTarget(storage?: StorageLikeReader | null): SnapshotCacheTarget {
   return isTrustedDeviceCacheEnabled(storage) ? 'local' : 'session';
 }
 
 /**
- * Returns true ONLY if the user explicitly chose "Remember sign-in on this personal device".
- * Defaults strictly to false (browserSessionPersistence) for shared-device privacy.
+ * Automatic session persistence is enabled by default across reloads (`browserLocalPersistence`
+ * with `indexedDBLocalPersistence` fallback). Returns false only if explicitly set to `'false'`.
  */
 export function isTrustedDeviceAuthEnabled(storage?: StorageLikeReader | null): boolean {
   const store = storage === undefined ? getDefaultLocalStorage() : storage;
-  if (!store) return false;
+  if (!store) return true;
   try {
-    return store.getItem(TRUSTED_DEVICE_AUTH_PREF_KEY) === 'true';
+    return store.getItem(TRUSTED_DEVICE_AUTH_PREF_KEY) !== 'false';
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -299,15 +299,15 @@ export function setTrustedDeviceAuthPreference(
       }
       return { enabled: true, mode: 'local', persisted: true };
     } else {
-      store.removeItem(TRUSTED_DEVICE_AUTH_PREF_KEY);
+      store.setItem(TRUSTED_DEVICE_AUTH_PREF_KEY, 'false');
       if (typeof store.getItem === 'function') {
-        const stillEnabled = store.getItem(TRUSTED_DEVICE_AUTH_PREF_KEY) === 'true';
-        if (stillEnabled) {
+        const verifiedOff = store.getItem(TRUSTED_DEVICE_AUTH_PREF_KEY) === 'false';
+        if (!verifiedOff) {
           return {
             enabled: true,
             mode: 'local',
             persisted: false,
-            storageError: 'storage_remove_unverified',
+            storageError: 'storage_write_unverified',
           };
         }
       }
@@ -475,38 +475,67 @@ export async function bootAuthPersistence(
   applyLayer: (layer: AuthPersistenceLayer) => Promise<void>,
   storage?: (StorageLikeWriter & Partial<StorageLikeReader>) | null
 ): Promise<AuthPersistenceApplyResult> {
-  const reader: StorageLikeReader | null | undefined =
-    storage === undefined
-      ? undefined
-      : storage && typeof storage.getItem === 'function'
-        ? { getItem: (k: string) => storage.getItem!(k) }
-        : null;
-  const preferredLocal = isTrustedDeviceAuthEnabled(reader);
-  return orchestrateAuthPersistencePreference(preferredLocal, applyLayer, storage);
+  let lastErrCode = '';
+  for (const layer of ['browserLocal', 'indexedDBLocal'] as const) {
+    try {
+      await applyLayer(layer);
+      setTrustedDeviceAuthPreference(true, storage);
+      return {
+        enabled: true,
+        mode: 'local',
+        requestedMode: 'local',
+        persisted: true,
+        applied: true,
+        fellBackToSession: false,
+        layer,
+      };
+    } catch (err) {
+      lastErrCode = extractPersistenceErrorCode(err);
+    }
+  }
+
+  setTrustedDeviceAuthPreference(false, storage);
+  let sessionApplied = false;
+  try {
+    await applyLayer('browserSession');
+    sessionApplied = true;
+  } catch (err) {
+    lastErrCode = lastErrCode || extractPersistenceErrorCode(err);
+  }
+  return {
+    enabled: false,
+    mode: 'session',
+    requestedMode: 'local',
+    persisted: false,
+    applied: sessionApplied,
+    fellBackToSession: true,
+    ...(sessionApplied ? { layer: 'browserSession' as const } : {}),
+    errorCode: lastErrCode || 'persistence_local_unavailable',
+    warningMessageAr:
+      'تعذّر تفعيل استمرارية الجلسة المحلية في هذا المتصفح، لذا تم التحويل تلقائياً إلى وضع الجلسة المؤقتة.',
+    warningMessageEn:
+      'Local session persistence is unavailable in this browser, so temporary session persistence was used.',
+  };
 }
 
 /**
- * Saves the trusted-device persistent cache preference.
- * Note: Changing Firestore's localCache mode requires a clean reload (and IndexedDB cleanup
- * requires terminating Firestore cleanly when no other tabs hold an open lock).
+ * Saves the persistent Firestore cache preference (`'true'` or explicit `'false'`).
+ * Note: Changing Firestore's localCache mode requires a clean reload.
  */
 export function setTrustedDeviceCachePreference(
   enabled: boolean,
   storage?: StorageLikeWriter | null
 ): { enabled: boolean; requiresReload: boolean } {
+  const wantEnabled = Boolean(enabled);
   const store = storage === undefined ? getDefaultLocalStorage() : storage;
   if (store) {
     try {
-      if (enabled) {
-        store.setItem(TRUSTED_DEVICE_CACHE_PREF_KEY, 'true');
-      } else {
-        store.removeItem(TRUSTED_DEVICE_CACHE_PREF_KEY);
-      }
+      store.setItem(TRUSTED_DEVICE_CACHE_PREF_KEY, wantEnabled ? 'true' : 'false');
     } catch {
       // Ignore storage write errors in restricted contexts
     }
   }
-  return { enabled: Boolean(enabled), requiresReload: true };
+  return { enabled: wantEnabled, requiresReload: true };
 }
 
 /**
@@ -862,4 +891,128 @@ export function planTeamAccountCleanup(
   }
   return 'leave_active_member';
 }
+
+/**
+ * Converts a Firestore/network/validation error (including JSON payloads thrown by
+ * `handleFirestoreError`) into a clear, actionable user-facing message that preserves the
+ * root cause instead of masking it with a generic "try again" string.
+ */
+export function formatFirestoreUserError(err: unknown, lang: 'ar' | 'en' = 'ar'): string {
+  const isEn = lang === 'en';
+  let code = '';
+  let rawMessage = '';
+  let path = '';
+
+  if (err && typeof err === 'object') {
+    const obj = err as { code?: unknown; message?: unknown; rawMessage?: unknown; path?: unknown };
+    if (typeof obj.code === 'string') code = obj.code.trim().toLowerCase();
+    if (typeof obj.rawMessage === 'string') rawMessage = obj.rawMessage.trim();
+    if (typeof obj.path === 'string') path = obj.path.trim();
+    if (!rawMessage && typeof obj.message === 'string') rawMessage = obj.message.trim();
+  } else if (typeof err === 'string') {
+    rawMessage = err.trim();
+  }
+
+  // Unwrap JSON error envelopes produced by handleFirestoreError()
+  if (rawMessage.startsWith('{') && rawMessage.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(rawMessage) as {
+        error?: unknown;
+        code?: unknown;
+        path?: unknown;
+      };
+      if (typeof parsed.code === 'string' && !code) {
+        code = parsed.code.trim().toLowerCase();
+      }
+      if (typeof parsed.path === 'string' && !path) {
+        path = parsed.path.trim();
+      }
+      if (typeof parsed.error === 'string' && parsed.error.trim()) {
+        rawMessage = parsed.error.trim();
+      }
+    } catch {
+      // Keep original rawMessage if not valid JSON
+    }
+  }
+
+  const normalizedCode = code.replace(/^firestore\//, '');
+  const lower = rawMessage.toLowerCase();
+  const pathSuffix = path ? ` (${path})` : '';
+
+  if (
+    normalizedCode === 'permission-denied' ||
+    lower.includes('missing or insufficient permissions') ||
+    lower.includes('permission_denied')
+  ) {
+    return isEn
+      ? `Cloud access denied (permission-denied)${pathSuffix}. Please verify your signed-in account and permissions.`
+      : `تم رفض الصلاحية في السحابة (permission-denied)${pathSuffix}. تحقق من حسابك المسجّل وصلاحيات الوصول.`;
+  }
+
+  if (
+    normalizedCode === 'unauthenticated' ||
+    lower.includes('unauthenticated') ||
+    lower.includes('auth/user-token-expired')
+  ) {
+    return isEn
+      ? 'Your sign-in session expired (unauthenticated). Please sign in again with Google.'
+      : 'انتهت صلاحية جلسة الدخول (unauthenticated). يرجى تسجيل الدخول بحساب جوجل مرة أخرى.';
+  }
+
+  if (
+    normalizedCode === 'unavailable' ||
+    normalizedCode === 'deadline-exceeded' ||
+    lower.includes('client is offline') ||
+    lower.includes('failed to fetch') ||
+    lower.includes('network')
+  ) {
+    return isEn
+      ? 'Unable to reach the cloud database (unavailable / offline). Check your internet connection and retry.'
+      : 'تعذّر الاتصال بقاعدة البيانات السحابية (unavailable / غير متصل). تحقق من الإنترنت وأعد المحاولة.';
+  }
+
+  if (
+    normalizedCode === 'failed-precondition' ||
+    lower.includes('requires an index') ||
+    lower.includes('failed-precondition')
+  ) {
+    return isEn
+      ? `Database precondition or index required (failed-precondition)${pathSuffix}. Please retry shortly.`
+      : `يتطلب الاستعلام شرطاً أو فهرساً في قاعدة البيانات (failed-precondition)${pathSuffix}. يرجى المحاولة بعد قليل.`;
+  }
+
+  if (
+    normalizedCode === 'resource-exhausted' ||
+    lower.includes('quota') ||
+    lower.includes('resource exhausted')
+  ) {
+    return isEn
+      ? 'Cloud database daily quota exceeded (resource-exhausted). Please try again later.'
+      : 'تم تجاوز الحصة اليومية لقاعدة البيانات السحابية (resource-exhausted). يرجى المحاولة لاحقاً.';
+  }
+
+  if (normalizedCode === 'invalid-argument' || lower.includes('invalid-argument')) {
+    return isEn
+      ? `Invalid data sent to the cloud (invalid-argument)${pathSuffix}. Check your input values and retry.`
+      : `البيانات المرسلة غير صالحة (invalid-argument)${pathSuffix}. راجع الحقول المدخلة وحاول مجدداً.`;
+  }
+
+  if (normalizedCode === 'not-found' || lower.includes('no document to update')) {
+    return isEn
+      ? `Requested cloud record was not found (not-found)${pathSuffix}. Reload and try again.`
+      : `لم يتم العثور على السجل المطلوب في السحابة (not-found)${pathSuffix}. حدّث الصفحة وحاول مجدداً.`;
+  }
+
+  if (rawMessage) {
+    const codeTag = normalizedCode ? ` (${normalizedCode})` : '';
+    return isEn
+      ? `Cloud operation failed${codeTag}: ${rawMessage}`
+      : `فشلت العملية السحابية${codeTag}: ${rawMessage}`;
+  }
+
+  return isEn
+    ? 'Unexpected cloud error occurred. Please check your connection and retry.'
+    : 'حدث خطأ غير متوقع في الاتصال بالسحابة. تحقق من الاتصال وأعد المحاولة.';
+}
+
 

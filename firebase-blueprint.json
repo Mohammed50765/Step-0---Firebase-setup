@@ -114,7 +114,7 @@
         "weak3Points": { "type": "string", "maxLength": 200 },
         "seasonGoal": { "type": "string", "maxLength": 200 },
         "availability": { "type": "string", "maxLength": 120 },
-        "availableStatus": { "type": "string", "enum": ["available", "unavailable"] },
+        "availableStatus": { "type": "string", "enum": ["available", "unavailable", "متاح", "غير متاح"] },
         "roleModelStarId": { "type": "string", "pattern": "^[a-z0-9_]*$", "maxLength": 40 },
         "referredBy": { "type": "string", "pattern": "^(REF-[A-Z0-9]{4,16})?$", "maxLength": 32 },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -582,7 +582,7 @@
         "top3Strengths": { "type": "string", "maxLength": 200 },
         "weak3Points": { "type": "string", "maxLength": 200 },
         "seasonGoal": { "type": "string", "maxLength": 200 },
-        "availableStatus": { "type": "string", "enum": ["متاح", "غير متاح"] },
+        "availableStatus": { "type": "string", "enum": ["available", "unavailable", "متاح", "غير متاح"] },
         "roleModelStarId": { "type": "string", "pattern": "^[a-z0-9_]*$", "maxLength": 40 },
         "joinedAtMs": { "type": "number" },
         "updatedAtMs": { "type": "number" },
@@ -736,6 +736,42 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "uid", "endpoint", "keys", "lang", "active", "createdAtMs", "updatedAtMs", "createdAt", "updatedAt"]
+    },
+    "PersonalCard": {
+      "title": "PersonalCard",
+      "description": "Owner-only personal player card under /users/{uid}/personalCard/profile keyed directly by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "jersey": { "type": "number" },
+        "age": { "type": "number" },
+        "height": { "type": "number" },
+        "weight": { "type": "number" },
+        "foot": { "type": "string", "enum": ["يمين", "يسار", "كلتاهما"] },
+        "primaryPos": { "type": "string", "enum": ["حارس مرمى", "مدافع", "لاعب وسط", "جناح", "مهاجم"] },
+        "secondaryPos": { "type": "string", "enum": ["لا يوجد", "حارس مرمى", "مدافع", "لاعب وسط", "جناح", "مهاجم"] },
+        "position6v6": { "type": "string", "maxLength": 32 },
+        "tacticalRoleId": { "type": "string", "maxLength": 64 },
+        "photo": { "type": "string", "maxLength": 250000 },
+        "hasPhoto": { "type": "boolean" },
+        "photoZoom": { "type": "number" },
+        "photoY": { "type": "number" },
+        "skills": { "type": "object" },
+        "stats6": { "type": "object" },
+        "roleOverride": { "type": "string", "enum": ["", "ST", "CAM_WINGER", "CM", "DEF_CB", "GK"] },
+        "top3Strengths": { "type": "string", "maxLength": 200 },
+        "weak3Points": { "type": "string", "maxLength": 200 },
+        "seasonGoal": { "type": "string", "maxLength": 200 },
+        "availability": { "type": "string", "maxLength": 120 },
+        "availableStatus": { "type": "string", "enum": ["available", "unavailable", "متاح", "غير متاح"] },
+        "roleModelStarId": { "type": "string", "pattern": "^[a-z0-9_]*$", "maxLength": 40 },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "name", "jersey", "primaryPos", "skills", "availableStatus", "updatedAt"]
     }
   },
   "firestore": {
@@ -766,6 +802,10 @@
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/UserAccount" },
       "description": "Self-only Multi-Team user index, active team pointer, pending join team ID, and privacy acceptance."
+    },
+    "/users/{uid}/personalCard/{cardId}": {
+      "schema": { "$ref": "#/entities/PersonalCard" },
+      "description": "Owner-only personal player card stored directly by Firebase Auth UID (single doc: profile)."
     },
     "/players/{playerId}": {
       "schema": { "$ref": "#/entities/PlayerProfile" },

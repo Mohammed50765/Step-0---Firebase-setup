@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   VAPID_PUBLIC_KEY,
   FIRESTORE_NOTIF_PREFIX,
+  PLATFORM_PUSH_ADMIN_EMAIL,
+  isVerifiedPlatformPushAdmin,
   urlBase64ToUint8Array,
   buildPushSubscriptionDocId,
   validatePushSubscriptionPayload,
@@ -12,14 +14,19 @@ import {
   formatNotificationRelativeTime,
 } from './pushNotifications';
 import {
+  FIREBASE_JWKS_URL,
+  FIREBASE_PROJECT_ID,
   base64UrlDecode,
   base64UrlEncode,
   buildVapidAuthHeader,
+  clearFirebaseJwksCache,
   concatBytes,
   encryptWebPushPayload,
   isAllowedPushEndpoint,
+  onRequestOptions,
   onRequestPost,
   timingSafeEqualStrings,
+  verifyFirebaseAdminIdToken,
 } from '../functions/api/send-push.js';
 
 const encoder = new TextEncoder();
@@ -77,25 +84,40 @@ test('validatePushSubscriptionPayload and validateAdminBroadcastInput enforce st
   );
 
   assert.equal(
-    validateAdminBroadcastInput({ secret: '', title: 'Hi', body: 'Msg' }).errorKey,
-    'missing_secret'
-  );
-  assert.equal(
-    validateAdminBroadcastInput({ secret: 'topsecret', title: '   ', body: 'Msg' }).errorKey,
+    validateAdminBroadcastInput({ title: '   ', body: 'Msg' }).errorKey,
     'missing_title'
   );
   assert.equal(
-    validateAdminBroadcastInput({ secret: 'topsecret', title: 'Hi', body: '' }).errorKey,
+    validateAdminBroadcastInput({ title: 'Hi', body: '' }).errorKey,
     'missing_body'
   );
   assert.equal(
-    validateAdminBroadcastInput({ secret: 'topsecret', title: 'Hi', body: 'Msg', url: 'javascript:alert(1)' }).errorKey,
+    validateAdminBroadcastInput({ title: 'Hi', body: 'Msg', url: 'javascript:alert(1)' }).errorKey,
     'invalid_url'
   );
   assert.equal(
-    validateAdminBroadcastInput({ secret: 'topsecret', title: 'Match Tonight', body: 'Kickoff at 20:00' }).valid,
+    validateAdminBroadcastInput({ title: 'Match Tonight', body: 'Kickoff at 20:00' }).valid,
     true
   );
+
+  // Strict verified admin email gating
+  assert.equal(
+    isVerifiedPlatformPushAdmin({ email: PLATFORM_PUSH_ADMIN_EMAIL, emailVerified: true }),
+    true
+  );
+  assert.equal(
+    isVerifiedPlatformPushAdmin({ email: 'AmmarFara210@gmail.com', emailVerified: true }),
+    true
+  );
+  assert.equal(
+    isVerifiedPlatformPushAdmin({ email: PLATFORM_PUSH_ADMIN_EMAIL, emailVerified: false }),
+    false
+  );
+  assert.equal(
+    isVerifiedPlatformPushAdmin({ email: 'other@example.com', emailVerified: true }),
+    false
+  );
+  assert.equal(isVerifiedPlatformPushAdmin(null), false);
 });
 
 test('sortNotificationsNewestFirst, countUnreadFirestoreNotifications, and formatNotificationRelativeTime work accurately', () => {
@@ -201,10 +223,47 @@ test('RFC 8291 aes128gcm encrypted push payload decrypts cleanly with subscriber
   assert.equal(decoded, original);
 });
 
-test('Cloudflare Function onRequestPost enforces ADMIN_PUSH_SECRET, blocks SSRF, and reports delivery/expired subscriptions', async () => {
+async function createMockFirebaseJwtSigner() {
+  const kp = await crypto.subtle.generateKey(
+    {
+      name: 'RSASSA-PKCS1-v1_5',
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: 'SHA-256',
+    },
+    true,
+    ['sign', 'verify']
+  );
+  const pubJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+  const kid = 'test-firebase-kid-1';
+  const jwksPayload = {
+    keys: [{ ...pubJwk, kid, alg: 'RS256', use: 'sig' }],
+  };
+
+  async function signJwt(
+    claims: Record<string, unknown>,
+    headerOverrides: Record<string, unknown> = {}
+  ): Promise<string> {
+    const header = { alg: 'RS256', typ: 'JWT', kid, ...headerOverrides };
+    const headerB64 = base64UrlEncode(encoder.encode(JSON.stringify(header)));
+    const payloadB64 = base64UrlEncode(encoder.encode(JSON.stringify(claims)));
+    const sigBuf = await crypto.subtle.sign(
+      { name: 'RSASSA-PKCS1-v1_5' },
+      kp.privateKey,
+      encoder.encode(`${headerB64}.${payloadB64}`)
+    );
+    return `${headerB64}.${payloadB64}.${base64UrlEncode(new Uint8Array(sigBuf))}`;
+  }
+
+  return { jwksPayload, signJwt };
+}
+
+test('Cloudflare Function onRequestPost verifies Firebase RS256 Admin ID Token, blocks SSRF (incl. non-FCM googleapis), and reports delivery/expired subscriptions', async () => {
+  clearFirebaseJwksCache();
   const vapid = await generateVapidPair();
+  const signer = await createMockFirebaseJwtSigner();
   const env = {
-    ADMIN_PUSH_SECRET: 'MaydanSuperSecret_2026!',
+    FIREBASE_PROJECT_ID,
     VAPID_PUBLIC_KEY: vapid.publicKey,
     VAPID_PRIVATE_KEY: vapid.privateKey,
   };
@@ -212,33 +271,133 @@ test('Cloudflare Function onRequestPost enforces ADMIN_PUSH_SECRET, blocks SSRF,
   assert.equal(await timingSafeEqualStrings('abc', 'abc'), true);
   assert.equal(await timingSafeEqualStrings('abc', 'abd'), false);
 
-  // SSRF protection checks
+  // CORS preflight allows Authorization header
+  const optsRes = await onRequestOptions({
+    request: new Request('https://maydan-6v6.pages.dev/api/send-push', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://maydan-6v6.pages.dev' },
+    }),
+    env,
+  });
+  assert.equal(optsRes.status, 204);
+  assert.ok((optsRes.headers.get('Access-Control-Allow-Headers') || '').includes('Authorization'));
+
+  // Tightened SSRF allowlist checks (non-FCM googleapis.com MUST be rejected)
   assert.equal(isAllowedPushEndpoint('https://fcm.googleapis.com/fcm/send/abc123456'), true);
   assert.equal(isAllowedPushEndpoint('https://web.push.apple.com/Q1234567890'), true);
+  assert.equal(isAllowedPushEndpoint('https://storage.googleapis.com/private-bucket/object'), false);
+  assert.equal(isAllowedPushEndpoint('https://www.googleapis.com/oauth2/v3/certs'), false);
   assert.equal(isAllowedPushEndpoint('http://127.0.0.1:8080/push'), false);
   assert.equal(isAllowedPushEndpoint('https://169.254.169.254/latest/meta-data'), false);
   assert.equal(isAllowedPushEndpoint('https://evil.example.com/steal'), false);
 
-  // 1. Unauthorized request (401)
-  const badRes = await onRequestPost({
+  const nowSec = Math.floor(Date.now() / 1000);
+  const baseValidClaims = {
+    aud: FIREBASE_PROJECT_ID,
+    iss: `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`,
+    sub: 'admin_uid_1',
+    user_id: 'admin_uid_1',
+    iat: nowSec - 30,
+    exp: nowSec + 3600,
+    email: PLATFORM_PUSH_ADMIN_EMAIL,
+    email_verified: true,
+  };
+
+  const validAdminToken = await signer.signJwt(baseValidClaims);
+  const nonAdminToken = await signer.signJwt({ ...baseValidClaims, email: 'player@example.com' });
+  const unverifiedAdminToken = await signer.signJwt({ ...baseValidClaims, email_verified: false });
+  const expiredToken = await signer.signJwt({ ...baseValidClaims, exp: nowSec - 120 });
+  const tamperedToken = `${validAdminToken.slice(0, -4)}AAAA`;
+
+  const jwksOnlyFetch = async (url: string) => {
+    if (url === FIREBASE_JWKS_URL) {
+      return new Response(JSON.stringify(signer.jwksPayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' },
+      });
+    }
+    return new Response('Not Found', { status: 404 });
+  };
+
+  // Direct verifier checks
+  const vOk = await verifyFirebaseAdminIdToken(`Bearer ${validAdminToken}`, {
+    fetchImpl: jwksOnlyFetch,
+    useCache: false,
+  });
+  assert.equal(vOk.ok, true);
+  assert.equal(vOk.email, PLATFORM_PUSH_ADMIN_EMAIL);
+
+  const vExpired = await verifyFirebaseAdminIdToken(`Bearer ${expiredToken}`, {
+    fetchImpl: jwksOnlyFetch,
+    useCache: false,
+  });
+  assert.equal(vExpired.ok, false);
+  assert.equal(vExpired.status, 401);
+
+  const vTampered = await verifyFirebaseAdminIdToken(`Bearer ${tamperedToken}`, {
+    fetchImpl: jwksOnlyFetch,
+    useCache: false,
+  });
+  assert.equal(vTampered.ok, false);
+  assert.equal(vTampered.status, 401);
+
+  // 1. Missing Authorization header -> 401
+  const missingAuthRes = await onRequestPost({
     request: new Request('https://maydan-6v6.pages.dev/api/send-push', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ secret: 'wrong-secret', title: 'Hi', body: 'Test', subscriptions: [] }),
+      body: JSON.stringify({ title: 'Hi', body: 'Test', subscriptions: [] }),
     }),
     env,
+    fetchImpl: jwksOnlyFetch,
   });
-  assert.equal(badRes.status, 401);
+  assert.equal(missingAuthRes.status, 401);
 
-  // 2. Authorized request with 1 valid FCM, 1 expired Apple (410), and 1 blocked SSRF endpoint
+  // 2. Valid token from non-admin user -> 403
+  const nonAdminRes = await onRequestPost({
+    request: new Request('https://maydan-6v6.pages.dev/api/send-push', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${nonAdminToken}`,
+      },
+      body: JSON.stringify({ title: 'Hi', body: 'Test', subscriptions: [] }),
+    }),
+    env,
+    fetchImpl: jwksOnlyFetch,
+  });
+  assert.equal(nonAdminRes.status, 403);
+
+  // 3. Unverified admin email -> 403
+  const unverifiedRes = await onRequestPost({
+    request: new Request('https://maydan-6v6.pages.dev/api/send-push', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${unverifiedAdminToken}`,
+      },
+      body: JSON.stringify({ title: 'Hi', body: 'Test', subscriptions: [] }),
+    }),
+    env,
+    fetchImpl: jwksOnlyFetch,
+  });
+  assert.equal(unverifiedRes.status, 403);
+
+  // 4. Verified admin Bearer token with 1 valid FCM, 1 expired Apple (410), and 2 blocked SSRF endpoints
   const uaPair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
   const uaPub = base64UrlEncode(new Uint8Array(await crypto.subtle.exportKey('raw', uaPair.publicKey)));
   const uaAuth = base64UrlEncode(crypto.getRandomValues(new Uint8Array(16)));
 
-  const fetchedUrls: string[] = [];
-  const mockFetch = async (url: string, init: RequestInit) => {
-    fetchedUrls.push(url);
-    const headers = init.headers as Record<string, string>;
+  const pushFetchedUrls: string[] = [];
+  const mockFetch = async (url: string, init?: RequestInit) => {
+    if (url === FIREBASE_JWKS_URL) {
+      return new Response(JSON.stringify(signer.jwksPayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    pushFetchedUrls.push(url);
+    const headers = (init?.headers || {}) as Record<string, string>;
     assert.ok(headers.Authorization.startsWith('vapid t='));
     assert.equal(headers['Content-Encoding'], 'aes128gcm');
     if (url.includes('apple.com')) {
@@ -250,15 +409,19 @@ test('Cloudflare Function onRequestPost enforces ADMIN_PUSH_SECRET, blocks SSRF,
   const okRes = await onRequestPost({
     request: new Request('https://maydan-6v6.pages.dev/api/send-push', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: 'https://maydan-6v6.pages.dev' },
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://maydan-6v6.pages.dev',
+        Authorization: `Bearer ${validAdminToken}`,
+      },
       body: JSON.stringify({
-        secret: env.ADMIN_PUSH_SECRET,
         title: 'موعد المباراة',
         body: 'التجمع الساعة 8 مساءً',
         subscriptions: [
           { id: 'sub_fcm_1', endpoint: 'https://fcm.googleapis.com/fcm/send/token123', keys: { p256dh: uaPub, auth: uaAuth } },
           { id: 'sub_apple_2', endpoint: 'https://web.push.apple.com/tokenExpired', keys: { p256dh: uaPub, auth: uaAuth } },
           { id: 'sub_ssrf_3', endpoint: 'https://169.254.169.254/latest/meta-data', keys: { p256dh: uaPub, auth: uaAuth } },
+          { id: 'sub_ssrf_4', endpoint: 'https://storage.googleapis.com/private/leak', keys: { p256dh: uaPub, auth: uaAuth } },
         ],
       }),
     }),
@@ -271,7 +434,8 @@ test('Cloudflare Function onRequestPost enforces ADMIN_PUSH_SECRET, blocks SSRF,
   assert.equal(json.ok, true);
   assert.equal(json.sent, 1);
   assert.equal(json.failed, 1);
-  assert.equal(json.skipped, 1);
+  assert.equal(json.skipped, 2);
   assert.deepEqual(json.expiredIds, ['sub_apple_2']);
-  assert.equal(fetchedUrls.length, 2);
+  assert.equal(pushFetchedUrls.length, 2);
 });
+

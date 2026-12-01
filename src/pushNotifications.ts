@@ -1,12 +1,12 @@
 /**
  * MAYDAN 6V6 — Firestore Broadcast Notifications + Web Push Subscription & Admin Sender
  *
- * - Subscribes live to Firestore `/notifications` (ordered newest-first) for the existing header bell.
+ * - Subscribes live to Firestore `/notifications` (orderBy createdAtMs desc, limit 15) for the existing header bell.
  * - Activates Web Push notifications via Service Worker using the configured VAPID public key
  *   and saves subscriptions to Firestore `/push_subscriptions`.
- * - Provides Admin Broadcast flow (protected by ADMIN_PUSH_SECRET verified server-side by
- *   Cloudflare Pages Function `/api/send-push`): saves to Firestore `/notifications` AND
- *   dispatches Web Push to all subscribed mobile/desktop devices.
+ * - Provides Admin Broadcast flow restricted strictly to verified platform push admin
+ *   (`ammarfara210@gmail.com`), authenticated via Firebase ID Token (`Authorization: Bearer <token>`)
+ *   verified server-side by Cloudflare Pages Function `/api/send-push`.
  */
 
 import { onAuthStateChanged, type User } from 'firebase/auth';
@@ -18,6 +18,7 @@ import {
   getDocs,
   limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -31,7 +32,16 @@ import { getLang, type AppLang } from './i18n';
 export const VAPID_PUBLIC_KEY =
   'BEMkTOGMLVV6hrh-p5awbuJ4RVNiGeBL1S9XtokN2siE-5CJBJKbPWC0_Z-FtRIWMfcPYH11QopYNJK9mU5f3Dc';
 
+export const PLATFORM_PUSH_ADMIN_EMAIL = 'ammarfara210@gmail.com';
 export const FIRESTORE_NOTIF_PREFIX = 'fs_notif_';
+export const NOTIFICATIONS_QUERY_LIMIT = 15;
+
+export function isVerifiedPlatformPushAdmin(
+  user?: { email?: string | null; emailVerified?: boolean | null } | null
+): boolean {
+  if (!user || user.emailVerified !== true) return false;
+  return String(user.email || '').trim().toLowerCase() === PLATFORM_PUSH_ADMIN_EMAIL;
+}
 
 export interface FirestoreNotificationRecord {
   id: string;
@@ -159,24 +169,21 @@ export function validatePushSubscriptionPayload(sub: unknown): {
 }
 
 export function validateAdminBroadcastInput(input: {
-  secret: string;
   title: string;
   body: string;
   url?: string;
 }): {
   valid: boolean;
-  errorKey?: 'missing_secret' | 'missing_title' | 'missing_body' | 'invalid_url';
+  errorKey?: 'missing_title' | 'missing_body' | 'invalid_url';
   title: string;
   body: string;
   url: string;
 } {
-  const secret = String(input.secret || '').trim();
   const title = String(input.title || '').trim().slice(0, 120);
   const body = String(input.body || '').trim().slice(0, 600);
   const rawUrl = String(input.url ?? '/').trim().slice(0, 200);
   const url = rawUrl || '/';
 
-  if (!secret) return { valid: false, errorKey: 'missing_secret', title, body, url };
   if (!title) return { valid: false, errorKey: 'missing_title', title, body, url };
   if (!body) return { valid: false, errorKey: 'missing_body', title, body, url };
   if (!isSafeInternalUrl(url)) return { valid: false, errorKey: 'invalid_url', title, body, url };
@@ -273,19 +280,26 @@ class MaydanPushNotificationsService {
 
     onAuthStateChanged(auth, (user: User | null) => {
       const nextUid = user && user.emailVerified ? user.uid : null;
-      if (nextUid === this.currentUid) return;
+      if (nextUid === this.currentUid) {
+        this.emitChange();
+        return;
+      }
       this.currentUid = nextUid;
       this.stopListener();
       if (nextUid) {
         this.startListener();
       } else {
         this.notifications = [];
-        this.emitChange();
       }
+      this.emitChange();
     });
   }
 
-  private stopListener(): void {
+  isCurrentUserPushAdmin(): boolean {
+    return isVerifiedPlatformPushAdmin(auth.currentUser);
+  }
+
+  stopListener(): void {
     if (this.unsubFirestore) {
       try {
         this.unsubFirestore();
@@ -296,41 +310,58 @@ class MaydanPushNotificationsService {
     }
   }
 
-  private startListener(): void {
+  private mapSnapToRecords(snap: { forEach: (cb: (docSnap: { id: string; data: () => unknown }) => void) => void }): FirestoreNotificationRecord[] {
+    const rows: FirestoreNotificationRecord[] = [];
+    snap.forEach((docSnap) => {
+      const d = docSnap.data() as Record<string, unknown>;
+      const createdAtObj = d.createdAt as { toMillis?: () => number } | undefined;
+      const createdAtMs =
+        typeof d.createdAtMs === 'number' && Number.isFinite(d.createdAtMs)
+          ? d.createdAtMs
+          : createdAtObj && typeof createdAtObj.toMillis === 'function'
+            ? createdAtObj.toMillis()
+            : 0;
+      rows.push({
+        id: String(d.id || docSnap.id),
+        audience: 'all',
+        title: String(d.title || ''),
+        body: String(d.body || ''),
+        url: typeof d.url === 'string' && isSafeInternalUrl(d.url) ? d.url : '/',
+        senderUid: String(d.senderUid || ''),
+        senderName: String(d.senderName || ''),
+        createdAtMs,
+      });
+    });
+    return sortNotificationsNewestFirst(rows).slice(0, NOTIFICATIONS_QUERY_LIMIT);
+  }
+
+  private startListener(useFallbackUnordered = false): void {
+    this.stopListener();
     try {
-      const q = query(
-        collection(db, 'notifications'),
-        where('audience', '==', 'all'),
-        limit(50)
-      );
+      const q = useFallbackUnordered
+        ? query(
+            collection(db, 'notifications'),
+            where('audience', '==', 'all'),
+            limit(NOTIFICATIONS_QUERY_LIMIT)
+          )
+        : query(
+            collection(db, 'notifications'),
+            where('audience', '==', 'all'),
+            orderBy('createdAtMs', 'desc'),
+            limit(NOTIFICATIONS_QUERY_LIMIT)
+          );
       this.unsubFirestore = onSnapshot(
         q,
         (snap) => {
-          const rows: FirestoreNotificationRecord[] = [];
-          snap.forEach((docSnap) => {
-            const d = docSnap.data() as Record<string, unknown>;
-            const createdAtObj = d.createdAt as { toMillis?: () => number } | undefined;
-            const createdAtMs =
-              typeof d.createdAtMs === 'number' && Number.isFinite(d.createdAtMs)
-                ? d.createdAtMs
-                : createdAtObj && typeof createdAtObj.toMillis === 'function'
-                  ? createdAtObj.toMillis()
-                  : 0;
-            rows.push({
-              id: String(d.id || docSnap.id),
-              audience: 'all',
-              title: String(d.title || ''),
-              body: String(d.body || ''),
-              url: typeof d.url === 'string' && isSafeInternalUrl(d.url) ? d.url : '/',
-              senderUid: String(d.senderUid || ''),
-              senderName: String(d.senderName || ''),
-              createdAtMs,
-            });
-          });
-          this.notifications = sortNotificationsNewestFirst(rows);
+          this.notifications = this.mapSnapToRecords(snap);
           this.emitChange();
         },
         (err) => {
+          const code = String((err as { code?: string })?.code || '');
+          if (!useFallbackUnordered && code === 'failed-precondition') {
+            this.startListener(true);
+            return;
+          }
           console.warn('Firestore notifications listener error:', err?.message || err);
         }
       );
@@ -547,7 +578,6 @@ class MaydanPushNotificationsService {
   }
 
   async sendAdminBroadcast(input: {
-    secret: string;
     title: string;
     body: string;
     url?: string;
@@ -557,10 +587,6 @@ class MaydanPushNotificationsService {
     const check = validateAdminBroadcastInput(input);
     if (!check.valid) {
       const errMap: Record<NonNullable<typeof check.errorKey>, { ar: string; en: string }> = {
-        missing_secret: {
-          ar: 'أدخل كلمة سر المدير أولاً.',
-          en: 'Please enter the admin secret first.',
-        },
         missing_title: {
           ar: 'أدخل عنوان الإشعار.',
           en: 'Please enter a notification title.',
@@ -589,7 +615,7 @@ class MaydanPushNotificationsService {
     }
 
     const user = auth.currentUser;
-    if (!user || !user.emailVerified) {
+    if (!isVerifiedPlatformPushAdmin(user) || !user) {
       return {
         ok: false,
         savedToFirestore: false,
@@ -600,8 +626,28 @@ class MaydanPushNotificationsService {
         failedCount: 0,
         expiredCleaned: 0,
         message: en
-          ? 'Admin sign-in with Google is required to broadcast notifications.'
-          : 'يجب تسجيل الدخول بحساب المدير (Google) لإرسال الإشعارات.',
+          ? 'Access denied: only the verified platform administrator can broadcast notifications.'
+          : 'غير مصرح: إرسال الإشعارات الجماعية متاح لحساب المدير الموثّق فقط.',
+      };
+    }
+
+    let idToken = '';
+    try {
+      idToken = await user.getIdToken();
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        savedToFirestore: false,
+        pushAttempted: false,
+        pushOk: false,
+        totalSubscriptions: 0,
+        sentCount: 0,
+        failedCount: 0,
+        expiredCleaned: 0,
+        message: en
+          ? `Could not acquire Firebase ID Token: ${raw}`
+          : `تعذّر جلب رمز التوثيق (Firebase ID Token): ${raw}`,
       };
     }
 
@@ -631,8 +677,8 @@ class MaydanPushNotificationsService {
         expiredCleaned: 0,
         message: isPerm
           ? en
-            ? 'Access denied: only the authorized admin account can broadcast notifications.'
-            : 'غير مصرح: إرسال الإشعارات الجماعية متاح لحساب المدير المعتمد فقط.'
+            ? 'Access denied: only the verified platform administrator can read push subscriptions.'
+            : 'غير مصرح: قراءة قائمة اشتراكات الجوال متاحة لحساب المدير الموثّق فقط.'
           : en
             ? `Could not read push subscriptions: ${raw}`
             : `تعذّر قراءة قائمة اشتراكات الجوال: ${raw}`,
@@ -676,13 +722,15 @@ class MaydanPushNotificationsService {
       };
     }
 
-    // Step 3: Dispatch Web Push via Cloudflare Pages Function POST /api/send-push
+    // Step 3: Dispatch Web Push via Cloudflare Pages Function POST /api/send-push with Firebase ID Token
     try {
       const res = await fetch('/api/send-push', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
         body: JSON.stringify({
-          secret: input.secret,
           title: check.title,
           body: check.body,
           url: check.url,
@@ -698,7 +746,7 @@ class MaydanPushNotificationsService {
       }
 
       if (!res.ok) {
-        const is401 = res.status === 401;
+        const is401Or403 = res.status === 401 || res.status === 403;
         const is404 = res.status === 404;
         return {
           ok: false,
@@ -711,10 +759,10 @@ class MaydanPushNotificationsService {
           failedCount: subscriptions.length,
           expiredCleaned: 0,
           notificationId: notifId,
-          message: is401
+          message: is401Or403
             ? en
-              ? 'Saved to the in-app bell ✓, but mobile push was rejected (invalid ADMIN_PUSH_SECRET).'
-              : 'تم حفظ الإشعار في جرس التطبيق ✓، لكن تم رفض إرسال الجوال بسبب عدم صحة كلمة سر المدير (ADMIN_PUSH_SECRET).'
+              ? 'Saved to the in-app bell ✓, but mobile push rejected the Firebase ID Token (unauthorized admin).'
+              : 'تم حفظ الإشعار في جرس التطبيق ✓، لكن خادم إشعارات الجوال رفض رمز التوثيق (حساب غير مصرح له).'
             : is404
               ? en
                 ? 'Saved to the in-app bell ✓. Mobile push endpoint (/api/send-push) becomes active once deployed to Cloudflare Pages.'

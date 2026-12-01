@@ -506,11 +506,6 @@ export class TunnelApertureController {
       }
     }
 
-    const rememberChk = document.getElementById('chkRememberDevice');
-    if (rememberChk) {
-      rememberChk.addEventListener('change', this.handleMechanicalTick);
-    }
-
     const confirmIds = ['btnGoogleSignIn', 'btnEnterDemo', 'btnOpenJoinModal'];
     for (const id of confirmIds) {
       const el = document.getElementById(id);
@@ -637,8 +632,6 @@ export class TunnelApertureController {
       const el = document.getElementById(id);
       if (el) el.removeEventListener('pointerdown', this.handleMechanicalTick);
     }
-    const rememberChk = document.getElementById('chkRememberDevice');
-    if (rememberChk) rememberChk.removeEventListener('change', this.handleMechanicalTick);
 
     const confirmIds = ['btnGoogleSignIn', 'btnEnterDemo', 'btnOpenJoinModal'];
     for (const id of confirmIds) {

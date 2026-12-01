@@ -50,12 +50,12 @@ import {
   isTrustedDeviceCacheEnabled,
   OperationType,
   setTrustedDeviceCachePreference,
-  testConnection,
   waitForAuthPersistence,
 } from './firebase';
 import {
   classifyAccountCleanupError,
   collectAccountDeletionTeamCandidates,
+  formatFirestoreUserError,
   planTeamAccountCleanup,
   purgePersistentTeamSnapshots,
   resolveSnapshotCacheTarget,
@@ -291,6 +291,27 @@ class MaydanBackendService {
   matchSessionsHasMore = false;
   private tabReadyPromises: Record<string, Promise<void>> = {};
   private homeContextCache: { teamId: string; uid: string; loadedAtMs: number } | null = null;
+  private readTtlCache = new Map<string, number>();
+  private static readonly READ_TTL_MS = 30_000;
+
+  private isReadCacheFresh(key: string): boolean {
+    const ts = this.readTtlCache.get(key);
+    return typeof ts === 'number' && Date.now() - ts < MaydanBackendService.READ_TTL_MS;
+  }
+
+  private markReadCacheFresh(key: string): void {
+    this.readTtlCache.set(key, Date.now());
+  }
+
+  private invalidateReadCache(prefix?: string): void {
+    if (!prefix) {
+      this.readTtlCache.clear();
+      return;
+    }
+    for (const k of Array.from(this.readTtlCache.keys())) {
+      if (k.startsWith(prefix)) this.readTtlCache.delete(k);
+    }
+  }
 
   /**
    * Cursor-based paginated reader using documentId() ordering (requires zero composite indexes
@@ -335,7 +356,11 @@ class MaydanBackendService {
   }
 
   init(): void {
-    void testConnection();
+    // No automatic probe reads on startup; Firestore connects lazily on real user queries.
+  }
+
+  formatError(err: unknown, lang?: 'ar' | 'en'): string {
+    return formatFirestoreUserError(err, lang || getLang());
   }
 
   isMultiMode(): boolean {
@@ -486,6 +511,7 @@ class MaydanBackendService {
     this.matchSessionsHasMore = false;
     this.tabReadyPromises = {};
     this.homeContextCache = null;
+    this.readTtlCache.clear();
     scrubAllAccountLocalCaches();
     try {
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
@@ -634,13 +660,18 @@ class MaydanBackendService {
     handleFirestoreError(err, op, path);
   }
 
-  private async fetchPlatformConfig(): Promise<{ allowNewTeams: boolean }> {
+  private async fetchPlatformConfig(force = false): Promise<{ allowNewTeams: boolean }> {
+    const cacheKey = 'platform:config';
+    if (!force && this.isReadCacheFresh(cacheKey)) {
+      return this.platformConfig;
+    }
     try {
       const snap = await getDoc(doc(db, 'platform', 'config'));
       quotaMonitor.recordReads('session', 1);
       if (snap.exists()) {
         const allow = snap.data().allowNewTeams !== false;
         this.platformConfig = { allowNewTeams: allow };
+        this.markReadCacheFresh(cacheKey);
         return this.platformConfig;
       }
     } catch (err) {
@@ -651,7 +682,175 @@ class MaydanBackendService {
       }
     }
     this.platformConfig = { allowNewTeams: true };
+    this.markReadCacheFresh(cacheKey);
     return this.platformConfig;
+  }
+
+  private buildPersonalCardDocument(
+    uid: string,
+    payload: Record<string, unknown>,
+    base: Record<string, unknown> = {}
+  ): Record<string, unknown> {
+    const lang = getLang();
+    const en = lang === 'en';
+    const nameCheck = sanitizePlayerDisplayName(payload.name ?? base.name, lang);
+    const safeName = nameCheck.valid
+      ? nameCheck.name
+      : clampStr(payload.name ?? base.name, 80) || (en ? 'Player' : 'لاعب');
+    const cleanPhoto =
+      'photo' in payload
+        ? sanitizeImageDataUrl(payload.photo, 250000)
+        : sanitizeImageDataUrl(base.photo, 250000);
+    const cleanStats6 = sanitizeStats6(payload.stats6 ?? base.stats6);
+    const skillsSource =
+      payload.skills && typeof payload.skills === 'object'
+        ? (payload.skills as Record<string, unknown>)
+        : base.skills && typeof base.skills === 'object'
+          ? (base.skills as Record<string, unknown>)
+          : {
+              speed: 7,
+              shooting: 6,
+              passing: 7,
+              dribbling: 6,
+              defending: 6,
+              stamina: 7,
+              vision: 6,
+              teamwork: 7,
+              control: 7,
+              positioning: 6,
+            };
+    const docData: Record<string, unknown> = {
+      id: uid,
+      ownerUid: uid,
+      name: safeName,
+      jersey: Math.round(clampNum(payload.jersey ?? base.jersey, 0, 99, 10)),
+      age: Math.round(clampNum(payload.age ?? base.age, 10, 70, 18)),
+      height: Math.round(clampNum(payload.height ?? base.height, 100, 230, 175)),
+      weight: Math.round(clampNum(payload.weight ?? base.weight, 30, 160, 70)),
+      foot: sanitizeFoot(payload.foot ?? base.foot),
+      primaryPos: sanitizePrimaryPos(payload.primaryPos ?? base.primaryPos),
+      secondaryPos: sanitizeSecondaryPos(payload.secondaryPos ?? base.secondaryPos),
+      photo: cleanPhoto,
+      hasPhoto: Boolean(cleanPhoto),
+      photoZoom: Math.round(clampNum(payload.photoZoom ?? base.photoZoom, 90, 160, 105)),
+      photoY: Math.round(clampNum(payload.photoY ?? base.photoY, 0, 60, 18)),
+      skills: cleanStats6 && !('skills' in payload) ? stats6ToLegacySkills(cleanStats6) : sanitizeSkills(skillsSource, 10),
+      top3Strengths: clampStr(payload.top3Strengths ?? base.top3Strengths, 200),
+      weak3Points: clampStr(payload.weak3Points ?? base.weak3Points, 200),
+      seasonGoal: clampStr(payload.seasonGoal ?? base.seasonGoal, 200),
+      availability: clampStr(payload.availability ?? base.availability, 120),
+      availableStatus: normalizeAppAvailableStatus(payload.availableStatus ?? base.availableStatus),
+      roleModelStarId: sanitizeStarId(payload.roleModelStarId ?? base.roleModelStarId),
+      updatedAtMs: Date.now(),
+      updatedAt: serverTimestamp(),
+    };
+    if (cleanStats6) docData.stats6 = cleanStats6;
+    const roleOv = sanitizeRoleOverride('roleOverride' in payload ? payload.roleOverride : base.roleOverride);
+    if (roleOv) docData.roleOverride = roleOv;
+    const pos6 = sanitizePosition6v6('position6v6' in payload ? payload.position6v6 : base.position6v6);
+    if (pos6) docData.position6v6 = pos6;
+    const tacRole = sanitizeTacticalRoleId('tacticalRoleId' in payload ? payload.tacticalRoleId : base.tacticalRoleId);
+    if (tacRole) docData.tacticalRoleId = tacRole;
+    return stripForbiddenHealthFields(docData);
+  }
+
+  /**
+   * Direct UID Personal Card loader for «بطاقتي» (works even when the user hasn't created or joined a team yet).
+   * Reads `/users/{uid}/personalCard/profile` directly from the named Firestore DB and auto-creates a default card if missing.
+   */
+  async loadOrCreatePersonalCard(fbUser: User): Promise<Record<string, unknown>> {
+    const uid = fbUser?.uid || auth.currentUser?.uid;
+    const lang = getLang();
+    const en = lang === 'en';
+    if (!uid) {
+      throw new Error(en ? 'Please sign in first' : 'يرجى تسجيل الدخول أولاً');
+    }
+    const cardPath = `users/${uid}/personalCard/profile`;
+    const cardRef = doc(db, 'users', uid, 'personalCard', 'profile');
+    try {
+      const snap = await getDoc(cardRef);
+      quotaMonitor.recordReads('session', 1);
+      if (snap.exists()) {
+        const raw: Record<string, unknown> = stripForbiddenHealthFields({ id: uid, ownerUid: uid, ...snap.data() });
+        raw.availableStatus = normalizeAppAvailableStatus(raw.availableStatus);
+        return raw;
+      }
+
+      const { name: defaultName } = resolveEffectivePlayerName(
+        {
+          savedName: String(this.userDoc?.displayName || ''),
+          googleDisplayName: fbUser.displayName,
+          email: fbUser.email,
+          fallback: en ? 'Player' : 'لاعب',
+        },
+        lang
+      );
+      const createDoc = {
+        ...this.buildPersonalCardDocument(uid, { name: defaultName }),
+        createdAt: serverTimestamp(),
+      };
+      await setDoc(cardRef, createDoc);
+      const result: Record<string, unknown> = {
+        ...createDoc,
+        role: 'player',
+        teamId: '',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      return result;
+    } catch (err) {
+      this.handleWriteError(err, OperationType.WRITE, cardPath);
+    }
+  }
+
+  async savePersonalCard(
+    uid: string,
+    payload: Record<string, unknown>,
+    currentUser: Record<string, unknown>
+  ): Promise<Record<string, unknown>> {
+    const cleanUid = uid || auth.currentUser?.uid;
+    const en = getLang() === 'en';
+    if (!cleanUid) {
+      throw new Error(en ? 'Please sign in first' : 'يرجى تسجيل الدخول أولاً');
+    }
+    const cardPath = `users/${cleanUid}/personalCard/profile`;
+    const cardRef = doc(db, 'users', cleanUid, 'personalCard', 'profile');
+    const cardData = this.buildPersonalCardDocument(cleanUid, payload, currentUser);
+    try {
+      const existingSnap = await getDoc(cardRef);
+      quotaMonitor.recordReads('oneShot', 1);
+      if (existingSnap.exists()) {
+        const existingData = existingSnap.data();
+        const mergedWrite: Record<string, unknown> = { ...cardData };
+        if (existingData.createdAt) {
+          mergedWrite.createdAt = existingData.createdAt;
+        }
+        await setDoc(cardRef, mergedWrite);
+      } else {
+        await setDoc(cardRef, {
+          ...cardData,
+          createdAt: serverTimestamp(),
+        });
+      }
+      return {
+        ...cardData,
+        updatedAt: Date.now(),
+      };
+    } catch (err) {
+      this.handleWriteError(err, OperationType.WRITE, cardPath);
+    }
+  }
+
+  private async mirrorPersonalCardBestEffort(
+    uid: string,
+    payload: Record<string, unknown>,
+    currentUser: Record<string, unknown>
+  ): Promise<void> {
+    try {
+      await this.savePersonalCard(uid, payload, currentUser);
+    } catch {
+      // Non-blocking mirror to /users/{uid}/personalCard/profile when inside a team
+    }
   }
 
   private async loadUserMultiTeams(uid: string, userDocData: Record<string, unknown> | null): Promise<MultiTeamMeta[]> {
@@ -1517,7 +1716,7 @@ class MaydanBackendService {
             top3Strengths: '',
             weak3Points: '',
             seasonGoal: '',
-            availableStatus: 'متاح',
+            availableStatus: 'available',
             roleModelStarId: '',
             joinedAtMs: Date.now(),
             updatedAtMs: Date.now(),
@@ -1707,10 +1906,14 @@ class MaydanBackendService {
     });
   }
 
-  async refreshMultiMembers(state?: BackendState): Promise<void> {
+  async refreshMultiMembers(state?: BackendState, force = false): Promise<void> {
     const targetState = state || this.activeState;
     if (!targetState || !this.isMultiMode()) return;
     const tid = this.activeTeamId;
+    const cacheKey = `multi:members:${tid}`;
+    if (!force && this.isReadCacheFresh(cacheKey) && Array.isArray(targetState.players) && targetState.players.length > 0) {
+      return;
+    }
     try {
       const snap = await getDocs(
         query(collection(db, 'teams', tid, 'members'), where('teamId', '==', tid), limit(100))
@@ -1721,6 +1924,7 @@ class MaydanBackendService {
         clean.availableStatus = normalizeAppAvailableStatus(clean.availableStatus);
         return clean;
       });
+      this.markReadCacheFresh(cacheKey);
       this.saveTeamSnapshotCache(targetState);
       if (this.activeOnUpdate) this.activeOnUpdate();
     } catch (err) {
@@ -1733,11 +1937,15 @@ class MaydanBackendService {
     }
   }
 
-  async refreshMyPrivateRecords(state?: BackendState): Promise<void> {
+  async refreshMyPrivateRecords(state?: BackendState, force = false): Promise<void> {
     const targetState = state || this.activeState;
     const uid = this.activeUid;
     if (!targetState || !uid || !this.isMultiMode()) return;
     const tid = this.activeTeamId;
+    const cacheKey = `multi:private:${tid}:${uid}`;
+    if (!force && this.isReadCacheFresh(cacheKey)) {
+      return;
+    }
     try {
       const snap = await getDocs(query(collection(db, 'teams', tid, 'members', uid, 'private'), limit(60)));
       quotaMonitor.recordReads('oneShot', Math.max(1, snap.size));
@@ -1750,6 +1958,7 @@ class MaydanBackendService {
       });
       targetState.readiness = rd;
       targetState.injuries = inj;
+      this.markReadCacheFresh(cacheKey);
       if (this.activeOnUpdate) this.activeOnUpdate();
     } catch (err) {
       if (isQuotaExceededError(err)) {
@@ -2323,6 +2532,7 @@ class MaydanBackendService {
     this.evolutionLedgerHasMore = false;
     this.matchSessionsLastDoc = null;
     this.matchSessionsHasMore = false;
+    this.readTtlCache.clear();
 
     const handleErr = (op: OperationType, path: string) => (err: unknown) => {
       this.handleListenerError(err, op, path, onError);
@@ -3124,6 +3334,10 @@ class MaydanBackendService {
               (en ? 'Enter your pitch display name (at least 2 characters)' : 'أدخل الاسم الظاهر في الملعب (حرفان على الأقل)')
           );
         }
+        if (this.activeStorageMode === 'none') {
+          await this.savePersonalCard(uid, { name: check.name }, currentUser);
+          return { name: check.name };
+        }
         try {
           if (isMulti) {
             await updateDoc(doc(db, 'teams', tid, 'members', playerId), {
@@ -3131,12 +3345,15 @@ class MaydanBackendService {
               updatedAtMs: Date.now(),
               updatedAt: serverTimestamp(),
             });
-            await this.refreshMultiMembers();
+            await this.refreshMultiMembers(undefined, true);
           } else {
             await updateDoc(doc(db, 'players', playerId), {
               name: check.name,
               updatedAt: serverTimestamp(),
             });
+          }
+          if (playerId === uid) {
+            void this.mirrorPersonalCardBestEffort(uid, { name: check.name }, currentUser);
           }
         } catch (err) {
           this.handleWriteError(err, OperationType.UPDATE, isMulti ? `teams/${tid}/members/${playerId}` : `players/${playerId}`);
@@ -3150,6 +3367,11 @@ class MaydanBackendService {
         const safeName = nameCheck.valid
           ? nameCheck.name
           : clampStr(currentUser.name, 80) || (en ? 'Player' : 'لاعب');
+
+        // Direct UID personal card save when signed in without an active team
+        if (this.activeStorageMode === 'none') {
+          return await this.savePersonalCard(uid, { ...payload, name: safeName }, currentUser);
+        }
 
         if (isMulti) {
           const cleanPhoto = 'photo' in payload
@@ -3171,7 +3393,7 @@ class MaydanBackendService {
             top3Strengths: clampStr(payload.top3Strengths ?? currentUser.top3Strengths, 200),
             weak3Points: clampStr(payload.weak3Points ?? currentUser.weak3Points, 200),
             seasonGoal: clampStr(payload.seasonGoal ?? currentUser.seasonGoal, 200),
-            availableStatus: normalizePublicAvailableStatus(currentUser.availableStatus),
+            availableStatus: normalizeAppAvailableStatus(payload.availableStatus ?? currentUser.availableStatus),
             roleModelStarId: sanitizeStarId(payload.roleModelStarId ?? currentUser.roleModelStarId),
             updatedAtMs: Date.now(),
             updatedAt: serverTimestamp(),
@@ -3208,7 +3430,10 @@ class MaydanBackendService {
             } else {
               await updateDoc(memberRef, stripForbiddenHealthFields(updateData));
             }
-            await this.refreshMultiMembers();
+            await this.refreshMultiMembers(undefined, true);
+            if (playerId === uid) {
+              void this.mirrorPersonalCardBestEffort(uid, { ...payload, name: safeName }, currentUser);
+            }
           } catch (err) {
             this.handleWriteError(err, OperationType.UPDATE, `teams/${tid}/members/${playerId}`);
           }
@@ -3232,7 +3457,7 @@ class MaydanBackendService {
           weak3Points: clampStr(payload.weak3Points ?? currentUser.weak3Points, 200),
           seasonGoal: clampStr(payload.seasonGoal ?? currentUser.seasonGoal, 200),
           availability: clampStr(payload.availability ?? currentUser.availability, 120),
-          availableStatus: currentUser.availableStatus === 'unavailable' ? 'unavailable' : 'available',
+          availableStatus: normalizeAppAvailableStatus(payload.availableStatus ?? currentUser.availableStatus),
           roleModelStarId: sanitizeStarId(payload.roleModelStarId ?? currentUser.roleModelStarId),
           updatedAt: serverTimestamp(),
         };
@@ -3267,7 +3492,7 @@ class MaydanBackendService {
               updatedAt: serverTimestamp(),
             });
           } catch (err) {
-            handleFirestoreError(err, OperationType.WRITE, `playerPhotos/${playerId}`);
+            this.handleWriteError(err, OperationType.WRITE, `playerPhotos/${playerId}`);
           }
         }
         try {
@@ -3291,8 +3516,11 @@ class MaydanBackendService {
           } else {
             await updateDoc(ref, updateData);
           }
+          if (playerId === uid) {
+            void this.mirrorPersonalCardBestEffort(uid, { ...payload, name: safeName }, currentUser);
+          }
         } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, `players/${playerId}`);
+          this.handleWriteError(err, OperationType.UPDATE, `players/${playerId}`);
         }
         return;
       }
@@ -3302,6 +3530,10 @@ class MaydanBackendService {
         const cleanPhoto = sanitizeImageDataUrl(payload.photo, 250000);
         const zoom = Math.round(clampNum(payload.photoZoom ?? currentUser.photoZoom, 90, 160, 105));
         const y = Math.round(clampNum(payload.photoY ?? currentUser.photoY, 0, 60, 18));
+        if (this.activeStorageMode === 'none') {
+          await this.savePersonalCard(uid, { photo: cleanPhoto, photoZoom: zoom, photoY: y }, currentUser);
+          return;
+        }
         if (isMulti) {
           try {
             await updateDoc(doc(db, 'teams', tid, 'members', playerId), {
@@ -5857,13 +6089,18 @@ class MaydanBackendService {
       lang
     );
 
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'teams', teamId), {
-      ...payload,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'teams', teamId, 'members', uid), {
+    let personalSeed: Record<string, unknown> = {};
+    try {
+      const pCardSnap = await getDoc(doc(db, 'users', uid, 'personalCard', 'profile'));
+      if (pCardSnap.exists()) {
+        personalSeed = stripForbiddenHealthFields(pCardSnap.data());
+      }
+    } catch {
+      // Optional personal card seed
+    }
+
+    const founderPhoto = sanitizeImageDataUrl(personalSeed.photo, 250000);
+    const founderMemberDoc: Record<string, unknown> = {
       id: uid,
       uid,
       ownerUid: uid,
@@ -5871,39 +6108,54 @@ class MaydanBackendService {
       name: creatorDisplayName,
       role: 'founder',
       isOrganizer: true,
-      jersey: Math.round(clampNum(input.jersey, 1, 99, 10)),
-      age: 20,
-      height: 176,
-      weight: 70,
-      foot: 'يمين',
-      primaryPos: sanitizePrimaryPos(input.primaryPos || 'لاعب وسط'),
-      secondaryPos: 'جناح',
-      photo: '',
-      hasPhoto: false,
-      photoZoom: 105,
-      photoY: 18,
-      skills: sanitizeSkills({
-        speed: 7,
-        shooting: 7,
-        passing: 8,
-        dribbling: 7,
-        defending: 6,
-        stamina: 7,
-        vision: 8,
-        teamwork: 7,
-        control: 7,
-        positioning: 6,
-      }),
-      top3Strengths: '',
-      weak3Points: '',
-      seasonGoal: '',
-      availableStatus: 'متاح',
-      roleModelStarId: '',
+      jersey: Math.round(clampNum(input.jersey ?? personalSeed.jersey, 1, 99, 10)),
+      age: Math.round(clampNum(personalSeed.age, 10, 70, 20)),
+      height: Math.round(clampNum(personalSeed.height, 100, 230, 176)),
+      weight: Math.round(clampNum(personalSeed.weight, 30, 160, 70)),
+      foot: sanitizeFoot(personalSeed.foot || 'يمين'),
+      primaryPos: sanitizePrimaryPos(input.primaryPos || personalSeed.primaryPos || 'لاعب وسط'),
+      secondaryPos: sanitizeSecondaryPos(personalSeed.secondaryPos || 'جناح'),
+      photo: founderPhoto,
+      hasPhoto: Boolean(founderPhoto),
+      photoZoom: Math.round(clampNum(personalSeed.photoZoom, 90, 160, 105)),
+      photoY: Math.round(clampNum(personalSeed.photoY, 0, 60, 18)),
+      skills:
+        personalSeed.skills && typeof personalSeed.skills === 'object'
+          ? sanitizeSkills(personalSeed.skills as Record<string, unknown>, 10)
+          : sanitizeSkills({
+              speed: 7,
+              shooting: 7,
+              passing: 8,
+              dribbling: 7,
+              defending: 6,
+              stamina: 7,
+              vision: 8,
+              teamwork: 7,
+              control: 7,
+              positioning: 6,
+            }),
+      top3Strengths: clampStr(personalSeed.top3Strengths, 200),
+      weak3Points: clampStr(personalSeed.weak3Points, 200),
+      seasonGoal: clampStr(personalSeed.seasonGoal, 200),
+      availableStatus: normalizeAppAvailableStatus(personalSeed.availableStatus),
+      roleModelStarId: sanitizeStarId(personalSeed.roleModelStarId),
       joinedAtMs: Date.now(),
       updatedAtMs: Date.now(),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
+    };
+    const founderStats6 = sanitizeStats6(personalSeed.stats6);
+    if (founderStats6) founderMemberDoc.stats6 = founderStats6;
+    const founderRoleOv = sanitizeRoleOverride(personalSeed.roleOverride);
+    if (founderRoleOv) founderMemberDoc.roleOverride = founderRoleOv;
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'teams', teamId), {
+      ...payload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
     });
+    batch.set(doc(db, 'teams', teamId, 'members', uid), founderMemberDoc);
     batch.set(doc(db, 'teams', teamId, 'tactics', 'current'), {
       teamId,
       formation: '2-2-1',
@@ -6000,6 +6252,7 @@ class MaydanBackendService {
       );
     }
     this.stopListeners();
+    this.readTtlCache.clear();
     try {
       await setDoc(
         doc(db, 'users', uid),
@@ -6444,8 +6697,14 @@ class MaydanBackendService {
       }
     }
 
-    // 5. Delete /users/{uid} registry doc ONLY if earlier team/private steps succeeded
+    // 5. Delete /users/{uid}/personalCard/profile and /users/{uid} registry doc ONLY if earlier team/private steps succeeded
     if (shouldAllowAuthAccountDeletion(failedSteps)) {
+      await this.deleteDocIfExistsStrict(
+        doc(db, 'users', uid, 'personalCard', 'profile'),
+        'delete_personal_card',
+        `users/${uid}/personalCard/profile`,
+        failedSteps
+      );
       await this.deleteDocIfExistsStrict(
         doc(db, 'users', uid),
         'delete_user_registry',

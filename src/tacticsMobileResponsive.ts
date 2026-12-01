@@ -106,3 +106,41 @@ export function computeMobilePitchFullscreenLayout(
   const pitchHeightPx = Math.floor(pitchWidthPx / ratio);
   return { rotateToLandscape: false, pitchWidthPx, pitchHeightPx };
 }
+
+/**
+ * Maps viewport client coordinates (clientX, clientY) onto local SVG viewBox coordinates
+ * (0..viewBoxW, 0..viewBoxH), accurately compensating for CSS `transform: rotate(90deg)`
+ * when mobile pitch fullscreen uses the 90° clockwise fallback rotation.
+ *
+ * Math verification for 90° clockwise rotation around center:
+ * - Screen top-right (nx=1, ny=0)  -> SVG origin (0, 0)
+ * - Screen bottom-right (nx=1, ny=1) -> SVG top-right (viewBoxW, 0)
+ * - Screen top-left (nx=0, ny=0)   -> SVG bottom-left (0, viewBoxH)
+ * - Screen bottom-left (nx=0, ny=1) -> SVG bottom-right (viewBoxW, viewBoxH)
+ */
+export function mapClientPointToPitchCoords(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+  viewBoxW: number,
+  viewBoxH: number,
+  isRotated90 = false
+): { x: number; y: number } {
+  const safeW = Math.max(1, Number.isFinite(rect.width) ? rect.width : 1);
+  const safeH = Math.max(1, Number.isFinite(rect.height) ? rect.height : 1);
+  const nx = (clientX - rect.left) / safeW;
+  const ny = (clientY - rect.top) / safeH;
+
+  if (isRotated90) {
+    return {
+      x: ny * viewBoxW,
+      y: (1 - nx) * viewBoxH,
+    };
+  }
+
+  return {
+    x: nx * viewBoxW,
+    y: ny * viewBoxH,
+  };
+}
+

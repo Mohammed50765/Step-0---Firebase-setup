@@ -1,5 +1,6 @@
 import type { FormationDef, PitchSizeId, TacticalArrow, TacticalKeyframe } from './tacticsData';
 import { escapeHtml } from './security';
+import { mapClientPointToPitchCoords } from './tacticsMobileResponsive';
 
 export const PRO_SVG_W = 860;
 export const PRO_SVG_H = 520;
@@ -146,21 +147,19 @@ export function mapSlotToBoardPct(
 
 /**
  * Projects a pointer event (clientX, clientY) on the landscape SVG back into canonical Portrait pct (0..100).
- * Automatically accounts for any CSS scale/zoom because getBoundingClientRect() returns rendered dimensions.
+ * Automatically accounts for any CSS scale/zoom and optional 90° clockwise fallback rotation.
  */
 export function projectProClientToPortraitPct(
   clientX: number,
   clientY: number,
-  rect: { left: number; top: number; width: number; height: number }
+  rect: { left: number; top: number; width: number; height: number },
+  isRotated90 = false
 ): { x: number; y: number } {
-  const safeW = Math.max(1, rect.width);
-  const safeH = Math.max(1, rect.height);
-  const svgX = ((clientX - rect.left) / safeW) * PRO_SVG_W;
-  const svgY = ((clientY - rect.top) / safeH) * PRO_SVG_H;
+  const mapped = mapClientPointToPitchCoords(clientX, clientY, rect, PRO_SVG_W, PRO_SVG_H, isRotated90);
   const usableW = PRO_SVG_W - PITCH_PAD_X * 2;
   const usableH = PRO_SVG_H - PITCH_PAD_Y * 2;
-  const lx = clampPct(((svgX - PITCH_PAD_X) / usableW) * 100);
-  const ly = clampPct(((svgY - PITCH_PAD_Y) / usableH) * 100);
+  const lx = clampPct(((mapped.x - PITCH_PAD_X) / usableW) * 100);
+  const ly = clampPct(((mapped.y - PITCH_PAD_Y) / usableH) * 100);
   return landscapeToPortraitPct({ x: lx, y: ly });
 }
 

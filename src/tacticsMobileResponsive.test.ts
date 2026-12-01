@@ -6,7 +6,10 @@ import {
   computeCinematicMobileMetrics,
   shouldShowPosterCornerNumber,
   computeMobilePitchFullscreenLayout,
+  mapClientPointToPitchCoords,
 } from './tacticsMobileResponsive';
+import { projectProClientToPortraitPct } from './tacticsProBoard';
+import { projectClientToPitchPct } from './tacticsEngine';
 
 test('isMobileTacticsViewport enforces strict <= 768px boundary and leaves tablet/desktop untouched', () => {
   assert.equal(MOBILE_TACTICS_MAX_WIDTH, 768);
@@ -58,3 +61,34 @@ test('computeMobilePitchFullscreenLayout rotates portrait phone to landscape-fil
   assert.ok(landscape.pitchWidthPx <= 820);
   assert.ok(landscape.pitchHeightPx <= 372);
 });
+
+test('mapClientPointToPitchCoords accurately transforms both upright and 90deg-CW rotated fullscreen coordinates', () => {
+  // Upright 1000x600 SVG
+  const uprightRect = { left: 20, top: 40, width: 500, height: 300 };
+  assert.deepEqual(mapClientPointToPitchCoords(20, 40, uprightRect, 1000, 600, false), { x: 0, y: 0 });
+  assert.deepEqual(mapClientPointToPitchCoords(270, 190, uprightRect, 1000, 600, false), { x: 500, y: 300 });
+  assert.deepEqual(mapClientPointToPitchCoords(520, 340, uprightRect, 1000, 600, false), { x: 1000, y: 600 });
+
+  // 90deg CW CSS-rotated fullscreen SVG:
+  // visual top-right (nx=1, ny=0) => SVG top-left (x=0, y=0)
+  // visual bottom-right (nx=1, ny=1) => SVG top-right (x=1000, y=0)
+  // visual top-left (nx=0, ny=0) => SVG bottom-left (x=0, y=600)
+  // visual bottom-left (nx=0, ny=1) => SVG bottom-right (x=1000, y=600)
+  const rotRect = { left: 10, top: 20, width: 300, height: 600 };
+  assert.deepEqual(mapClientPointToPitchCoords(310, 20, rotRect, 1000, 600, true), { x: 0, y: 0 });
+  assert.deepEqual(mapClientPointToPitchCoords(310, 620, rotRect, 1000, 600, true), { x: 1000, y: 0 });
+  assert.deepEqual(mapClientPointToPitchCoords(10, 20, rotRect, 1000, 600, true), { x: 0, y: 600 });
+  assert.deepEqual(mapClientPointToPitchCoords(10, 620, rotRect, 1000, 600, true), { x: 1000, y: 600 });
+  assert.deepEqual(mapClientPointToPitchCoords(160, 320, rotRect, 1000, 600, true), { x: 500, y: 300 });
+
+  // Asymmetric point: nx = 0.25 (clientX = 85), ny = 0.2 (clientY = 140) => x = 200, y = 450
+  assert.deepEqual(mapClientPointToPitchCoords(85, 140, rotRect, 1000, 600, true), { x: 200, y: 450 });
+
+  // Pro board & inline pitch projections honor isRotated90 cleanly
+  const proCenter = projectProClientToPortraitPct(160, 320, rotRect, true);
+  assert.ok(Math.abs(proCenter.x - 50) < 0.01 && Math.abs(proCenter.y - 50) < 0.01);
+
+  const inlineCenter = projectClientToPitchPct(160, 320, rotRect, 360, 520, true);
+  assert.ok(Math.abs(inlineCenter.x - 50) < 0.01 && Math.abs(inlineCenter.y - 50) < 0.01);
+});
+

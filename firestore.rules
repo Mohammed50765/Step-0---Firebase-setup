@@ -37,8 +37,8 @@ service cloud.firestore {
     }
 
     function isPlatformPushAdmin() {
-      return isCaptain() ||
-        (isVerifiedUser() && request.auth.token.email == 'ammarfara210@gmail.com');
+      return isVerifiedUser() &&
+        request.auth.token.email == 'ammarfara210@gmail.com';
     }
 
     function isTeamMember() {
@@ -249,6 +249,10 @@ service cloud.firestore {
       return n is number && n >= 0;
     }
 
+    function isValidAvailableStatus(v) {
+      return v in ['available', 'unavailable', 'متاح', 'غير متاح'];
+    }
+
     function isValidMemberOptionalBio(d) {
       let a = d.get('age', 20);
       let h = d.get('height', 175);
@@ -338,7 +342,7 @@ service cloud.firestore {
         (!diff.hasAny(['age', 'height', 'weight', 'foot', 'secondaryPos', 'position6v6', 'tacticalRoleId']) || isValidMemberOptionalBio(next)) &&
         (!diff.hasAny(['photo', 'hasPhoto', 'photoZoom', 'photoY']) || isValidMemberPhotoFields(next)) &&
         (!diff.hasAny(['updatedAtMs']) || isNonNegNum(next.get('updatedAtMs', 0))) &&
-        (!diff.hasAny(['availableStatus']) || next.get('availableStatus', '') in ['متاح', 'غير متاح']) &&
+        (!diff.hasAny(['availableStatus']) || isValidAvailableStatus(next.get('availableStatus', ''))) &&
         (!diff.hasAny(['roleOverride', 'top3Strengths', 'weak3Points', 'seasonGoal', 'roleModelStarId']) || isValidMemberOptionalExtra(next)) &&
         (!diff.hasAny(['skills']) || isValidSkillsMap(next.get('skills', null))) &&
         (!diff.hasAny(['stats6']) || (isValidStats6Map(next.get('stats6', null)) && canChangeMultiMemberStats6(tid, memberId)));
@@ -875,11 +879,43 @@ service cloud.firestore {
         isValidMemberPhotoFields(d) &&
         isValidSkillsMap(d.skills) &&
         (!('stats6' in d) || isValidStats6Map(d.stats6)) &&
-        d.availableStatus in ['متاح', 'غير متاح'] &&
+        isValidAvailableStatus(d.availableStatus) &&
         isValidMemberOptionalExtra(d) &&
         isNonNegNum(d.get('joinedAtMs', 0)) &&
         isNonNegNum(d.get('updatedAtMs', 0)) &&
         (!('createdAt' in d) || d.createdAt == request.time) &&
+        d.updatedAt == request.time;
+    }
+
+    function isValidPersonalCard(d, uid) {
+      let av = d.get('availability', '');
+      return isValidId(uid) &&
+        d.keys().hasAll([
+          'id', 'ownerUid', 'name', 'jersey', 'primaryPos',
+          'skills', 'availableStatus', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'id', 'ownerUid', 'name', 'jersey', 'age', 'height', 'weight', 'foot',
+          'primaryPos', 'secondaryPos', 'position6v6', 'tacticalRoleId',
+          'photo', 'hasPhoto', 'photoZoom', 'photoY', 'skills', 'stats6',
+          'roleOverride', 'top3Strengths', 'weak3Points', 'seasonGoal',
+          'availability', 'availableStatus', 'roleModelStarId',
+          'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        d.id == uid &&
+        d.ownerUid == uid &&
+        isValidNameStr(d.name) &&
+        isValidJerseyNum(d.jersey) &&
+        isValidPos(d.primaryPos) &&
+        isValidMemberOptionalBio(d) &&
+        isValidMemberPhotoFields(d) &&
+        isValidSkillsMap(d.skills) &&
+        (!('stats6' in d) || isValidStats6Map(d.stats6)) &&
+        isValidAvailableStatus(d.availableStatus) &&
+        isValidMemberOptionalExtra(d) &&
+        av is string && av.size() <= 120 &&
+        isNonNegNum(d.get('updatedAtMs', 0)) &&
+        (!('createdAt' in d) || d.createdAt is timestamp) &&
         d.updatedAt == request.time;
     }
 
@@ -1098,7 +1134,7 @@ service cloud.firestore {
         w3 is string && w3.size() <= 200 &&
         sg is string && sg.size() <= 200 &&
         av is string && av.size() <= 120 &&
-        d.get('availableStatus', '') in ['available', 'unavailable'] &&
+        isValidAvailableStatus(d.get('availableStatus', '')) &&
         rm is string && rm.matches('^[a-z0-9_]{0,40}$') &&
         isValidReferralCodeStr(d.get('referredBy', ''));
     }
@@ -2434,6 +2470,27 @@ service cloud.firestore {
         uid == request.auth.uid &&
         resource != null &&
         canDeleteUserAccount(existing(), uid);
+
+      // Owner-only Personal Player Card directly keyed by Firebase Auth UID (works even before joining a team)
+      match /personalCard/{cardId} {
+        allow get: if isVerifiedUser() && isValidId(uid) && uid == request.auth.uid && cardId == 'profile';
+        allow list: if false;
+        allow create: if isVerifiedUser() &&
+          isValidId(uid) &&
+          uid == request.auth.uid &&
+          cardId == 'profile' &&
+          isValidPersonalCard(incoming(), uid) &&
+          incoming().createdAt == request.time;
+        allow update: if isVerifiedUser() &&
+          isValidId(uid) &&
+          uid == request.auth.uid &&
+          cardId == 'profile' &&
+          resource != null &&
+          isValidPersonalCard(incoming(), uid) &&
+          incoming().ownerUid == existing().ownerUid &&
+          (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt);
+        allow delete: if isVerifiedUser() && isValidId(uid) && uid == request.auth.uid && cardId == 'profile';
+      }
     }
 
     // Public non-sensitive branding (login screen)
