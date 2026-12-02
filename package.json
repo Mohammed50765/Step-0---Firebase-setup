@@ -26,9 +26,11 @@
     "firebase": "^13.4.0"
   },
   "overrides": {
-    "@grpc/grpc-js": "^1.14.5"
+    "@grpc/grpc-js": "^1.14.5",
+    "cross-spawn": "^7.1.0"
   },
   "resolutions": {
-    "@grpc/grpc-js": "^1.14.5"
+    "@grpc/grpc-js": "^1.14.5",
+    "cross-spawn": "^7.1.0"
   }
 }
