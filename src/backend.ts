@@ -146,9 +146,12 @@ import {
   quotaMonitor,
 } from './quotaMonitor';
 import {
+  AUTH_PERSISTENCE_TIMEOUT_MS,
+  AUTH_SUBMIT_TIMEOUT_MS,
   formatFirebaseAuthError,
   resolveEffectivePlayerName,
   sanitizePlayerDisplayName,
+  withAuthTimeout,
 } from './authFlow';
 import {
   buildAttendanceMatchKey,
@@ -492,10 +495,12 @@ class MaydanBackendService {
   onAuthChange(cb: (fbUser: User | null) => void): Unsubscribe {
     let innerUnsub: Unsubscribe | null = null;
     let cancelled = false;
-    void waitForAuthPersistence().finally(() => {
-      if (cancelled) return;
-      innerUnsub = onAuthStateChanged(auth, cb);
-    });
+    void withAuthTimeout(waitForAuthPersistence(), AUTH_PERSISTENCE_TIMEOUT_MS)
+      .catch(() => undefined)
+      .finally(() => {
+        if (cancelled) return;
+        innerUnsub = onAuthStateChanged(auth, cb);
+      });
     return () => {
       cancelled = true;
       if (innerUnsub) innerUnsub();
@@ -525,7 +530,7 @@ class MaydanBackendService {
   private async ensureAuthPersistenceReady(): Promise<void> {
     if (!isAuthPersistenceSettled()) {
       try {
-        await waitForAuthPersistence();
+        await withAuthTimeout(waitForAuthPersistence(), AUTH_PERSISTENCE_TIMEOUT_MS);
       } catch (persistErr) {
         console.warn('Auth persistence wait warning before auth action:', persistErr);
       }
@@ -542,7 +547,7 @@ class MaydanBackendService {
       this.redirectResultPromise = (async () => {
         try {
           await this.ensureAuthPersistenceReady();
-          const res = await getRedirectResult(auth);
+          const res = await withAuthTimeout(getRedirectResult(auth), AUTH_SUBMIT_TIMEOUT_MS);
           return { user: res?.user ?? null };
         } catch (err: unknown) {
           const formatted = formatFirebaseAuthError(err, getLang());
@@ -563,7 +568,7 @@ class MaydanBackendService {
     try {
       await this.ensureAuthPersistenceReady();
       // Strictly use signInWithRedirect to eliminate auth/popup-closed-by-user in PWA/APK/WebView
-      await signInWithRedirect(auth, googleProvider);
+      await withAuthTimeout(signInWithRedirect(auth, googleProvider), AUTH_SUBMIT_TIMEOUT_MS);
       return null;
     } catch (err: unknown) {
       throw this.wrapFirebaseAuthError(err, 'Google Sign-In redirect error');
@@ -573,7 +578,10 @@ class MaydanBackendService {
   async signInWithEmail(email: string, password: string): Promise<User> {
     try {
       await this.ensureAuthPersistenceReady();
-      const cred = await signInWithEmailAndPassword(auth, String(email || '').trim(), String(password || ''));
+      const cred = await withAuthTimeout(
+        signInWithEmailAndPassword(auth, String(email || '').trim(), String(password || '')),
+        AUTH_SUBMIT_TIMEOUT_MS
+      );
       if (!cred || !cred.user) {
         throw { code: 'auth/internal-error', message: 'Empty email sign-in credential returned.' };
       }
@@ -586,7 +594,10 @@ class MaydanBackendService {
   async signUpWithEmail(email: string, password: string): Promise<User> {
     try {
       await this.ensureAuthPersistenceReady();
-      const cred = await createUserWithEmailAndPassword(auth, String(email || '').trim(), String(password || ''));
+      const cred = await withAuthTimeout(
+        createUserWithEmailAndPassword(auth, String(email || '').trim(), String(password || '')),
+        AUTH_SUBMIT_TIMEOUT_MS
+      );
       if (!cred || !cred.user) {
         throw { code: 'auth/internal-error', message: 'Empty email sign-up credential returned.' };
       }
@@ -598,7 +609,8 @@ class MaydanBackendService {
 
   async resetPasswordWithEmail(email: string): Promise<void> {
     try {
-      await sendPasswordResetEmail(auth, String(email || '').trim());
+      await this.ensureAuthPersistenceReady();
+      await withAuthTimeout(sendPasswordResetEmail(auth, String(email || '').trim()), AUTH_SUBMIT_TIMEOUT_MS);
     } catch (err: unknown) {
       throw this.wrapFirebaseAuthError(err, 'Password reset error');
     }

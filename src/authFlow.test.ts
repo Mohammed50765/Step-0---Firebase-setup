@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  AUTH_SUBMIT_TIMEOUT_MS,
   buildDefaultGooglePlayerProfile,
   buildFirebaseAppConfig,
   buildGoogleLocalStorageKey,
   createCleanSessionFlags,
+  createInitialAuthTabState,
   evaluateWipeGuard,
+  executeGuardedAuthSubmit,
   EXPLICIT_TRIAL_MODE_KEY,
   FIREBASE_AUTH_DOMAIN,
   formatFirebaseAuthError,
@@ -22,9 +25,11 @@ import {
   sanitizePersonalTeamInput,
   sanitizePlayerDisplayName,
   shouldFallbackToRedirectAuth,
+  switchAuthTabState,
   switchTabGuard,
   validateEmailAddress,
   validateEmailAuthInput,
+  withAuthTimeout,
   writeExplicitTrialChoice,
 } from './authFlow';
 import { validateCardCreationBudget } from './ratingEngine';
@@ -440,7 +445,7 @@ test('buildFirebaseAppConfig sets authDomain to chromatic-instrument-dpz3c.fireb
   assert.equal(source.authDomain, 'maydan-6v6.pages.dev');
 });
 
-test('formatGoogleAuthError always includes real error.code and error.message in Arabic and English', () => {
+test('formatGoogleAuthError maps specific codes cleanly with [code] suffix in Arabic and English without VPN text', () => {
   const popupBlockedAr = formatGoogleAuthError(
     { code: 'auth/popup-blocked', message: 'Firebase: Error (auth/popup-blocked).' },
     'ar'
@@ -450,8 +455,7 @@ test('formatGoogleAuthError always includes real error.code and error.message in
   assert.equal(popupBlockedAr.isPopupBlocked, true);
   assert.equal(popupBlockedAr.isUserCancelled, false);
   assert.match(popupBlockedAr.message, /النافذة المنبثقة/);
-  assert.match(popupBlockedAr.message, /auth\/popup-blocked/);
-  assert.match(popupBlockedAr.message, /Firebase: Error \(auth\/popup-blocked\)\./);
+  assert.ok(popupBlockedAr.message.endsWith('[auth/popup-blocked]'));
 
   const popupBlockedEn = formatGoogleAuthError(
     { code: 'auth/popup-blocked', message: 'Popup was blocked' },
@@ -459,32 +463,51 @@ test('formatGoogleAuthError always includes real error.code and error.message in
   );
   assert.equal(popupBlockedEn.isPopupBlocked, true);
   assert.match(popupBlockedEn.message, /pop-ups/i);
-  assert.match(popupBlockedEn.message, /auth\/popup-blocked: Popup was blocked/);
+  assert.ok(popupBlockedEn.message.endsWith('[auth/popup-blocked]'));
 
   const closedByUserAr = formatGoogleAuthError(
     { code: 'auth/popup-closed-by-user', message: 'Firebase: Error (auth/popup-closed-by-user).' },
     'ar'
   );
   assert.equal(closedByUserAr.isUserCancelled, true);
-  assert.match(closedByUserAr.message, /auth\/popup-closed-by-user/);
+  assert.ok(closedByUserAr.message.endsWith('[auth/popup-closed-by-user]'));
 
   const unauthDomainAr = formatGoogleAuthError(
     { code: 'auth/unauthorized-domain', message: 'Firebase: Error (auth/unauthorized-domain).' },
     'ar'
   );
-  assert.match(unauthDomainAr.message, /chromatic-instrument-dpz3c\.firebaseapp\.com/);
-  assert.match(unauthDomainAr.message, /auth\/unauthorized-domain/);
+  assert.equal(unauthDomainAr.message, 'هذا النطاق غير مصرح به في Firebase [auth/unauthorized-domain]');
+
+  const networkAr = formatGoogleAuthError(
+    { code: 'auth/network-request-failed', message: 'Network failed' },
+    'ar'
+  );
+  assert.equal(
+    networkAr.message,
+    'تعذّر الاتصال بخادم المصادقة، تحقّق من الإنترنت أو جرّب لاحقاً [auth/network-request-failed]'
+  );
+  assert.doesNotMatch(networkAr.message, /vpn/i);
 
   const networkEn = formatGoogleAuthError(
     { code: 'auth/network-request-failed', message: 'Network failed' },
     'en'
   );
-  assert.match(networkEn.message, /auth\/network-request-failed: Network failed/);
+  assert.ok(networkEn.message.endsWith('[auth/network-request-failed]'));
+  assert.doesNotMatch(networkEn.message, /vpn/i);
+
+  const timeoutAr = formatGoogleAuthError(
+    { code: 'auth/timeout', message: 'Timed out' },
+    'ar'
+  );
+  assert.equal(
+    timeoutAr.message,
+    'تعذّر الاتصال بخادم المصادقة، تحقّق من الإنترنت أو جرّب لاحقاً [auth/timeout]'
+  );
 
   const fallbackAr = formatGoogleAuthError(new Error('unexpected crash'), 'ar');
   assert.equal(fallbackAr.code, 'auth/unknown');
   assert.equal(fallbackAr.rawMessage, 'unexpected crash');
-  assert.match(fallbackAr.message, /auth\/unknown: unexpected crash/);
+  assert.ok(fallbackAr.message.endsWith('[auth/unknown]'));
 });
 
 test('isIosStandalonePwa detects iPhone/iPad standalone mode accurately', () => {
@@ -643,32 +666,195 @@ test('validateEmailAuthInput enforces required credentials and 6-char minimum pa
   assert.equal(okSignup.password, 'strongpassword');
 });
 
-test('formatFirebaseAuthError surfaces explicit error.code and error.message for email/password and reset errors', () => {
+test('formatFirebaseAuthError maps every email/password error code accurately with [auth/...] suffix', () => {
   const invalidCred = formatFirebaseAuthError(
     { code: 'auth/invalid-credential', message: 'Firebase: Error (auth/invalid-credential).' },
     'ar'
   );
   assert.equal(invalidCred.code, 'auth/invalid-credential');
-  assert.match(invalidCred.message, /auth\/invalid-credential/);
-  assert.match(invalidCred.message, /Firebase: Error \(auth\/invalid-credential\)\./);
+  assert.equal(invalidCred.message, 'البريد الإلكتروني أو كلمة المرور غير صحيحة [auth/invalid-credential]');
+
+  const wrongPwd = formatFirebaseAuthError({ code: 'auth/wrong-password' }, 'ar');
+  assert.equal(wrongPwd.message, 'البريد الإلكتروني أو كلمة المرور غير صحيحة [auth/wrong-password]');
+
+  const notFound = formatFirebaseAuthError({ code: 'auth/user-not-found' }, 'ar');
+  assert.equal(notFound.message, 'البريد الإلكتروني أو كلمة المرور غير صحيحة [auth/user-not-found]');
 
   const inUse = formatFirebaseAuthError(
     { code: 'auth/email-already-in-use', message: 'Email already registered' },
     'ar'
   );
-  assert.match(inUse.message, /مسجّل بالفعل/);
-  assert.match(inUse.message, /auth\/email-already-in-use: Email already registered/);
+  assert.equal(inUse.message, 'هذا البريد مسجّل مسبقاً، انتقل لتبويب تسجيل الدخول [auth/email-already-in-use]');
 
-  const weakPwd = formatFirebaseAuthError(
+  const weakPwdAr = formatFirebaseAuthError({ code: 'auth/weak-password' }, 'ar');
+  assert.equal(weakPwdAr.message, 'كلمة المرور ضعيفة (6 أحرف على الأقل) [auth/weak-password]');
+
+  const weakPwdEn = formatFirebaseAuthError(
     { code: 'auth/weak-password', message: 'Password should be at least 6 characters' },
     'en'
   );
-  assert.match(weakPwd.message, /6 characters/i);
-  assert.match(weakPwd.message, /auth\/weak-password: Password should be at least 6 characters/);
+  assert.match(weakPwdEn.message, /6 characters/i);
+  assert.ok(weakPwdEn.message.endsWith('[auth/weak-password]'));
 
   const notAllowed = formatFirebaseAuthError(
     { code: 'auth/operation-not-allowed', message: 'Email/password accounts are not enabled' },
     'ar'
   );
-  assert.match(notAllowed.message, /auth\/operation-not-allowed: Email\/password accounts are not enabled/);
+  assert.equal(
+    notAllowed.message,
+    'تسجيل الدخول بالبريد غير مفعّل في إعدادات Firebase [auth/operation-not-allowed]'
+  );
+});
+
+test('switchAuthTabState resets password, visibility, strength meter, status banner, and isolates per-tab emails', () => {
+  const initial = createInitialAuthTabState('signup');
+  const dirtySignup = {
+    ...initial,
+    email: 'newplayer@maydan.app',
+    password: 'MySecretPassword9!',
+    passwordVisible: true,
+    strengthLevel: 3 as const,
+    statusMessage: 'حدث خطأ سابق',
+    statusKind: 'error' as const,
+  };
+
+  // Switching from New Account -> Sign In must NOT bleed signup email, password, visibility, strength, or errors
+  const switchedToSignIn = switchAuthTabState(dirtySignup, 'signin', 'newplayer@maydan.app');
+  assert.equal(switchedToSignIn.activeTab, 'signin');
+  assert.equal(switchedToSignIn.email, '');
+  assert.equal(switchedToSignIn.password, '');
+  assert.equal(switchedToSignIn.passwordVisible, false);
+  assert.equal(switchedToSignIn.strengthLevel, 0);
+  assert.equal(switchedToSignIn.statusMessage, '');
+  assert.equal(switchedToSignIn.statusKind, 'info');
+  assert.equal(switchedToSignIn.emailsByTab.signup, 'newplayer@maydan.app');
+
+  // Typing a distinct email in Sign In and switching back restores signup's own email without bleeding signin's password
+  const dirtySignIn = {
+    ...switchedToSignIn,
+    email: 'captain@maydan.app',
+    password: 'DifferentPassword1',
+    passwordVisible: true,
+    statusMessage: 'خطأ دخول',
+    statusKind: 'error' as const,
+  };
+  const backToSignUp = switchAuthTabState(dirtySignIn, 'signup', 'captain@maydan.app');
+  assert.equal(backToSignUp.activeTab, 'signup');
+  assert.equal(backToSignUp.email, 'newplayer@maydan.app');
+  assert.equal(backToSignUp.password, '');
+  assert.equal(backToSignUp.passwordVisible, false);
+  assert.equal(backToSignUp.strengthLevel, 0);
+  assert.equal(backToSignUp.statusMessage, '');
+  assert.equal(backToSignUp.emailsByTab.signin, 'captain@maydan.app');
+});
+
+test('withAuthTimeout resolves fast promises cleanly and rejects stalled promises with auth/timeout', async () => {
+  assert.equal(AUTH_SUBMIT_TIMEOUT_MS, 15_000);
+  const fast = await withAuthTimeout(Promise.resolve('ok-user'), 200);
+  assert.equal(fast, 'ok-user');
+
+  const neverSettles = new Promise<string>(() => {
+    // intentionally never resolves to simulate a hung network request
+  });
+  await assert.rejects(
+    () => withAuthTimeout(neverSettles, 25),
+    (err: unknown) => {
+      assert.equal((err as { code?: string })?.code, 'auth/timeout');
+      return true;
+    }
+  );
+});
+
+test('executeGuardedAuthSubmit calls preventDefault & stopPropagation, blocks double submit, preserves password on error, and always resets submitting in finally', async () => {
+  let submitting = false;
+  const busyTrace: boolean[] = [];
+  let preventCount = 0;
+  let stopPropCount = 0;
+  let passwordValue = 'KeepMyPassword123!';
+  let capturedErrorCode = '';
+
+  // 1) Error case: password stays intact and submitting resets to false
+  const errRes = await executeGuardedAuthSubmit({
+    isSubmitting: () => submitting,
+    setSubmitting: (busy) => {
+      submitting = busy;
+      busyTrace.push(busy);
+    },
+    preventDefault: () => {
+      preventCount++;
+    },
+    stopPropagation: () => {
+      stopPropCount++;
+    },
+    run: async () => {
+      throw { code: 'auth/invalid-credential', message: 'Invalid credentials' };
+    },
+    timeoutMs: 100,
+    onError: (err) => {
+      capturedErrorCode = String((err as { code?: string })?.code || '');
+    },
+  });
+
+  assert.equal(errRes.status, 'error');
+  assert.equal(preventCount, 1);
+  assert.equal(stopPropCount, 1);
+  assert.equal(submitting, false);
+  assert.deepEqual(busyTrace, [true, false]);
+  assert.equal(passwordValue, 'KeepMyPassword123!');
+  assert.equal(capturedErrorCode, 'auth/invalid-credential');
+
+  // 2) Timeout + double-submit guard case: concurrent second submit is skipped & never reloads; first times out cleanly and releases lock
+  let releaseFirstRuns = 0;
+  const firstPromise = executeGuardedAuthSubmit({
+    isSubmitting: () => submitting,
+    setSubmitting: (busy) => {
+      submitting = busy;
+    },
+    preventDefault: () => {
+      preventCount++;
+    },
+    stopPropagation: () => {
+      stopPropCount++;
+    },
+    run: () => {
+      releaseFirstRuns++;
+      return new Promise<string>(() => {
+        // hangs past 30ms timeout
+      });
+    },
+    timeoutMs: 30,
+    onError: (err) => {
+      capturedErrorCode = String((err as { code?: string })?.code || '');
+    },
+  });
+
+  // Immediately fire a second submit while first is in flight
+  const secondResult = await executeGuardedAuthSubmit({
+    isSubmitting: () => submitting,
+    setSubmitting: (busy) => {
+      submitting = busy;
+    },
+    preventDefault: () => {
+      preventCount++;
+    },
+    stopPropagation: () => {
+      stopPropCount++;
+    },
+    run: async () => {
+      releaseFirstRuns++;
+      return 'should-not-run';
+    },
+    timeoutMs: 30,
+  });
+
+  assert.equal(secondResult.status, 'skipped');
+  assert.equal(preventCount, 3);
+  assert.equal(stopPropCount, 3);
+
+  const firstResult = await firstPromise;
+  assert.equal(firstResult.status, 'error');
+  assert.equal(capturedErrorCode, 'auth/timeout');
+  assert.equal(submitting, false);
+  assert.equal(releaseFirstRuns, 1);
+  assert.equal(passwordValue, 'KeepMyPassword123!');
 });

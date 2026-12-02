@@ -11962,6 +11962,8 @@
           forgotPassword: 'نسيت كلمة المرور؟',
           emailSubmitSignin: 'تسجيل الدخول',
           emailSubmitSignup: 'إنشاء حساب جديد',
+          emailSubmittingSignin: 'جاري تسجيل الدخول...',
+          emailSubmittingSignup: 'جاري إنشاء الحساب...',
           methodDivider: 'أو المتابعة عبر',
           googleSignin: 'المتابعة بحساب Google',
           googleSignup: 'المتابعة بحساب Google',
@@ -11997,6 +11999,8 @@
           forgotPassword: 'Forgot password?',
           emailSubmitSignin: 'Sign In',
           emailSubmitSignup: 'Create New Account',
+          emailSubmittingSignin: 'Signing in...',
+          emailSubmittingSignup: 'Creating account...',
           methodDivider: 'Or continue with',
           googleSignin: 'Continue with Google',
           googleSignup: 'Continue with Google',
@@ -12061,7 +12065,9 @@
         setTxt('lblAuthEmail', c.emailLabel);
         setTxt('lblAuthPassword', c.passwordLabel);
         setTxt('btnForgotPassword', c.forgotPassword);
-        setTxt('btnEmailAuthSubmitLabel', loginAuthTab === 'signup' ? c.emailSubmitSignup : c.emailSubmitSignin);
+        const submitIdleLabel = loginAuthTab === 'signup' ? c.emailSubmitSignup : c.emailSubmitSignin;
+        const submitBusyLabel = loginAuthTab === 'signup' ? c.emailSubmittingSignup : c.emailSubmittingSignin;
+        setTxt('btnEmailAuthSubmitLabel', (typeof emailAuthInFlight !== 'undefined' && emailAuthInFlight) ? submitBusyLabel : submitIdleLabel);
         setTxt('authMethodDividerText', c.methodDivider);
         const emailInp = document.getElementById('authEmailInput');
         if (emailInp) emailInp.placeholder = c.emailPlaceholder;
@@ -12235,8 +12241,75 @@
         }
       });
 
+      let authTabFormState = (window.MaydanAuthFlow && typeof window.MaydanAuthFlow.createInitialAuthTabState === 'function')
+        ? window.MaydanAuthFlow.createInitialAuthTabState('signin')
+        : {
+            activeTab: 'signin',
+            emailsByTab: { signin: '', signup: '' },
+            email: '',
+            password: '',
+            passwordVisible: false,
+            strengthLevel: 0,
+            statusMessage: '',
+            statusKind: 'info'
+          };
+
+      function resetAuthPasswordVisibilityUI() {
+        const pwdInp = document.getElementById('authPasswordInput');
+        const toggleBtn = document.getElementById('btnToggleAuthPassword');
+        if (pwdInp) pwdInp.type = 'password';
+        if (toggleBtn) {
+          toggleBtn.setAttribute('aria-pressed', 'false');
+          toggleBtn.setAttribute('aria-label', bi('إظهار كلمة المرور', 'Show password'));
+          const eyeOpen = toggleBtn.querySelector('.auth-eye-open');
+          const eyeClosed = toggleBtn.querySelector('.auth-eye-closed');
+          if (eyeOpen) eyeOpen.classList.remove('hidden');
+          if (eyeClosed) eyeClosed.classList.add('hidden');
+        }
+      }
+
+      function clearAuthStatusBoxUI() {
+        const box = document.getElementById('authStatusBox');
+        if (!box) return;
+        box.textContent = '';
+        box.classList.add('hidden');
+        box.classList.remove('is-error', 'is-success');
+        box.setAttribute('role', 'status');
+        box.setAttribute('aria-live', 'polite');
+      }
+
       function setLoginAuthTab(tab) {
-        loginAuthTab = tab === 'signup' ? 'signup' : 'signin';
+        const targetTab = tab === 'signup' ? 'signup' : 'signin';
+        const prevTab = loginAuthTab === 'signup' ? 'signup' : 'signin';
+        const emailInp = document.getElementById('authEmailInput');
+        const pwdInp = document.getElementById('authPasswordInput');
+        const currentEmailVal = emailInp ? String(emailInp.value || '') : '';
+
+        if (window.MaydanAuthFlow && typeof window.MaydanAuthFlow.switchAuthTabState === 'function') {
+          authTabFormState = window.MaydanAuthFlow.switchAuthTabState(authTabFormState, targetTab, currentEmailVal);
+        } else {
+          authTabFormState.emailsByTab[prevTab] = currentEmailVal;
+          authTabFormState.activeTab = targetTab;
+          authTabFormState.email = authTabFormState.emailsByTab[targetTab] || '';
+          if (targetTab !== prevTab) {
+            authTabFormState.password = '';
+            authTabFormState.passwordVisible = false;
+            authTabFormState.strengthLevel = 0;
+            authTabFormState.statusMessage = '';
+            authTabFormState.statusKind = 'info';
+          }
+        }
+
+        loginAuthTab = targetTab;
+
+        if (targetTab !== prevTab) {
+          if (emailInp) emailInp.value = authTabFormState.email || '';
+          if (pwdInp) pwdInp.value = '';
+          resetAuthPasswordVisibilityUI();
+          clearAuthStatusBoxUI();
+          lastLoginMessage = '';
+        }
+
         syncLoginCopy();
       }
 
@@ -13420,161 +13493,276 @@
         openLegalPrivacyModal(false);
       }
 
-      async function doLogin(fbUser) {
-        const seq = ++authTransitionSeq;
-        const prevUid = currentFbUser && currentFbUser.uid ? currentFbUser.uid : (() => {
-          try { return localStorage.getItem('maydan_last_uid'); } catch { return null; }
-        })();
-        const isSwitch = Boolean(prevUid && fbUser && fbUser.uid && prevUid !== fbUser.uid);
-        resetAppSessionState({
-          resetTab: false,
-          scrubStorage: isSwitch,
-          onlyForUid: isSwitch ? prevUid : null
-        });
-        if (!fbUser || !window.MaydanBackend) {
-          showLoginScreenState('signed_out');
-          return;
-        }
-        setExplicitTrialChoice(false);
-        currentFbUser = fbUser;
-        try {
-          // Resolve Dual-Mode Session (Multi-Team users/{uid}/teams/* + Single-Team admins/{uid}/players/{uid})
-          const res = await window.MaydanBackend.resolveSession(fbUser);
-          if (seq !== authTransitionSeq) return;
-          const urlCode = getUrlJoinCode();
-          const route = (window.MaydanAuthFlow && typeof window.MaydanAuthFlow.resolvePostAuthRoute === 'function')
-            ? window.MaydanAuthFlow.resolvePostAuthRoute({
-                status: res.status,
-                isCaptain: Boolean(res.isCaptain),
-                loginAuthTab,
-                urlInviteCode: urlCode
-              })
-            : {
-                mode: res.status === 'ready' ? (res.isCaptain ? 'cloud_captain' : 'cloud_member') : 'google_standard',
-                enterAppImmediately: true,
-                attachCloudListeners: res.status === 'ready',
-                isCaptainSession: res.status === 'ready' && Boolean(res.isCaptain),
-                role: (res.status === 'ready' && Boolean(res.isCaptain)) ? 'admin' : 'player',
-                googleJoinStatus: res.status === 'ready' ? 'none' : res.status,
-                openJoinModal: res.status === 'needs_join' && Boolean(urlCode),
-                showTeamOptionsBar: res.status !== 'ready',
-                prefillInviteCode: urlCode
-              };
+      let activeDoLoginUid = null;
+      let activeDoLoginPromise = null;
 
-          if (!route.attachCloudListeners) {
-            window.MaydanBackend.stopListeners();
-            isFirebaseMode = false;
-            isCaptainSession = false;
-            isGoogleStandardMode = true;
-            googleJoinStatus = route.googleJoinStatus;
-            const { workspace, player } = loadOrInitGoogleStandardWorkspace(fbUser, res.branding);
-            db = workspace;
-            user = player;
-            if (window.MaydanLocalFirst && window.MaydanLocalFirst.syncEngine) {
-              await window.MaydanLocalFirst.syncEngine.setContext({
-                namespace: window.MaydanLocalFirst.buildNamespace(fbUser.uid, 'personal'),
-                isCloudSession: true
-              });
-            }
-            const hydratePersonalCardFromCloud = async () => {
-              if (!window.MaydanBackend || typeof window.MaydanBackend.loadOrCreatePersonalCard !== 'function') return;
-              if (!navigator.onLine) return;
-              try {
-                const cloudCard = await window.MaydanBackend.loadOrCreatePersonalCard(fbUser);
-                if (seq !== authTransitionSeq || !currentFbUser || currentFbUser.uid !== fbUser.uid || !db || !user) return;
-                Object.assign(user, cloudCard, { id: fbUser.uid, ownerUid: fbUser.uid, role: 'player' });
-                const pIdx = db.players.findIndex(p => p && (p.id === fbUser.uid || p.ownerUid === fbUser.uid));
-                if (pIdx !== -1) db.players[pIdx] = user;
-                else db.players.unshift(user);
-                saveLocal(db);
-                clearMyCardError();
-                if (appStarted) refreshAllViews();
-              } catch (cardErr) {
-                if (navigator.onLine) {
-                  const msg = formatCloudError(cardErr);
-                  showMyCardError(msg, hydratePersonalCardFromCloud);
-                  toast(msg, true);
-                }
-              }
-            };
-            await hydratePersonalCardFromCloud();
-            if (seq !== authTransitionSeq) return;
-            startApp();
-            void maybePromptLocalToCloudMigration(fbUser, '');
-            presentPrivacyNoticeIfNeeded(Boolean(res.needsPrivacyNotice), () => {
-              if (route.openJoinModal) {
-                openJoinModalWithDefaults(urlCode);
-              } else if (res.status === 'needs_join') {
-                const obModal = document.getElementById('teamOnboardingModal');
-                if (obModal) obModal.classList.remove('hidden');
-              }
-            });
+      async function runWithBoundedTimeout(promise, timeoutMs) {
+        if (window.MaydanAuthFlow && typeof window.MaydanAuthFlow.withAuthTimeout === 'function') {
+          return window.MaydanAuthFlow.withAuthTimeout(promise, timeoutMs);
+        }
+        let timer = null;
+        const timeoutPromise = new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            const err = new Error(`Request timed out after ${timeoutMs}ms`);
+            err.code = 'auth/timeout';
+            reject(err);
+          }, timeoutMs);
+        });
+        try {
+          return await Promise.race([promise, timeoutPromise]);
+        } finally {
+          if (timer !== null) clearTimeout(timer);
+        }
+      }
+
+      async function doLogin(fbUser) {
+        if (fbUser && fbUser.uid && activeDoLoginPromise && activeDoLoginUid === fbUser.uid) {
+          return activeDoLoginPromise;
+        }
+        const task = (async () => {
+          const seq = ++authTransitionSeq;
+          const prevUid = currentFbUser && currentFbUser.uid ? currentFbUser.uid : (() => {
+            try { return localStorage.getItem('maydan_last_uid'); } catch { return null; }
+          })();
+          const isSwitch = Boolean(prevUid && fbUser && fbUser.uid && prevUid !== fbUser.uid);
+          resetAppSessionState({
+            resetTab: false,
+            scrubStorage: isSwitch,
+            onlyForUid: isSwitch ? prevUid : null
+          });
+          if (!fbUser || !window.MaydanBackend) {
+            showLoginScreenState('signed_out');
             return;
           }
+          setExplicitTrialChoice(false);
+          currentFbUser = fbUser;
+          const sessionTimeoutMs = (window.MaydanAuthFlow && window.MaydanAuthFlow.POST_AUTH_SESSION_TIMEOUT_MS) || 8000;
+          try {
+            // Resolve Dual-Mode Session with bounded timeout so slow Firestore never freezes sign-in
+            let res = null;
+            let sessionFallbackNotice = false;
+            try {
+              res = await runWithBoundedTimeout(window.MaydanBackend.resolveSession(fbUser), sessionTimeoutMs);
+            } catch (sessionErr) {
+              console.warn('Post-auth Firestore session resolution fallback:', sessionErr);
+              sessionFallbackNotice = true;
+              res = {
+                status: 'needs_join',
+                mode: 'none',
+                isCaptain: false,
+                isPlatformOwner: false,
+                teams: [],
+                activeTeamId: '',
+                platformConfig: { allowNewTeams: true },
+                userDoc: null,
+                canMigrateLegacyTeam: false,
+                needsPrivacyNotice: false,
+                offlineFallback: true,
+                branding: null
+              };
+            }
+            if (seq !== authTransitionSeq) return;
+            const urlCode = getUrlJoinCode();
+            const route = (window.MaydanAuthFlow && typeof window.MaydanAuthFlow.resolvePostAuthRoute === 'function')
+              ? window.MaydanAuthFlow.resolvePostAuthRoute({
+                  status: res.status,
+                  isCaptain: Boolean(res.isCaptain),
+                  loginAuthTab,
+                  urlInviteCode: urlCode
+                })
+              : {
+                  mode: res.status === 'ready' ? (res.isCaptain ? 'cloud_captain' : 'cloud_member') : 'google_standard',
+                  enterAppImmediately: true,
+                  attachCloudListeners: res.status === 'ready',
+                  isCaptainSession: res.status === 'ready' && Boolean(res.isCaptain),
+                  role: (res.status === 'ready' && Boolean(res.isCaptain)) ? 'admin' : 'player',
+                  googleJoinStatus: res.status === 'ready' ? 'none' : res.status,
+                  openJoinModal: res.status === 'needs_join' && Boolean(urlCode),
+                  showTeamOptionsBar: res.status !== 'ready',
+                  prefillInviteCode: urlCode
+                };
 
-          clearPendingJoinCode();
-
-          isGoogleStandardMode = false;
-          googleJoinStatus = 'none';
-          isCaptainSession = route.isCaptainSession;
-          isFirebaseMode = true;
-          const activeTid = res.activeTeamId || res.teamId || 'main';
-          db = {
-            settings: {
-              teamId: activeTid,
-              storageMode: res.mode || 'single',
-              appName: 'ميدان 6v6', teamName: 'فريق السداسي',
-              primaryColor: ROYAL_PRIMARY, secondaryColor: ROYAL_SECONDARY,
-              logo: '', inviteCode: '', requireApproval: true, joinMode: 'approval', lockSkills: false,
-              themeVersion: 'royal_v2', lineupPermission: 'all', defaultCurrency: 'ريال', defaultPitchCost: 0
-            },
-            players: [], pendingPlayers: [], matches: [], reports: [],
-            readiness: [], attendance: [], injuries: [],
-            peerRatings: [], peerRatingStats: {}, adminRatings: [],
-            tactics: { formation: '2-2-1', slots: {} }, lineupVotes: {}, suggestions: [],
-            matchSessions: [], matchVoteTallies: [], matchVoteBallots: [], missionClaims: [],
-            evolutionProfiles: {}, evolutionLedger: [],
-            footballLibrary: [],
-            pitchSession: null, pitchPayments: []
-          };
-
-          if (window.MaydanLocalFirst && window.MaydanLocalFirst.syncEngine) {
-            await window.MaydanLocalFirst.syncEngine.setContext({
-              namespace: window.MaydanLocalFirst.buildNamespace(fbUser.uid, activeTid),
-              isCloudSession: true
-            });
-          }
-
-          window.MaydanBackend.subscribeTeamData(
-            fbUser.uid,
-            isCaptainSession,
-            db,
-            () => {
-              if (seq !== authTransitionSeq || !currentFbUser || currentFbUser.uid !== fbUser.uid || !db) return;
-              const found = db.players.find(p => p.id === fbUser.uid || p.ownerUid === fbUser.uid);
-              if (!found) return;
-              user = found;
-              if (!appStarted) {
-                startApp();
-                void maybePromptLocalToCloudMigration(fbUser, activeTid);
-                presentPrivacyNoticeIfNeeded(Boolean(res.needsPrivacyNotice), null);
-              } else {
-                refreshAllViews();
+            if (!route.attachCloudListeners) {
+              window.MaydanBackend.stopListeners();
+              isFirebaseMode = false;
+              isCaptainSession = false;
+              isGoogleStandardMode = true;
+              googleJoinStatus = route.googleJoinStatus;
+              const { workspace, player } = loadOrInitGoogleStandardWorkspace(fbUser, res.branding);
+              db = workspace;
+              user = player;
+              if (window.MaydanLocalFirst && window.MaydanLocalFirst.syncEngine) {
+                try {
+                  await runWithBoundedTimeout(
+                    window.MaydanLocalFirst.syncEngine.setContext({
+                      namespace: window.MaydanLocalFirst.buildNamespace(fbUser.uid, 'personal'),
+                      isCloudSession: true
+                    }),
+                    3000
+                  );
+                } catch (syncCtxErr) {
+                  console.warn('Local-first context init notice:', syncCtxErr);
+                }
               }
-            },
-            (errMsg) => {
-              const safeErr = trErr(errMsg) || bi('تعذّر تحديث بيانات الفريق من السحابة — يمكنك إعادة المحاولة أو اختيار الوضع التجريبي المحلي.', 'Cloud sync warning — you can retry or choose Local Demo Mode.');
-              toast(safeErr, true);
-              if (!appStarted) {
-                showLoginScreenState('signed_out', safeErr, true);
+              if (seq !== authTransitionSeq) return;
+              // Enter app IMMEDIATELY after auth succeeds; hydrate personal card asynchronously in background
+              startApp();
+              if (sessionFallbackNotice) {
+                toast(bi('تم تسجيل الدخول — جاري استكمال المزامنة السحابية في الخلفية', 'Signed in — cloud sync will resume in the background'));
+              }
+              const hydratePersonalCardFromCloud = async () => {
+                if (!window.MaydanBackend || typeof window.MaydanBackend.loadOrCreatePersonalCard !== 'function') return;
+                if (!navigator.onLine) return;
+                try {
+                  const cloudCard = await runWithBoundedTimeout(
+                    window.MaydanBackend.loadOrCreatePersonalCard(fbUser),
+                    sessionTimeoutMs
+                  );
+                  if (seq !== authTransitionSeq || !currentFbUser || currentFbUser.uid !== fbUser.uid || !db || !user) return;
+                  Object.assign(user, cloudCard, { id: fbUser.uid, ownerUid: fbUser.uid, role: 'player' });
+                  const pIdx = db.players.findIndex(p => p && (p.id === fbUser.uid || p.ownerUid === fbUser.uid));
+                  if (pIdx !== -1) db.players[pIdx] = user;
+                  else db.players.unshift(user);
+                  saveLocal(db);
+                  clearMyCardError();
+                  if (appStarted) refreshAllViews();
+                } catch (cardErr) {
+                  if (navigator.onLine) {
+                    const msg = formatCloudError(cardErr);
+                    showMyCardError(msg, hydratePersonalCardFromCloud);
+                  }
+                }
+              };
+              void hydratePersonalCardFromCloud();
+              void maybePromptLocalToCloudMigration(fbUser, '');
+              presentPrivacyNoticeIfNeeded(Boolean(res.needsPrivacyNotice), () => {
+                if (route.openJoinModal) {
+                  openJoinModalWithDefaults(urlCode);
+                } else if (res.status === 'needs_join' && !sessionFallbackNotice) {
+                  const obModal = document.getElementById('teamOnboardingModal');
+                  if (obModal) obModal.classList.remove('hidden');
+                }
+              });
+              return;
+            }
+
+            clearPendingJoinCode();
+
+            isGoogleStandardMode = false;
+            googleJoinStatus = 'none';
+            isCaptainSession = route.isCaptainSession;
+            isFirebaseMode = true;
+            const activeTid = res.activeTeamId || res.teamId || 'main';
+            db = {
+              settings: {
+                teamId: activeTid,
+                storageMode: res.mode || 'single',
+                appName: 'ميدان 6v6', teamName: 'فريق السداسي',
+                primaryColor: ROYAL_PRIMARY, secondaryColor: ROYAL_SECONDARY,
+                logo: '', inviteCode: '', requireApproval: true, joinMode: 'approval', lockSkills: false,
+                themeVersion: 'royal_v2', lineupPermission: 'all', defaultCurrency: 'ريال', defaultPitchCost: 0
+              },
+              players: [], pendingPlayers: [], matches: [], reports: [],
+              readiness: [], attendance: [], injuries: [],
+              peerRatings: [], peerRatingStats: {}, adminRatings: [],
+              tactics: { formation: '2-2-1', slots: {} }, lineupVotes: {}, suggestions: [],
+              matchSessions: [], matchVoteTallies: [], matchVoteBallots: [], missionClaims: [],
+              evolutionProfiles: {}, evolutionLedger: [],
+              footballLibrary: [],
+              pitchSession: null, pitchPayments: []
+            };
+
+            if (window.MaydanLocalFirst && window.MaydanLocalFirst.syncEngine) {
+              try {
+                await runWithBoundedTimeout(
+                  window.MaydanLocalFirst.syncEngine.setContext({
+                    namespace: window.MaydanLocalFirst.buildNamespace(fbUser.uid, activeTid),
+                    isCloudSession: true
+                  }),
+                  3000
+                );
+              } catch (syncCtxErr) {
+                console.warn('Local-first team context init notice:', syncCtxErr);
               }
             }
-          );
-        } catch (err) {
-          const loadErrMsg = bi('تعذّر الاتصال بالسحابة حالياً — يمكنك إعادة المحاولة أو الدخول عبر الوضع التجريبي المحلي.', 'Cloud connection unavailable right now — you can retry or enter Local Demo Mode.');
-          toast(loadErrMsg, true);
-          if (!appStarted) {
-            showLoginScreenState('signed_out', loadErrMsg, true);
+
+            let teamBootstrapFallbackTimer = setTimeout(() => {
+              if (seq !== authTransitionSeq || appStarted || !currentFbUser || currentFbUser.uid !== fbUser.uid) return;
+              const { workspace, player } = loadOrInitGoogleStandardWorkspace(fbUser, res.branding);
+              if (!db.players || db.players.length === 0) {
+                db.players = workspace.players;
+              }
+              user = db.players.find(p => p && (p.id === fbUser.uid || p.ownerUid === fbUser.uid)) || player;
+              startApp();
+              toast(bi('تم تسجيل الدخول — جاري تحميل بيانات الفريق من السحابة', 'Signed in — loading squad data from cloud'));
+            }, sessionTimeoutMs);
+
+            window.MaydanBackend.subscribeTeamData(
+              fbUser.uid,
+              isCaptainSession,
+              db,
+              () => {
+                if (seq !== authTransitionSeq || !currentFbUser || currentFbUser.uid !== fbUser.uid || !db) return;
+                const found = db.players.find(p => p.id === fbUser.uid || p.ownerUid === fbUser.uid);
+                if (!found) return;
+                if (teamBootstrapFallbackTimer) {
+                  clearTimeout(teamBootstrapFallbackTimer);
+                  teamBootstrapFallbackTimer = null;
+                }
+                user = found;
+                if (!appStarted) {
+                  startApp();
+                  void maybePromptLocalToCloudMigration(fbUser, activeTid);
+                  presentPrivacyNoticeIfNeeded(Boolean(res.needsPrivacyNotice), null);
+                } else {
+                  refreshAllViews();
+                }
+              },
+              (errMsg) => {
+                if (teamBootstrapFallbackTimer) {
+                  clearTimeout(teamBootstrapFallbackTimer);
+                  teamBootstrapFallbackTimer = null;
+                }
+                const safeErr = trErr(errMsg) || bi('تعذّر تحديث بيانات الفريق من السحابة — يمكنك المتابعة والمحاولة مجدداً.', 'Cloud sync warning — you can continue and retry.');
+                toast(safeErr, true);
+                if (!appStarted) {
+                  const { workspace, player } = loadOrInitGoogleStandardWorkspace(fbUser, res.branding);
+                  db = workspace;
+                  user = player;
+                  isFirebaseMode = false;
+                  isGoogleStandardMode = true;
+                  startApp();
+                }
+              }
+            );
+          } catch (err) {
+            const formattedErr = extractFormattedAuthError(
+              err,
+              'تعذّر استكمال بيانات الحساب بعد المصادقة.',
+              'Could not finish loading account data after authentication.'
+            );
+            toast(formattedErr, true);
+            if (!appStarted && fbUser) {
+              const { workspace, player } = loadOrInitGoogleStandardWorkspace(fbUser, null);
+              db = workspace;
+              user = player;
+              isFirebaseMode = false;
+              isGoogleStandardMode = true;
+              startApp();
+            }
+          }
+        })();
+
+        if (fbUser && fbUser.uid) {
+          activeDoLoginUid = fbUser.uid;
+          activeDoLoginPromise = task;
+        }
+        try {
+          return await task;
+        } finally {
+          if (activeDoLoginPromise === task) {
+            activeDoLoginUid = null;
+            activeDoLoginPromise = null;
           }
         }
       }
@@ -16650,18 +16838,31 @@
 
       function extractFormattedAuthError(err, fallbackAr, fallbackEn) {
         const errCode = (err && typeof err === 'object' && 'code' in err && err.code) ? String(err.code).trim() : '';
-        const errRawMsg = (err && typeof err === 'object' && 'rawMessage' in err && err.rawMessage)
-          ? String(err.rawMessage).trim()
-          : (err && err.message ? String(err.message).trim() : '');
-        if (err && err.message && errCode && String(err.message).includes(errCode)) {
+        if (err && err.message && errCode && String(err.message).includes(`[${errCode}]`)) {
           return String(err.message);
         }
         if (window.MaydanAuthFlow && typeof window.MaydanAuthFlow.formatFirebaseAuthError === 'function') {
           return window.MaydanAuthFlow.formatFirebaseAuthError(err, getAppLang()).message;
         }
-        const detail = [errCode, errRawMsg].filter(Boolean).join(': ');
         const base = bi(fallbackAr, fallbackEn);
-        return detail ? `${base}\n(${detail})` : base;
+        return errCode ? `${base} [${errCode}]` : `${base} [auth/unknown]`;
+      }
+
+      function renderAuthStatusText(box, text) {
+        if (!box) return;
+        box.textContent = '';
+        const match = String(text || '').match(/^(.*?)\s*(\[auth\/[a-z0-9-]+\])$/i);
+        if (!match) {
+          box.textContent = text;
+          return;
+        }
+        box.appendChild(document.createTextNode(match[1] + ' '));
+        const bdi = document.createElement('bdi');
+        bdi.setAttribute('dir', 'ltr');
+        bdi.style.unicodeBidi = 'isolate';
+        bdi.style.whiteSpace = 'nowrap';
+        bdi.textContent = match[2];
+        box.appendChild(bdi);
       }
 
       function showAuthStatusFeedback(msg, kind) {
@@ -16669,11 +16870,14 @@
         const isErr = kind === 'error';
         const isOk = kind === 'success';
         hideAuthBootLoader();
+        const loginEl = document.getElementById('loginScreen');
+        const loginVisible = Boolean(loginEl && !loginEl.classList.contains('hidden'));
         const box = document.getElementById('authStatusBox');
-        if (!appStarted && isErr) {
+        if (!appStarted && isErr && !loginVisible) {
           showLoginScreenState('signed_out', cleanMsg, true);
+          if (box && cleanMsg) renderAuthStatusText(box, cleanMsg);
         } else if (box) {
-          box.textContent = cleanMsg;
+          renderAuthStatusText(box, cleanMsg);
           box.classList.toggle('is-error', isErr);
           box.classList.toggle('is-success', isOk);
           box.setAttribute('role', isErr ? 'alert' : 'status');
@@ -16798,12 +17002,16 @@
       if (emailAuthForm) {
         emailAuthForm.addEventListener('submit', async (ev) => {
           ev.preventDefault();
+          ev.stopPropagation();
           if (emailAuthInFlight || googleSignInInFlight) return;
+
           const emailInp = document.getElementById('authEmailInput');
           const pwdInp = document.getElementById('authPasswordInput');
           const submitBtn = document.getElementById('btnEmailAuthSubmit');
+          const submitLabelEl = document.getElementById('btnEmailAuthSubmitLabel');
           const mode = loginAuthTab === 'signup' ? 'signup' : 'signin';
           const lang = getAppLang();
+          const copy = LOGIN_COPY[lang] || LOGIN_COPY.ar;
 
           const rawEmail = emailInp ? emailInp.value : '';
           const rawPwd = pwdInp ? pwdInp.value : '';
@@ -16829,19 +17037,32 @@
             return;
           }
 
-          emailAuthInFlight = true;
-          if (submitBtn) {
-            submitBtn.disabled = true;
-            submitBtn.setAttribute('aria-busy', 'true');
-          }
+          const submitTimeoutMs = (window.MaydanAuthFlow && window.MaydanAuthFlow.AUTH_SUBMIT_TIMEOUT_MS) || 15000;
+          const setSubmitBusyUI = (busy) => {
+            emailAuthInFlight = Boolean(busy);
+            if (submitBtn) {
+              submitBtn.disabled = Boolean(busy);
+              if (busy) submitBtn.setAttribute('aria-busy', 'true');
+              else submitBtn.removeAttribute('aria-busy');
+            }
+            if (submitLabelEl) {
+              const activeCopy = LOGIN_COPY[getAppLang()] || copy;
+              const activeMode = loginAuthTab === 'signup' ? 'signup' : 'signin';
+              submitLabelEl.textContent = busy
+                ? (activeMode === 'signup' ? activeCopy.emailSubmittingSignup : activeCopy.emailSubmittingSignin)
+                : (activeMode === 'signup' ? activeCopy.emailSubmitSignup : activeCopy.emailSubmitSignin);
+            }
+          };
+
+          setSubmitBusyUI(true);
           showAuthStatusFeedback('', 'info');
 
           try {
-            const signedUser = mode === 'signup'
-              ? await window.MaydanBackend.signUpWithEmail(validation.email, validation.password)
-              : await window.MaydanBackend.signInWithEmail(validation.email, validation.password);
-            if (pwdInp) pwdInp.value = '';
-            if (signedUser && (!currentFbUser || currentFbUser.uid !== signedUser.uid)) {
+            const authCall = mode === 'signup'
+              ? window.MaydanBackend.signUpWithEmail(validation.email, validation.password)
+              : window.MaydanBackend.signInWithEmail(validation.email, validation.password);
+            const signedUser = await runWithBoundedTimeout(authCall, submitTimeoutMs);
+            if (signedUser && (!currentFbUser || currentFbUser.uid !== signedUser.uid || !appStarted)) {
               await doLogin(signedUser);
             }
             toast(
@@ -16850,6 +17071,7 @@
                 : bi('تم تسجيل الدخول بنجاح ✓', 'Signed in successfully ✓')
             );
           } catch (err) {
+            // NEVER clear #authPasswordInput on error so the user can fix typos immediately
             const msg = extractFormattedAuthError(
               err,
               mode === 'signup' ? 'تعذّر إنشاء الحساب بالبريد الإلكتروني.' : 'تعذّر تسجيل الدخول بالبريد الإلكتروني.',
@@ -16857,11 +17079,7 @@
             );
             showAuthStatusFeedback(msg, 'error');
           } finally {
-            emailAuthInFlight = false;
-            if (submitBtn) {
-              submitBtn.disabled = false;
-              submitBtn.removeAttribute('aria-busy');
-            }
+            setSubmitBusyUI(false);
           }
         });
       }
@@ -17006,6 +17224,14 @@
             includeLocalWorkspace: false,
             onlyForUid: signingOutUid
           });
+          const pwdEl = document.getElementById('authPasswordInput');
+          if (pwdEl) pwdEl.value = '';
+          const emailEl = document.getElementById('authEmailInput');
+          if (emailEl) emailEl.value = '';
+          if (typeof resetAuthPasswordVisibilityUI === 'function') resetAuthPasswordVisibilityUI();
+          authTabFormState = (window.MaydanAuthFlow && typeof window.MaydanAuthFlow.createInitialAuthTabState === 'function')
+            ? window.MaydanAuthFlow.createInitialAuthTabState('signin')
+            : { activeTab: 'signin', emailsByTab: { signin: '', signup: '' }, email: '', password: '', passwordVisible: false, strengthLevel: 0, statusMessage: '', statusKind: 'info' };
           const shell = document.getElementById('appShell');
           if (shell) shell.classList.add('hidden');
           showLoginScreenState('signed_out', bi('تم تسجيل الخروج بنجاح ✓', 'Signed out successfully ✓'));

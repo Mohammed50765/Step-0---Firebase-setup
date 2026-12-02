@@ -571,8 +571,7 @@ export function validateEmailAuthInput(
 
 /**
  * Translates Firebase Auth errors (Google Redirect, Email/Password, Password Reset)
- * into clear Arabic/English messages while ALWAYS preserving and displaying
- * the real error.code and error.message.
+ * into clear, concise Arabic/English messages and appends [error.code] cleanly at the end.
  */
 export function formatGoogleAuthError(
   error: unknown,
@@ -590,9 +589,8 @@ export function formatGoogleAuthError(
         ? error.trim()
         : '';
   const code = rawCode || 'auth/unknown';
-  const detailLine = rawMessage ? `${code}: ${rawMessage}` : code;
 
-  const withDetails = (friendly: string): string => `${friendly}\n(${detailLine})`;
+  const withCode = (friendly: string): string => `${friendly} [${code}]`;
 
   switch (code) {
     case 'auth/invalid-email':
@@ -602,10 +600,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
             ? 'Please enter a valid email address.'
-            : 'البريد الإلكتروني غير صالح. يرجى التحقق من كتابته بشكل صحيح.'
+            : 'البريد الإلكتروني غير صالح، تحقّق من كتابته بشكل صحيح'
         ),
       };
     case 'auth/missing-password':
@@ -614,10 +612,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
             ? 'Please enter your password.'
-            : 'يرجى إدخال كلمة المرور للمتابعة.'
+            : 'يرجى إدخال كلمة المرور للمتابعة'
         ),
       };
     case 'auth/invalid-credential':
@@ -628,10 +626,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
-            ? 'Incorrect email or password. Check your details or use "Forgot password?".'
-            : 'البريد الإلكتروني أو كلمة المرور غير صحيحة. تأكد من البيانات أو استخدم «نسيت كلمة المرور؟».'
+            ? 'Incorrect email or password.'
+            : 'البريد الإلكتروني أو كلمة المرور غير صحيحة'
         ),
       };
     case 'auth/email-already-in-use':
@@ -640,10 +638,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
-            ? 'This email is already registered. Switch to "Sign In" or use "Forgot password?".'
-            : 'هذا البريد الإلكتروني مسجّل بالفعل. انتقل إلى «تسجيل الدخول» أو استخدم «نسيت كلمة المرور؟».'
+            ? 'This email is already registered. Switch to the Sign In tab.'
+            : 'هذا البريد مسجّل مسبقاً، انتقل لتبويب تسجيل الدخول'
         ),
       };
     case 'auth/weak-password':
@@ -652,10 +650,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
-            ? 'Password is too weak. Use at least 6 characters.'
-            : 'كلمة المرور ضعيفة جداً. يجب أن تتكون من 6 أحرف على الأقل.'
+            ? 'Password is too weak (at least 6 characters).'
+            : 'كلمة المرور ضعيفة (6 أحرف على الأقل)'
         ),
       };
     case 'auth/operation-not-allowed':
@@ -664,10 +662,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
-            ? 'This sign-in method is not enabled yet in Firebase Authentication settings. You can use Google Sign-In or Local Demo Mode.'
-            : 'طريقة الدخول هذه غير مفعّلة حالياً في إعدادات Firebase Authentication. يمكنك استخدام الدخول بحساب Google أو الوضع التجريبي المحلي.'
+            ? 'Email/Password sign-in is not enabled in Firebase settings.'
+            : 'تسجيل الدخول بالبريد غير مفعّل في إعدادات Firebase'
         ),
       };
     case 'auth/popup-blocked':
@@ -676,10 +674,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: true,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
-            ? 'The Google sign-in popup was blocked by your browser. Please allow pop-ups for this site and try again.'
-            : 'تم حظر النافذة المنبثقة لتسجيل الدخول بواسطة المتصفح. الرجاء السماح بالنوافذ المنبثقة (Pop-ups) ثم المحاولة مجدداً.'
+            ? 'The sign-in pop-up was blocked by your browser. Allow pop-ups and try again.'
+            : 'تم حظر النافذة المنبثقة لتسجيل الدخول بواسطة المتصفح، اسمح بالنوافذ المنبثقة وأعد المحاولة'
         ),
       };
     case 'auth/popup-closed-by-user':
@@ -688,10 +686,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: true,
-        message: withDetails(
+        message: withCode(
           en
-            ? 'The Google sign-in window was closed before completion. Try again or sign in with Email & Password.'
-            : 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. حاول مجدداً أو استخدم الدخول بالبريد وكلمة المرور.'
+            ? 'The sign-in window was closed before completion. Try again or sign in with Email & Password.'
+            : 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية، أعد المحاولة أو سجّل الدخول بالبريد وكلمة المرور'
         ),
       };
     case 'auth/cancelled-popup-request':
@@ -700,10 +698,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: true,
-        message: withDetails(
+        message: withCode(
           en
             ? 'Another sign-in request was already in progress. Wait a moment and try again.'
-            : 'تم إلغاء طلب تسجيل الدخول السابق لوجود عملية أخرى قيد التنفيذ. انتظر لحظة ثم حاول مجدداً.'
+            : 'توجد محاولة تسجيل دخول أخرى قيد التنفيذ، انتظر لحظة ثم أعد المحاولة'
         ),
       };
     case 'auth/unauthorized-domain':
@@ -712,22 +710,23 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
-            ? `Sign-in failed: this domain is not authorized in Firebase Auth (Authorized domains). Add the current domain, open via ${FIREBASE_AUTH_DOMAIN}, or use Email & Password / Local Demo Mode.`
-            : `تعذّر تسجيل الدخول: النطاق الحالي غير مصرّح به في إعدادات Firebase Auth (Authorized domains). أضف النطاق الحالي أو افتح التطبيق عبر ${FIREBASE_AUTH_DOMAIN}، ويمكنك أيضاً استخدام البريد وكلمة المرور أو الوضع التجريبي المحلي.`
+            ? 'This domain is not authorized in Firebase.'
+            : 'هذا النطاق غير مصرح به في Firebase'
         ),
       };
     case 'auth/network-request-failed':
+    case 'auth/timeout':
       return {
         code,
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
-            ? 'Could not reach authentication servers on this network. You can retry, sign in with Email & Password, or continue in Local Demo Mode without VPN.'
-            : 'تعذّر الاتصال بخوادم المصادقة عبر شبكتك الحالية. يمكنك إعادة المحاولة، أو الدخول بالبريد وكلمة المرور، أو المتابعة في الوضع التجريبي المحلي بدون VPN.'
+            ? 'Could not reach the authentication server. Check your internet connection or try again later.'
+            : 'تعذّر الاتصال بخادم المصادقة، تحقّق من الإنترنت أو جرّب لاحقاً'
         ),
       };
     case 'auth/operation-not-supported-in-this-environment':
@@ -736,10 +735,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: true,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
-            ? 'This browser environment restricts redirect/popup sign-in. Open in Safari or Chrome, or use Email & Password / Local Demo Mode.'
-            : 'بيئة المتصفح الحالية تقيّد تسجيل الدخول عبر Google. افتح التطبيق في Safari أو Chrome، أو استخدم البريد وكلمة المرور أو الوضع التجريبي المحلي.'
+            ? 'This browser environment restricts redirect sign-in. Open in Safari or Chrome, or use Email & Password.'
+            : 'بيئة المتصفح الحالية تقيّد تسجيل الدخول عبر Google، افتح التطبيق في Safari أو Chrome أو استخدم البريد وكلمة المرور'
         ),
       };
     case 'auth/user-disabled':
@@ -748,10 +747,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
             ? 'This account has been disabled. Please contact your team administrator.'
-            : 'تم تعطيل هذا الحساب. يرجى التواصل مع إدارة الفريق.'
+            : 'تم تعطيل هذا الحساب، تواصل مع إدارة الفريق'
         ),
       };
     case 'auth/too-many-requests':
@@ -760,10 +759,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
             ? 'Too many attempts in a short time. Please wait a moment and try again.'
-            : 'محاولات كثيرة خلال وقت قصير. انتظر قليلاً ثم أعد المحاولة.'
+            : 'محاولات كثيرة خلال وقت قصير، انتظر قليلاً ثم أعد المحاولة'
         ),
       };
     case 'auth/account-exists-with-different-credential':
@@ -772,10 +771,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
-            ? 'An account already exists with the same email using a different sign-in method.'
-            : 'يوجد حساب مرتبط بنفس البريد الإلكتروني بطريقة تسجيل دخول مختلفة.'
+            ? 'An account already exists with this email using a different sign-in method.'
+            : 'يوجد حساب مرتبط بنفس البريد الإلكتروني بطريقة تسجيل دخول مختلفة'
         ),
       };
     case 'auth/internal-error':
@@ -785,10 +784,10 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
-            ? 'Browser storage/cookies or an internal auth error interrupted sign-in. Enable cookies and retry, or use Local Demo Mode.'
-            : 'تعذّر إتمام تسجيل الدخول بسبب قيود ملفات تعريف الارتباط (Cookies) أو خطأ مؤقت. فعّل ملفات تعريف الارتباط وأعد المحاولة، أو استخدم الوضع التجريبي المحلي.'
+            ? 'Browser cookies/storage or a temporary error interrupted sign-in. Enable cookies and try again.'
+            : 'تعذّر إتمام تسجيل الدخول بسبب قيود ملفات تعريف الارتباط أو خطأ مؤقت، أعد المحاولة'
         ),
       };
     default:
@@ -797,16 +796,173 @@ export function formatGoogleAuthError(
         rawMessage,
         isPopupBlocked: false,
         isUserCancelled: false,
-        message: withDetails(
+        message: withCode(
           en
-            ? 'Could not complete authentication. Please check your details/connection or continue in Local Demo Mode.'
-            : 'تعذّر إتمام المصادقة. تأكد من بياناتك واتصال الإنترنت أو تابع عبر الوضع التجريبي المحلي.'
+            ? 'Could not complete authentication. Check your details and internet connection, then try again.'
+            : 'تعذّر إتمام المصادقة، تحقّق من بياناتك واتصال الإنترنت ثم أعد المحاولة'
         ),
       };
   }
 }
 
 export const formatFirebaseAuthError = formatGoogleAuthError;
+
+export const AUTH_SUBMIT_TIMEOUT_MS = 15_000;
+export const AUTH_PERSISTENCE_TIMEOUT_MS = 3_000;
+export const POST_AUTH_SESSION_TIMEOUT_MS = 8_000;
+
+export function createAuthTimeoutError(
+  timeoutMs: number = AUTH_SUBMIT_TIMEOUT_MS
+): Error & { code: string; rawMessage: string } {
+  const safeMs = Math.max(1, Math.round(Number(timeoutMs) || AUTH_SUBMIT_TIMEOUT_MS));
+  const err = new Error(`Authentication request timed out after ${safeMs}ms`) as Error & {
+    code: string;
+    rawMessage: string;
+  };
+  err.code = 'auth/timeout';
+  err.rawMessage = err.message;
+  return err;
+}
+
+/**
+ * Races an async auth/network promise against a bounded timeout and ALWAYS
+ * clears the timer on settle so timers never leak in browser or Node tests.
+ */
+export function withAuthTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number = AUTH_SUBMIT_TIMEOUT_MS
+): Promise<T> {
+  const safeMs = Math.max(1, Math.round(Number(timeoutMs) || AUTH_SUBMIT_TIMEOUT_MS));
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(createAuthTimeoutError(safeMs));
+    }, safeMs);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  });
+}
+
+export type AuthTabMode = 'signin' | 'signup';
+
+export interface AuthTabFormState {
+  activeTab: AuthTabMode;
+  emailsByTab: Record<AuthTabMode, string>;
+  email: string;
+  password: string;
+  passwordVisible: boolean;
+  strengthLevel: 0 | 1 | 2 | 3;
+  statusMessage: string;
+  statusKind: 'info' | 'error' | 'success';
+}
+
+export function createInitialAuthTabState(
+  initialTab: AuthTabMode = 'signin'
+): AuthTabFormState {
+  const activeTab: AuthTabMode = initialTab === 'signup' ? 'signup' : 'signin';
+  return {
+    activeTab,
+    emailsByTab: { signin: '', signup: '' },
+    email: '',
+    password: '',
+    passwordVisible: false,
+    strengthLevel: 0,
+    statusMessage: '',
+    statusKind: 'info',
+  };
+}
+
+/**
+ * Pure tab-switch transition for Sign In <-> New Account:
+ * - Saves the current tab's email into its isolated slot.
+ * - Switches to the target tab's isolated email (never bleeding values across tabs).
+ * - Always clears password, resets password visibility to masked (hidden),
+ *   resets password strength meter to 0, and clears any error/status banner.
+ */
+export function switchAuthTabState(
+  current: AuthTabFormState,
+  nextTab: AuthTabMode,
+  currentEmailInputValue?: string
+): AuthTabFormState {
+  const targetTab: AuthTabMode = nextTab === 'signup' ? 'signup' : 'signin';
+  const prevTab: AuthTabMode = current.activeTab === 'signup' ? 'signup' : 'signin';
+  const emailsByTab: Record<AuthTabMode, string> = {
+    signin: String(current.emailsByTab?.signin || ''),
+    signup: String(current.emailsByTab?.signup || ''),
+  };
+  if (currentEmailInputValue !== undefined) {
+    emailsByTab[prevTab] = String(currentEmailInputValue);
+  } else {
+    emailsByTab[prevTab] = String(current.email || emailsByTab[prevTab] || '');
+  }
+
+  if (targetTab === prevTab) {
+    return {
+      ...current,
+      activeTab: targetTab,
+      emailsByTab,
+      email: emailsByTab[targetTab],
+    };
+  }
+
+  return {
+    activeTab: targetTab,
+    emailsByTab,
+    email: emailsByTab[targetTab],
+    password: '',
+    passwordVisible: false,
+    strengthLevel: 0,
+    statusMessage: '',
+    statusKind: 'info',
+  };
+}
+
+export interface GuardedAuthSubmitOptions<T> {
+  isSubmitting: () => boolean;
+  setSubmitting: (busy: boolean) => void;
+  preventDefault?: () => void;
+  stopPropagation?: () => void;
+  run: () => Promise<T>;
+  timeoutMs?: number;
+  onSuccess?: (result: T) => void | Promise<void>;
+  onError?: (err: unknown) => void;
+}
+
+export interface GuardedAuthSubmitResult<T> {
+  status: 'skipped' | 'success' | 'error';
+  result?: T;
+  error?: unknown;
+}
+
+/**
+ * Pure guarded submit runner that strictly blocks native form submission/reloads,
+ * guards against double-submit, enforces a 15-second timeout, preserves input values
+ * on error, and ALWAYS unlocks submission state in `finally`.
+ */
+export async function executeGuardedAuthSubmit<T>(
+  opts: GuardedAuthSubmitOptions<T>
+): Promise<GuardedAuthSubmitResult<T>> {
+  opts.preventDefault?.();
+  opts.stopPropagation?.();
+  if (opts.isSubmitting()) {
+    return { status: 'skipped' };
+  }
+  opts.setSubmitting(true);
+  try {
+    const result = await withAuthTimeout(opts.run(), opts.timeoutMs ?? AUTH_SUBMIT_TIMEOUT_MS);
+    await opts.onSuccess?.(result);
+    return { status: 'success', result };
+  } catch (error) {
+    opts.onError?.(error);
+    return { status: 'error', error };
+  } finally {
+    opts.setSubmitting(false);
+  }
+}
 
 /**
  * Detects whether the app is running inside an iOS Home Screen Standalone PWA,
@@ -968,9 +1124,17 @@ declare global {
       FIREBASE_AUTH_DOMAIN: string;
       EXPLICIT_TRIAL_MODE_KEY: string;
       OAUTH_REDIRECT_PENDING_KEY: string;
+      AUTH_SUBMIT_TIMEOUT_MS: number;
+      AUTH_PERSISTENCE_TIMEOUT_MS: number;
+      POST_AUTH_SESSION_TIMEOUT_MS: number;
       buildFirebaseAppConfig: typeof buildFirebaseAppConfig;
       formatGoogleAuthError: typeof formatGoogleAuthError;
       formatFirebaseAuthError: typeof formatFirebaseAuthError;
+      createAuthTimeoutError: typeof createAuthTimeoutError;
+      withAuthTimeout: typeof withAuthTimeout;
+      createInitialAuthTabState: typeof createInitialAuthTabState;
+      switchAuthTabState: typeof switchAuthTabState;
+      executeGuardedAuthSubmit: typeof executeGuardedAuthSubmit;
       validateEmailAddress: typeof validateEmailAddress;
       validateEmailAuthInput: typeof validateEmailAuthInput;
       resolvePostAuthRoute: typeof resolvePostAuthRoute;
@@ -1000,9 +1164,17 @@ if (typeof window !== 'undefined') {
     FIREBASE_AUTH_DOMAIN,
     EXPLICIT_TRIAL_MODE_KEY,
     OAUTH_REDIRECT_PENDING_KEY,
+    AUTH_SUBMIT_TIMEOUT_MS,
+    AUTH_PERSISTENCE_TIMEOUT_MS,
+    POST_AUTH_SESSION_TIMEOUT_MS,
     buildFirebaseAppConfig,
     formatGoogleAuthError,
     formatFirebaseAuthError,
+    createAuthTimeoutError,
+    withAuthTimeout,
+    createInitialAuthTabState,
+    switchAuthTabState,
+    executeGuardedAuthSubmit,
     validateEmailAddress,
     validateEmailAuthInput,
     resolvePostAuthRoute,
