@@ -534,7 +534,7 @@ export function resolveDemoShowcaseRating(
     performanceLayerOvr: ovr,
     captainRatingNormalized: 92,
     sampleMaturity: 'stable',
-    sampleMaturityLabel: isEn ? 'Legend Demo Showcase Card' : 'بطاقة استعراضية أسطورية (Demo Showcase)',
+    sampleMaturityLabel: isEn ? 'Legend Demo Showcase Card' : 'بطاقة استعراضية أسطورية',
     confidencePct: 100,
     confidenceTier: 'high',
     confidenceLabelAr: isEn ? 'Showcase Preview' : 'معاينة استعراضية',

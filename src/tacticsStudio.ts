@@ -3752,10 +3752,10 @@ class TacticsStudioController {
             const ovr = this.ctx?.getPlayerOvr ? this.ctx.getPlayerOvr(p) : computePlayerOvr(p);
             const posCode = shortPosCode(p);
             const roleBadges: string[] = [];
-            if (this.prefs.setPieces.captainId === p.id) roleBadges.push('©');
-            if (this.prefs.setPieces.cornerId === p.id) roleBadges.push('🚩');
-            if (this.prefs.setPieces.freeKickId === p.id) roleBadges.push('🎯');
-            if (this.prefs.setPieces.backupGkId === p.id) roleBadges.push('🧤');
+            if (this.prefs.setPieces.captainId === p.id) roleBadges.push('C');
+            if (this.prefs.setPieces.cornerId === p.id) roleBadges.push('ركنية');
+            if (this.prefs.setPieces.freeKickId === p.id) roleBadges.push('حرة');
+            if (this.prefs.setPieces.backupGkId === p.id) roleBadges.push('GK');
             return `<button
               type="button"
               class="tac-bench-chip ${isSel ? 'is-selected' : ''}"
@@ -3784,7 +3784,7 @@ class TacticsStudioController {
           ${warnings
             .map(
               (w) =>
-                `<div class="tac-bench-warn-row">⚠️ ${escapeHtml(
+                `<div class="tac-bench-warn-row">${escapeHtml(
                   isEn
                     ? `${w.labelEn} (${w.playerName}) is currently ${w.status === 'unavailable' ? 'unavailable' : 'on the bench'} — role preserved.`
                     : `${w.labelAr} (${w.playerName}) ${w.status === 'unavailable' ? 'غير متاح حالياً' : 'على دكة البدلاء حالياً'} — تم الحفاظ على الدور.`
@@ -3826,7 +3826,7 @@ class TacticsStudioController {
         </div>
         <div class="tac-bench-head-actions">
           <button type="button" id="btnTacSaveLineupPlan" class="tac-bench-action-btn" title="${escapeHtml(isEn ? 'Save current formation, starters, bench, and roles as an independent plan' : 'حفظ التشكيلة والبدلاء والأدوار الحالية كخطة مستقلة')}">
-            💾 ${isEn ? 'Save Plan' : 'حفظ خطة'}
+            ${isEn ? 'Save Plan' : 'حفظ خطة'}
           </button>
           <button type="button" id="btnTacBenchToggle" class="tac-bench-toggle-btn" aria-expanded="${!this.prefs.benchCollapsed}">
             ${this.prefs.benchCollapsed ? (isEn ? 'Expand ▾' : 'إظهار ▾') : (isEn ? 'Hide ▴' : 'طي ▴')}
@@ -3847,8 +3847,8 @@ class TacticsStudioController {
               </div>`
             : `<div class="tac-bench-hint">${escapeHtml(
                 isEn
-                  ? 'Drag onto pitch or tap a substitute then tap any pitch slot to swap. Syncs live with Pit-Wall.'
-                  : 'اسحب اللاعب للملعب أو اضغط بديلاً ثم اضغط أي مركز على الملعب للتبديل — متزامن مع غرفة الدكة Pit-Wall.'
+                  ? 'Drag onto pitch or tap a substitute then tap any pitch slot to swap. Syncs live with Bench Management.'
+                  : 'اسحب اللاعب للملعب أو اضغط بديلاً ثم اضغط أي مركز على الملعب للتبديل — متزامن مع إدارة الدكة والتبديلات.'
               )}</div>`
         }
         <div class="tac-bench-chips" data-testid="tac-bench-chips">${chipsHtml}</div>
@@ -3877,7 +3877,7 @@ class TacticsStudioController {
     if (!body) return;
     const titleEl = document.getElementById('tacCoachAccordionTitle');
     if (titleEl) {
-      titleEl.textContent = `🎓 ${tCoach('hubTitle', this.studioLang)}`;
+      titleEl.textContent = tCoach('hubTitle', this.studioLang);
     }
     body.innerHTML = renderCoachIdentityHubHtml(this.getCoachHubState());
   }
@@ -3899,13 +3899,13 @@ class TacticsStudioController {
     banner.classList.toggle('is-correct', this.comparisonVariant === 'correct');
 
     const pills = TACTICAL_COMPARISONS_6V6.map(
-      (c) => `<button type="button" data-cmp-id="${escapeHtml(c.id)}" class="tac-compare-pill ${c.id === comp.id ? 'active' : ''}">${c.icon} ${escapeHtml(c.shortLabel)}</button>`
+      (c) => `<button type="button" data-cmp-id="${escapeHtml(c.id)}" class="tac-compare-pill ${c.id === comp.id ? 'active' : ''}">${escapeHtml(c.shortLabel)}</button>`
     ).join('');
 
     banner.innerHTML = `
       <div class="row between" style="margin-bottom:6px;gap:6px;">
         <strong style="font-size:0.8rem;color:${this.comparisonVariant === 'mistake' ? '#fb923c' : '#4ade80'};">
-          ⚖️ مقارنة تعليمية — ${escapeHtml(comp.title)}
+          مقارنة تعليمية — ${escapeHtml(comp.title)}
         </strong>
         <button type="button" id="btnTacCompareClose" class="tac-callout-toggle-btn" style="width:auto;padding:0 8px;min-height:30px;font-size:0.7rem;" title="إنهاء وضع المقارنة">✕ إنهاء</button>
       </div>
@@ -3914,14 +3914,14 @@ class TacticsStudioController {
       </div>
       <div class="tac-compare-seg" role="group" aria-label="تبديل بين الخطأ الشائع والتصحيح التكتيكي">
         <button type="button" data-cmp-variant="mistake" class="tac-compare-variant-btn is-mistake ${this.comparisonVariant === 'mistake' ? 'active' : ''}" aria-pressed="${this.comparisonVariant === 'mistake'}">
-          ⚠️ الخطأ الشائع
+          الخطأ الشائع
         </button>
         <button type="button" data-cmp-variant="correct" class="tac-compare-variant-btn is-correct ${this.comparisonVariant === 'correct' ? 'active' : ''}" aria-pressed="${this.comparisonVariant === 'correct'}">
           ✓ الصحيح التكتيكي
         </button>
       </div>
       <div class="tac-compare-verdict">${formatFormationHtml(side.verdict)}</div>
-      <div class="tac-compare-rule">💡 ${formatFormationHtml(comp.quickRule)}</div>
+      <div class="tac-compare-rule">${formatFormationHtml(comp.quickRule)}</div>
     `;
   }
 
@@ -3938,21 +3938,21 @@ class TacticsStudioController {
     const fmtLabel = sc.size || '6v6';
     const extraRows: string[] = [];
     if (sc.expectedOutcome) {
-      extraRows.push(`<div><strong style="color:#E8D5A8;">🎯 النتيجة المتوقعة:</strong> ${escapeHtml(sc.expectedOutcome)}</div>`);
+      extraRows.push(`<div><strong style="color:#E8D5A8;">النتيجة المتوقعة:</strong> ${escapeHtml(sc.expectedOutcome)}</div>`);
     }
     if (sc.correctExecution) {
       extraRows.push(`<div><strong style="color:#4ade80;">✓ التنفيذ الصحيح:</strong> ${escapeHtml(sc.correctExecution)}</div>`);
     }
     if (sc.coachingCue) {
-      extraRows.push(`<div><strong style="color:#38bdf8;">📣 إشارة الكابتن (Cue):</strong> ${escapeHtml(sc.coachingCue)}</div>`);
+      extraRows.push(`<div><strong style="color:#38bdf8;">إشارة الكابتن:</strong> ${escapeHtml(sc.coachingCue)}</div>`);
     }
     if (sc.opponentReaction) {
-      extraRows.push(`<div><strong style="color:#fbbf24;">🔄 رد فعل الخصم المتوقع:</strong> ${escapeHtml(sc.opponentReaction)}</div>`);
+      extraRows.push(`<div><strong style="color:#fbbf24;">رد فعل الخصم المتوقع:</strong> ${escapeHtml(sc.opponentReaction)}</div>`);
     }
     box.classList.remove('hidden');
     box.innerHTML = `
       <div class="row between" style="margin-bottom:6px;gap:6px;flex-wrap:wrap;">
-        <strong style="font-size:0.82rem;color:var(--primary);">📋 دليل التطبيق العملي — ${escapeHtml(sc.title)}</strong>
+        <strong style="font-size:0.82rem;color:var(--primary);">دليل التطبيق العملي — ${escapeHtml(sc.title)}</strong>
         <div class="row" style="gap:4px;">
           <span class="badge" dir="ltr">${escapeHtml(fmtLabel)}</span>
           <span class="badge">${escapeHtml(sc.category)}</span>
@@ -3966,7 +3966,7 @@ class TacticsStudioController {
         <div><strong style="color:#FACC15;">5. مسار الكرة:</strong> ${escapeHtml(g.ballPath)}</div>
         <div><strong style="color:#4ade80;">6. الهدف من الحركة:</strong> ${escapeHtml(g.goal)}</div>
         <div style="padding:6px 8px;border-radius:8px;background:rgba(244,63,94,0.1);border:1px solid rgba(244,63,94,0.35);color:#fecdd3;">
-          <strong>7. ⚠️ خطأ شائع يجب تجنبه:</strong> ${escapeHtml(g.commonMistake)}
+          <strong>7. خطأ شائع يجب تجنبه:</strong> ${escapeHtml(g.commonMistake)}
         </div>
         ${extraRows.join('')}
       </div>
@@ -3980,14 +3980,14 @@ class TacticsStudioController {
     const isAdmin = this.ctx.isAdmin();
     if (!isAdmin) {
       saveBtn.disabled = true;
-      saveBtn.textContent = '🔒 اعتماد وحفظ التشكيلة الرسمية متاح للكابتن فقط';
+      saveBtn.textContent = 'اعتماد وحفظ التشكيلة الرسمية متاح للكابتن فقط';
       return;
     }
     saveBtn.disabled = false;
     if (this.prefs.size === '6v6') {
-      saveBtn.innerHTML = formatFormationHtml('💾 حفظ التشكيلة الرسمية للفريق (6v6)');
+      saveBtn.innerHTML = formatFormationHtml('حفظ التشكيلة الرسمية للفريق (6v6)');
     } else {
-      saveBtn.innerHTML = formatFormationHtml(`💾 حفظ لوحة ${this.prefs.size} محلياً`);
+      saveBtn.innerHTML = formatFormationHtml(`حفظ لوحة ${this.prefs.size} محلياً`);
     }
   }
 
@@ -4540,6 +4540,14 @@ class TacticsStudioController {
         rose: { fill: 'rgba(249,115,22,0.18)', stroke: 'rgba(251,146,60,0.78)', txt: '#ffedd5' },
         emerald: { fill: 'rgba(34,197,94,0.16)', stroke: 'rgba(34,197,94,0.66)', txt: '#bbf7d0' },
       };
+      const headOffset = isLandscape ? 42 : 34;
+      const pillOffset = isLandscape ? 22 : 18;
+      const cinematicZoneObstacles = [
+        ...allTokenObstacles,
+        ...ourSvgPts.map((p) => ({ x: p.x, y: p.y - headOffset })),
+        ...ourSvgPts.map((p) => ({ x: p.x, y: p.y + pillOffset })),
+        ...oppSvgPts.map((p) => ({ x: p.x, y: p.y - headOffset })),
+      ];
       frame.zones.forEach((z) => {
         const col = zoneColors[z.color || 'gold'] || zoneColors.gold;
         const zp = mapPt({ x: z.x, y: z.y });
@@ -4548,7 +4556,7 @@ class TacticsStudioController {
         const r = z.r * (isLandscape ? 4.2 : 3.0);
         bgParts.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${col.fill}" stroke="${col.stroke}" stroke-width="1.35" stroke-dasharray="4 3"/>`);
         if (z.label) {
-          const ly = placeZoneLabelY(cx, cy, r, allTokenObstacles, canvasH);
+          const ly = placeZoneLabelY(cx, cy, r, cinematicZoneObstacles, canvasH);
           const lblW = Math.max(54, Math.min(118, z.label.length * (isLandscape ? 6.4 : 5.6) + 16));
           const padX = isLandscape ? 54 : 20;
           const pillX = Math.max(padX, Math.min(canvasW - padX - lblW, cx - lblW / 2));
@@ -4964,24 +4972,8 @@ class TacticsStudioController {
       isLandscape ? 82 : 76
     );
 
-    if (frame?.narration) {
-      const tipTargetY = anchorIdx >= 0 ? anchorSvg.y - 18 : anchorSvg.y;
-      const pdx = anchorSvg.x - calloutBox.edgeX;
-      const pdy = tipTargetY - calloutBox.edgeY;
-      const plen = Math.hypot(pdx, pdy);
-      const stopBack = anchorIdx >= 0 ? 12 : 10;
-      const ux = plen > 0.01 ? pdx / plen : 1;
-      const uy = plen > 0.01 ? pdy / plen : 0;
-      const tipX = anchorSvg.x - ux * stopBack;
-      const tipY = tipTargetY - uy * stopBack;
-      const ptrColor = this.activeComparisonId && this.comparisonVariant === 'mistake' ? '#fb923c' : '#FACC15';
-      cache.overlayLayer.innerHTML = `<g class="tac-callout-pointer">
-        ${plen > stopBack + 2 ? `<line x1="${calloutBox.edgeX.toFixed(1)}" y1="${calloutBox.edgeY.toFixed(1)}" x2="${tipX.toFixed(1)}" y2="${tipY.toFixed(1)}" stroke="${ptrColor}" stroke-width="1.35" stroke-opacity="0.88"/>` : ''}
-        <circle cx="${tipX.toFixed(1)}" cy="${tipY.toFixed(1)}" r="3" fill="${ptrColor}"/>
-      </g>`;
-    } else {
-      cache.overlayLayer.innerHTML = '';
-    }
+    // Callout now renders as a fixed narration strip below the pitch (no floating pointer line obstructing turf)
+    cache.overlayLayer.innerHTML = '';
 
     this.renderInPitchCallout(
       frame,
@@ -5068,25 +5060,21 @@ class TacticsStudioController {
         <stop offset="82%" stop-color="#031208" stop-opacity="0.4"/>
         <stop offset="100%" stop-color="#020a05" stop-opacity="0.74"/>
       </radialGradient>
-      <radialGradient id="ourDiscGrad" cx="35%" cy="28%" r="72%">
-        <stop offset="0%" stop-color="#1b3256"/>
-        <stop offset="52%" stop-color="#13223a"/>
-        <stop offset="100%" stop-color="#070d1a"/>
+      <radialGradient id="ourDiscGrad" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#161920"/>
+        <stop offset="100%" stop-color="#161920"/>
       </radialGradient>
-      <radialGradient id="ourDiscActiveGrad" cx="35%" cy="28%" r="74%">
-        <stop offset="0%" stop-color="#3c2f0c"/>
-        <stop offset="54%" stop-color="#1c190a"/>
-        <stop offset="100%" stop-color="#090b10"/>
+      <radialGradient id="ourDiscActiveGrad" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#161920"/>
+        <stop offset="100%" stop-color="#161920"/>
       </radialGradient>
-      <radialGradient id="oppDiscGrad" cx="35%" cy="28%" r="72%">
-        <stop offset="0%" stop-color="#38475e"/>
-        <stop offset="60%" stop-color="#1e293b"/>
-        <stop offset="100%" stop-color="#0c1322"/>
+      <radialGradient id="oppDiscGrad" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#1B2029"/>
+        <stop offset="100%" stop-color="#1B2029"/>
       </radialGradient>
-      <radialGradient id="oppAlertGrad" cx="35%" cy="28%" r="72%">
-        <stop offset="0%" stop-color="#9a3412"/>
-        <stop offset="60%" stop-color="#431407"/>
-        <stop offset="100%" stop-color="#1f0903"/>
+      <radialGradient id="oppAlertGrad" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#1B2029"/>
+        <stop offset="100%" stop-color="#1B2029"/>
       </radialGradient>
       <radialGradient id="goldHaloOuter" cx="50%" cy="50%" r="50%">
         <stop offset="0%" stop-color="#fde047" stop-opacity="0.85"/>
@@ -5305,50 +5293,21 @@ class TacticsStudioController {
       parts.push(`</g>`);
     }
 
-    // Opponent tokens: Sculpted 3D chamfered octagon/shield with ground shadow (distinct from circular teammates)
+    // Opponent tokens: Flat Maydan discs (#1B2029 fill, #EF4444 2px stroke, #F8FAFC number)
     if (this.showOpponents) {
-      const oppR = discR - 1.2;
+      const oppR = discR - 0.6;
       oppSvgPts.forEach((op, i) => {
         const isAlert = oppAlerts.has(i);
         const isGrabbed = this.dragTarget?.kind === 'opp' && this.dragTarget.idx === i;
-        const dimmed = this.spotlightSlotIdx !== null || focusedUserIdx !== null ? 'opacity="0.42"' : 'opacity="0.95"';
-        const fill = isAlert ? 'url(#oppAlertGrad)' : 'url(#oppDiscGrad)';
-        const stroke = isGrabbed ? '#FEF08A' : isAlert ? '#fb923c' : '#64748b';
-        const txtCol = isAlert ? '#ffedd5' : '#e2e8f0';
-        const c1 = oppR * 0.48;
-        const c2 = oppR * 1.04;
-        const polyPts = [
-          `${(op.x - c1).toFixed(1)},${(op.y - c2).toFixed(1)}`,
-          `${(op.x + c1).toFixed(1)},${(op.y - c2).toFixed(1)}`,
-          `${(op.x + c2).toFixed(1)},${(op.y - c1).toFixed(1)}`,
-          `${(op.x + c2).toFixed(1)},${(op.y + c1).toFixed(1)}`,
-          `${(op.x + c1).toFixed(1)},${(op.y + c2).toFixed(1)}`,
-          `${(op.x - c1).toFixed(1)},${(op.y + c2).toFixed(1)}`,
-          `${(op.x - c2).toFixed(1)},${(op.y + c1).toFixed(1)}`,
-          `${(op.x - c2).toFixed(1)},${(op.y - c1).toFixed(1)}`,
-        ].join(' ');
-        const ic1 = c1 * 0.8;
-        const ic2 = c2 * 0.8;
-        const innerPolyPts = [
-          `${(op.x - ic1).toFixed(1)},${(op.y - ic2).toFixed(1)}`,
-          `${(op.x + ic1).toFixed(1)},${(op.y - ic2).toFixed(1)}`,
-          `${(op.x + ic2).toFixed(1)},${(op.y - ic1).toFixed(1)}`,
-          `${(op.x + ic2).toFixed(1)},${(op.y + ic1).toFixed(1)}`,
-          `${(op.x + ic1).toFixed(1)},${(op.y + ic2).toFixed(1)}`,
-          `${(op.x - ic1).toFixed(1)},${(op.y + ic2).toFixed(1)}`,
-          `${(op.x - ic2).toFixed(1)},${(op.y + ic1).toFixed(1)}`,
-          `${(op.x - ic2).toFixed(1)},${(op.y - ic1).toFixed(1)}`,
-        ].join(' ');
+        const dimmed = this.spotlightSlotIdx !== null || focusedUserIdx !== null ? 'opacity="0.42"' : 'opacity="1"';
+        const stroke = isGrabbed ? '#FEF08A' : '#EF4444';
         parts.push(`<g data-drag-kind="opp" data-drag-idx="${i}" class="tac-disc tac-disc-opp" ${dimmed}>`);
-        parts.push(`<ellipse cx="${op.x.toFixed(1)}" cy="${(op.y + oppR * 0.92).toFixed(1)}" rx="${(oppR * 0.92).toFixed(1)}" ry="${(oppR * 0.34).toFixed(1)}" fill="rgba(0,0,0,0.42)" pointer-events="none"/>`);
+        parts.push(`<ellipse cx="${op.x.toFixed(1)}" cy="${(op.y + oppR * 0.88).toFixed(1)}" rx="${(oppR * 0.86).toFixed(1)}" ry="${(oppR * 0.30).toFixed(1)}" fill="rgba(0,0,0,0.40)" pointer-events="none"/>`);
         if (isGrabbed) {
-          parts.push(`<circle cx="${op.x.toFixed(1)}" cy="${op.y.toFixed(1)}" r="${(oppR + 6.5).toFixed(1)}" fill="none" stroke="#FEF08A" stroke-width="2" stroke-dasharray="4 3"/>`);
-        } else if (isAlert && !reduced) {
-          parts.push(`<circle cx="${op.x.toFixed(1)}" cy="${op.y.toFixed(1)}" r="${(oppR + 9).toFixed(1)}" fill="url(#oppAlertHalo)"/>`);
+          parts.push(`<circle cx="${op.x.toFixed(1)}" cy="${op.y.toFixed(1)}" r="${(oppR + 5.5).toFixed(1)}" fill="none" stroke="#FEF08A" stroke-width="2" stroke-dasharray="4 3"/>`);
         }
-        parts.push(`<polygon points="${polyPts}" fill="${fill}" stroke="${stroke}" stroke-width="${isGrabbed ? 2.4 : isAlert ? 2.1 : 1.55}"/>`);
-        parts.push(`<polygon points="${innerPolyPts}" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="0.7" pointer-events="none"/>`);
-        parts.push(`<text x="${op.x.toFixed(1)}" y="${(op.y + 3.4).toFixed(1)}" text-anchor="middle" fill="${txtCol}" font-size="${this.prefs.size === '11v11' ? '8.4' : '9.4'}" font-weight="800">${i === 0 ? 'GK' : i + 1}</text>`);
+        parts.push(`<circle cx="${op.x.toFixed(1)}" cy="${op.y.toFixed(1)}" r="${oppR.toFixed(1)}" fill="url(#oppDiscGrad)" stroke="${stroke}" stroke-width="${isGrabbed || isAlert ? 2.4 : 2}"/>`);
+        parts.push(`<text x="${op.x.toFixed(1)}" y="${(op.y + 3.4).toFixed(1)}" text-anchor="middle" fill="#F8FAFC" font-size="${this.prefs.size === '11v11' ? '8.4' : '9.4'}" font-weight="800" style="font-variant-numeric:tabular-nums;">${i === 0 ? 'GK' : i + 1}</text>`);
         parts.push(`</g>`);
       });
     }
@@ -5384,24 +5343,18 @@ class TacticsStudioController {
       const lbl = labelByIdx.get(i);
 
       parts.push(`<g data-drag-kind="our" data-drag-idx="${i}" data-player-id="${pl ? escapeHtml(pl.id) : ''}" class="tac-disc tac-disc-our" opacity="${isDimmed ? '0.28' : '1'}">`);
-      // Soft ground shadow ellipse on grass
-      parts.push(`<ellipse cx="${pt.x.toFixed(1)}" cy="${(pt.y + discR * 0.95).toFixed(1)}" rx="${(discR * 0.94).toFixed(1)}" ry="${(discR * 0.36).toFixed(1)}" fill="rgba(0,0,0,0.45)" pointer-events="none"/>`);
+      parts.push(`<ellipse cx="${pt.x.toFixed(1)}" cy="${(pt.y + discR * 0.9).toFixed(1)}" rx="${(discR * 0.88).toFixed(1)}" ry="${(discR * 0.32).toFixed(1)}" fill="rgba(0,0,0,0.42)" pointer-events="none"/>`);
       if (isGrabbed) {
-        parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 8).toFixed(1)}" fill="none" stroke="#FEF08A" stroke-width="2.2" stroke-dasharray="4 3"/>`);
+        parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 6.5).toFixed(1)}" fill="none" stroke="#FEF08A" stroke-width="2.2" stroke-dasharray="4 3"/>`);
       } else if (isActive && !reduced) {
-        // Intense dual concentric radial gold glow halos + bright double golden ring (zero SVG blur filters)
-        parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 21).toFixed(1)}" fill="url(#goldHaloOuter)" pointer-events="none"/>`);
-        parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 11.5).toFixed(1)}" fill="url(#goldHaloInner)" pointer-events="none"/>`);
-        parts.push(`<circle class="tac-active-pulse" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 5.2).toFixed(1)}" fill="none" stroke="#FEF08A" stroke-width="2.0"/>`);
-        parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 2.4).toFixed(1)}" fill="none" stroke="#FACC15" stroke-width="1.2" stroke-opacity="0.82" pointer-events="none"/>`);
+        parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 9).toFixed(1)}" fill="url(#goldHaloInner)" opacity="0.45" pointer-events="none"/>`);
+        parts.push(`<circle class="tac-active-pulse" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 4.2).toFixed(1)}" fill="none" stroke="#FACC15" stroke-width="1.6"/>`);
       }
-      parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${discR.toFixed(1)}" fill="${isActive ? 'url(#ourDiscActiveGrad)' : 'url(#ourDiscGrad)'}" stroke="${isActive ? '#FEF08A' : '#FACC15'}" stroke-width="${isActive ? 2.6 : 2.1}"/>`);
-      // Fine luminous inner rim for 3D bevel polish
-      parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR - 2.6).toFixed(1)}" fill="none" stroke="${isActive ? 'rgba(254,240,138,0.58)' : 'rgba(255,255,255,0.2)'}" stroke-width="0.85" pointer-events="none"/>`);
-      parts.push(`<text x="${pt.x.toFixed(1)}" y="${(pt.y + 3.6).toFixed(1)}" text-anchor="middle" fill="${isActive ? '#FFFBEB' : '#ffffff'}" font-size="${this.prefs.size === '11v11' ? '8.5' : '10.2'}" font-weight="900">${escapeHtml(numText)}</text>`);
+      parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${discR.toFixed(1)}" fill="${isActive ? 'url(#ourDiscActiveGrad)' : 'url(#ourDiscGrad)'}" stroke="#FACC15" stroke-width="${isActive ? 2.4 : 2}"/>`);
+      parts.push(`<text x="${pt.x.toFixed(1)}" y="${(pt.y + 3.6).toFixed(1)}" text-anchor="middle" fill="#F8FAFC" font-size="${this.prefs.size === '11v11' ? '8.5' : '10.2'}" font-weight="800" style="font-variant-numeric:tabular-nums;">${escapeHtml(numText)}</text>`);
       if (lbl) {
-        parts.push(`<rect x="${lbl.x.toFixed(1)}" y="${lbl.y.toFixed(1)}" width="${lbl.w.toFixed(1)}" height="${lbl.h}" rx="5" fill="rgba(7,9,14,0.88)" stroke="rgba(250,204,21,0.42)" stroke-width="0.8"/>`);
-        parts.push(`<text x="${lbl.textX.toFixed(1)}" y="${lbl.textY.toFixed(1)}" text-anchor="middle" fill="#f8fafc" font-size="8.4" font-weight="800">${escapeHtml(lbl.label)}</text>`);
+        parts.push(`<rect x="${lbl.x.toFixed(1)}" y="${lbl.y.toFixed(1)}" width="${lbl.w.toFixed(1)}" height="${lbl.h}" rx="5" fill="rgba(16,18,22,0.92)" stroke="rgba(255,255,255,0.12)" stroke-width="0.8"/>`);
+        parts.push(`<text x="${lbl.textX.toFixed(1)}" y="${lbl.textY.toFixed(1)}" text-anchor="middle" fill="#F8FAFC" font-size="8.4" font-weight="800">${escapeHtml(lbl.label)}</text>`);
       }
       parts.push(`</g>`);
     });
@@ -5459,21 +5412,7 @@ class TacticsStudioController {
     const anchorSvg = anchorIdx >= 0 && ourSvgPts[anchorIdx] ? ourSvgPts[anchorIdx] : ballSvg;
     const calloutBox = placeCalloutBox(anchorSvg, allTokenObstacles, SVG_W, SVG_H - 96, 138, 76);
 
-    if (frame?.narration) {
-      const pdx = anchorSvg.x - calloutBox.edgeX;
-      const pdy = anchorSvg.y - calloutBox.edgeY;
-      const plen = Math.hypot(pdx, pdy);
-      const stopBack = anchorIdx >= 0 ? discR + 4.5 : 11;
-      const ux = plen > 0.01 ? pdx / plen : 1;
-      const uy = plen > 0.01 ? pdy / plen : 0;
-      const tipX = anchorSvg.x - ux * stopBack;
-      const tipY = anchorSvg.y - uy * stopBack;
-      const ptrColor = this.activeComparisonId && this.comparisonVariant === 'mistake' ? '#fb923c' : '#FACC15';
-      parts.push(`<g class="tac-callout-pointer" pointer-events="none">
-        ${plen > stopBack + 2 ? `<line x1="${calloutBox.edgeX.toFixed(1)}" y1="${calloutBox.edgeY.toFixed(1)}" x2="${tipX.toFixed(1)}" y2="${tipY.toFixed(1)}" stroke="${ptrColor}" stroke-width="1.45" stroke-opacity="0.9"/>` : ''}
-        <circle cx="${tipX.toFixed(1)}" cy="${tipY.toFixed(1)}" r="3.2" fill="${ptrColor}"/>
-      </g>`);
-    }
+    // Callout renders in a fixed narration strip below the pitch (no floating pointer line)
 
     svg.innerHTML = parts.join('');
     this.renderInPitchCallout(frame, anchorIdx >= 0 ? form.slots[anchorIdx]?.label : undefined, calloutBox);
@@ -5583,12 +5522,10 @@ class TacticsStudioController {
     el.classList.remove('collapsed');
     el.classList.toggle('callout-mistake', isMistakeMode);
 
-    const leftPct = (box.x / canvasW) * 100;
-    const topPct = (box.y / canvasH) * 100;
-    const widthPct = (box.w / canvasW) * 100;
-    el.style.left = `${leftPct.toFixed(1)}%`;
-    el.style.top = `${topPct.toFixed(1)}%`;
-    el.style.width = `${widthPct.toFixed(1)}%`;
+    // Fixed narration strip directly below the pitch (zero floating overlay on turf)
+    el.style.left = '';
+    el.style.top = '';
+    el.style.width = '';
 
     const isEnglishIdentity = Boolean(
       this.getMatchingActiveIdentity() && this.studioLang === 'en' && !/[\u0600-\u06FF]/.test(frame.narration || '')
@@ -5600,9 +5537,9 @@ class TacticsStudioController {
     const speakBtn = document.getElementById('btnTacCalloutToggle');
     if (titleEl) {
       const heading = isMistakeMode
-        ? `⚠️ ${frame.title || 'خطأ شائع'}`
+        ? `${frame.title || 'خطأ شائع'}`
         : this.activeComparisonId
-        ? `✓ ${frame.title || 'التصحيح التكتيكي'}`
+        ? `${frame.title || 'التصحيح التكتيكي'}`
         : isEnglishIdentity
         ? frame.title || 'Tactical Cue'
         : activeSlotLabel || frame.title || 'توجيه تكتيكي';
@@ -5783,7 +5720,7 @@ class TacticsStudioController {
     const sfxMuteBtn = document.getElementById('btnTacSfxMute');
     if (sfxMuteBtn) {
       const sfxOn = this.speechEngine.getSettings().sfxEnabled;
-      sfxMuteBtn.textContent = sfxOn ? '🔔 مؤثرات: مفعّلة' : '🔇 مؤثرات: مكتومة';
+      sfxMuteBtn.textContent = sfxOn ? 'مؤثرات: مفعّلة' : 'مؤثرات: مكتومة';
       sfxMuteBtn.classList.toggle('active', sfxOn);
       sfxMuteBtn.setAttribute('aria-pressed', sfxOn ? 'true' : 'false');
     }
@@ -5826,7 +5763,7 @@ class TacticsStudioController {
         </details>
         <details class="tac-role9-item">
           <summary><span>G–H. الأخطاء الشائعة والتصحيح العملي</span><span>▾</span></summary>
-          <div style="margin-top:4px;">${prof.commonMistakes.map((m) => `<div>⚠️ ${escapeHtml(m)}</div>`).join('')}</div>
+          <div style="margin-top:4px;">${prof.commonMistakes.map((m) => `<div>• ${escapeHtml(m)}</div>`).join('')}</div>
           <div style="margin-top:4px;color:#86efac;"><strong>✓ التصحيح:</strong> ${escapeHtml(prof.coachingCorrection)}</div>
         </details>
         <details class="tac-role9-item">
@@ -5840,14 +5777,14 @@ class TacticsStudioController {
     box.innerHTML = `
       <div class="row between" style="margin-bottom:8px;gap:6px;flex-wrap:wrap;">
         <div>
-          <span class="badge">🎯 ملف الدور المتخصص (9 محاور) • <bdi dir="ltr">${escapeHtml(this.prefs.size)} • ${escapeHtml(info.roleId || info.slotShort)}</bdi></span>
-          <h3 style="margin-top:4px;color:var(--primary);">${escapeHtml(info.slotLabel)} (${escapeHtml(info.slotShort)})${pl ? ` — ${escapeHtml(pl.name)}` : ''}</h3>
+          <span class="badge">ملف الدور المتخصص (9 محاور) • <bdi dir="ltr">${escapeHtml(this.prefs.size)} • ${escapeHtml(info.roleId || info.slotShort)}</bdi></span>
+          <h3 style="margin-top:4px;color:var(--primary);">${escapeHtml(info.slotLabel)} (<bdi dir="ltr">${escapeHtml(info.slotShort)}</bdi>)${pl ? ` — ${escapeHtml(pl.name)}` : ''}</h3>
         </div>
         <div class="row" style="gap:6px;">
-          <button type="button" id="btnSpotAssign" class="btn-primary" style="min-height:40px;padding:6px 10px;font-size:0.78rem;">👤 تعيين لاعب</button>
+          <button type="button" id="btnSpotAssign" class="btn-primary" style="min-height:40px;padding:6px 10px;font-size:0.78rem;">تعيين لاعب</button>
           ${
             pl
-              ? `<button type="button" id="btnSpotToBench" class="icon-btn" style="min-height:40px;padding:6px 10px;font-size:0.76rem;" title="نقل اللاعب الأساسي إلى دكة البدلاء">⬇️ للدكة</button>`
+              ? `<button type="button" id="btnSpotToBench" class="icon-btn" style="min-height:40px;padding:6px 10px;font-size:0.76rem;" title="نقل اللاعب الأساسي إلى دكة البدلاء">للدكة</button>`
               : ''
           }
           <button type="button" id="btnSpotClose" class="icon-btn" style="min-height:40px;">✕ إنهاء</button>
@@ -5855,16 +5792,16 @@ class TacticsStudioController {
       </div>
       <div class="grid-2" style="gap:8px;margin-bottom:8px;">
         <div class="item-box" style="margin:0;">
-          <div style="font-weight:800;color:#22c55e;margin-bottom:4px;">C. ⚔️ واجباتك مع الكرة</div>
+          <div style="font-weight:800;color:#22c55e;margin-bottom:4px;">C. واجباتك مع الكرة</div>
           ${info.offenseDuties.map((d) => `<div style="font-size:0.76rem;margin-bottom:4px;">• ${escapeHtml(d)}</div>`).join('')}
         </div>
         <div class="item-box" style="margin:0;">
-          <div style="font-weight:800;color:#38bdf8;margin-bottom:4px;">D. 🛡️ واجباتك بدون كرة</div>
+          <div style="font-weight:800;color:#38bdf8;margin-bottom:4px;">D. واجباتك بدون كرة</div>
           ${info.defenseDuties.map((d) => `<div style="font-size:0.76rem;margin-bottom:4px;">• ${escapeHtml(d)}</div>`).join('')}
         </div>
       </div>
       <div class="item-box" style="margin:0;border-color:rgba(212,180,117,0.45);background:rgba(212,180,117,0.08);">
-        <strong style="color:#E8D5A8;">💡 القاعدة الذهبية:</strong>
+        <strong style="color:#E8D5A8;">القاعدة الذهبية:</strong>
         <span style="font-size:0.78rem;"> ${escapeHtml(info.goldenRule)}</span>
       </div>
       ${renderIdentitySpotlightExtensionHtml(
@@ -5905,7 +5842,7 @@ class TacticsStudioController {
       const draft = this.getActiveGhostPlayDraft();
       if (draft && draft.frames.length >= 2) {
         const res = analyzeGhostPassIntercept(draft.frames[0], draft.frames[1], draft.size);
-        ghostInfo.textContent = `⏱️ ${res.summaryAr}`;
+        ghostInfo.textContent = res.summaryAr;
       } else {
         ghostInfo.textContent = 'سجّل لقطتين على الأقل أو استخدم الخطة الحالية لإنشاء رابط شبح وتحدّي الإيقاف.';
       }
@@ -5918,12 +5855,12 @@ class TacticsStudioController {
             .map(
               (p) => `<div class="item-box row between" style="margin-bottom:6px;">
                 <div>
-                  <strong style="font-size:0.82rem;">🎥 ${escapeHtml(p.name)}</strong>
-                  <div class="muted">${escapeHtml(p.size)} • ${p.frames.length} لقطات</div>
+                  <strong style="font-size:0.82rem;">${escapeHtml(p.name)}</strong>
+                  <div class="muted"><bdi dir="ltr">${escapeHtml(p.size)}</bdi> • ${p.frames.length} لقطات</div>
                 </div>
                 <div class="row" style="gap:6px;">
                   <button type="button" data-load-plan="${escapeHtml(p.id)}" class="btn-primary" style="min-height:34px;padding:4px 10px;font-size:0.75rem;">▶ تشغيل</button>
-                  <button type="button" data-del-plan="${escapeHtml(p.id)}" class="btn-rose" style="min-height:34px;padding:4px 8px;font-size:0.75rem;">🗑️</button>
+                  <button type="button" data-del-plan="${escapeHtml(p.id)}" class="btn-rose" style="min-height:34px;padding:4px 8px;font-size:0.75rem;">حذف</button>
                 </div>
               </div>`
             )
@@ -5964,7 +5901,7 @@ class TacticsStudioController {
     const headerEl = document.getElementById('tacPosterHeaderMeta');
     if (headerEl) {
       headerEl.innerHTML = formatFormationHtml(
-        `${settings.teamName || 'فريق السداسي'} • ${form.name} (${this.prefs.size}) • تقييم ${chem.avgOvr || '--'}`
+        `${settings.teamName || 'فريق السداسي'} • ${form.name} • تقييم ${chem.avgOvr || '--'}`
       );
     }
 
@@ -5973,9 +5910,9 @@ class TacticsStudioController {
         const pl = assigned[idx];
         const photo = pl ? sanitizeImageDataUrl(pl.photo || '', 250000) : '';
         const badges: string[] = [];
-        if (pl && this.prefs.setPieces.captainId === pl.id) badges.push('©');
-        if (pl && this.prefs.setPieces.cornerId === pl.id) badges.push('🚩');
-        if (pl && this.prefs.setPieces.freeKickId === pl.id) badges.push('🎯');
+        if (pl && this.prefs.setPieces.captainId === pl.id) badges.push('C');
+        if (pl && this.prefs.setPieces.cornerId === pl.id) badges.push('ركنية');
+        if (pl && this.prefs.setPieces.freeKickId === pl.id) badges.push('حرة');
 
         const pos = mapSlotToBoardPct(s, this.isProFullscreen);
         const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1024;
@@ -6055,11 +5992,15 @@ class TacticsStudioController {
         const photo = pl ? sanitizeImageDataUrl(pl.photo || '', 250000) : '';
         const tierCls = ovr >= 84 ? 'mini-diamond' : ovr >= 74 ? 'mini-gold' : pl ? 'mini-emerald' : 'mini-empty';
         const pos = mapSlotToBoardPct(s, this.isProFullscreen);
-        const fallbackAvatar = pl ? (showNums ? '#' + escapeHtml(String(pl.jersey || '★')) : '★') : '👤';
+        const fallbackAvatar = pl
+          ? showNums
+            ? '#' + escapeHtml(String(pl.jersey || '★'))
+            : '★'
+          : `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-3.6 4.4-5.4 8-5.4s6.4 1.8 8 5.4"/></svg>`;
         return `<button type="button" data-assign-slot="${idx}" ${pl ? 'draggable="true"' : ''} class="mini-fifa-card ${tierCls} ${this.prefs.size === '11v11' ? 'compact' : ''}" style="left:${pos.x}%;top:${pos.y}%;">
           <div class="mini-fifa-top">
             ${showNums ? `<span class="mini-fifa-ovr">${pl ? ovr : '+'}</span>` : '<span class="mini-fifa-ovr">•</span>'}
-            <span class="mini-fifa-pos">${escapeHtml(s.short)}</span>
+            <bdi dir="ltr" class="mini-fifa-pos">${escapeHtml(s.short)}</bdi>
           </div>
           <div class="mini-fifa-pic">
             ${photo ? `<img src="${photo}" alt="" />` : `<span>${fallbackAvatar}</span>`}
@@ -6084,13 +6025,13 @@ class TacticsStudioController {
     const roleButtons = form.slots
       .map(
         (s, idx) =>
-          `<button type="button" data-intel-spot="${idx}" class="tac-intel-chip ${this.spotlightSlotIdx === idx ? 'active' : ''}">${escapeHtml(s.short)} • ${escapeHtml(s.label)}</button>`
+          `<button type="button" data-intel-spot="${idx}" class="tac-intel-chip ${this.spotlightSlotIdx === idx ? 'active' : ''}"><bdi dir="ltr">${escapeHtml(s.short)}</bdi> • ${escapeHtml(s.label)}</button>`
       )
       .join('');
     return `
       <div class="tac-intel-card tac-intel-card-gold">
         <div class="row between" style="margin-bottom:6px;gap:6px;">
-          <strong style="color:#E8D5A8;font-size:0.8rem;">📐 <bdi dir="ltr">${escapeHtml(form.id)}</bdi> — ${escapeHtml(this.prefs.size)}</strong>
+          <strong style="color:#E8D5A8;font-size:0.8rem;"><bdi dir="ltr">${escapeHtml(form.id)}</bdi> — <bdi dir="ltr">${escapeHtml(this.prefs.size)}</bdi></strong>
           <span class="badge">${PITCH_SIZE_META[this.prefs.size].offside ? 'بتسلل رسمي' : 'بدون تسلل'}</span>
         </div>
         <div class="tac-intel-kv">
@@ -6108,7 +6049,7 @@ class TacticsStudioController {
         </div>
       </div>
       <div class="tac-intel-card">
-        <strong style="color:#E8D5A8;display:block;margin-bottom:6px;">🎯 استعرض ملف أي مركز (9 محاور متخصصة)</strong>
+        <strong style="color:#E8D5A8;display:block;margin-bottom:6px;">استعرض ملف أي مركز (9 محاور متخصصة)</strong>
         <div class="tac-intel-chip-bar">${roleButtons}</div>
       </div>
     `;
@@ -6119,7 +6060,7 @@ class TacticsStudioController {
     const active = OPPONENT_COUNTERS.find((c) => c.id === this.intelOpponentStyle) || OPPONENT_COUNTERS[0];
     const plan = active.byFormat[coreFmt];
     const options = OPPONENT_COUNTERS.map(
-      (c) => `<option value="${c.id}" ${c.id === active.id ? 'selected' : ''}>${c.icon} ${escapeHtml(c.title)}</option>`
+      (c) => `<option value="${c.id}" ${c.id === active.id ? 'selected' : ''}>${escapeHtml(c.title)}</option>`
     ).join('');
     const primaryRecForm = plan.recommendedFormations[0];
     return `
@@ -6140,7 +6081,7 @@ class TacticsStudioController {
           <div class="tac-intel-row"><strong>11. إشارة التعديل أثناء المباراة</strong>${escapeHtml(active.inGameTrigger)}</div>
         </div>
         <div class="tac-intel-actions">
-          <button type="button" data-intel-apply-form="${escapeHtml(primaryRecForm)}" class="tac-intel-btn tac-intel-btn-primary">⚡ طبّق ${escapeHtml(primaryRecForm)}</button>
+          <button type="button" data-intel-apply-form="${escapeHtml(primaryRecForm)}" class="tac-intel-btn tac-intel-btn-primary">طبّق <bdi dir="ltr">${escapeHtml(primaryRecForm)}</bdi></button>
           <button type="button" data-intel-demo-sc="${escapeHtml(plan.demoScenarioId)}" class="tac-intel-btn">▶ شاهد السيناريو المضاد</button>
         </div>
       </div>
@@ -6155,7 +6096,7 @@ class TacticsStudioController {
       squadTrait: this.intelSquadTrait,
     });
     const oppOpts = OPPONENT_COUNTERS.map(
-      (c) => `<option value="${c.id}" ${c.id === this.intelOpponentStyle ? 'selected' : ''}>${c.icon} ${escapeHtml(c.title)}</option>`
+      (c) => `<option value="${c.id}" ${c.id === this.intelOpponentStyle ? 'selected' : ''}>${escapeHtml(c.title)}</option>`
     ).join('');
     const stateOpts = (Object.keys(MATCH_STATE_LABELS) as MatchStateId[])
       .map((k) => `<option value="${k}" ${k === this.intelMatchState ? 'selected' : ''}>${escapeHtml(MATCH_STATE_LABELS[k])}</option>`)
@@ -6179,7 +6120,7 @@ class TacticsStudioController {
       </div>
       <div class="tac-intel-card tac-intel-card-gold">
         <div class="row between" style="margin-bottom:6px;gap:6px;">
-          <strong style="color:#E8D5A8;font-size:0.82rem;">🧭 التوصية التكتيكية (<bdi dir="ltr">${escapeHtml(rec.size)}</bdi>)</strong>
+          <strong style="color:#E8D5A8;font-size:0.82rem;">التوصية التكتيكية (<bdi dir="ltr">${escapeHtml(rec.size)}</bdi>)</strong>
           <span class="badge"><bdi dir="ltr">${escapeHtml(rec.suggestedFormationId)}</bdi></span>
         </div>
         <div class="tac-intel-kv">
@@ -6195,11 +6136,11 @@ class TacticsStudioController {
           <div class="tac-intel-row"><strong>10. التشكيلة البديلة</strong>${escapeHtml(rec.alternativeFormationName)} (<bdi dir="ltr">${escapeHtml(rec.alternativeFormationId)}</bdi>)</div>
         </div>
         <div class="tac-intel-actions">
-          <button type="button" data-intel-apply-form="${escapeHtml(rec.suggestedFormationId)}" class="tac-intel-btn tac-intel-btn-primary">⚡ طبّق ${escapeHtml(rec.suggestedFormationId)}</button>
-          <button type="button" data-intel-apply-form="${escapeHtml(rec.alternativeFormationId)}" class="tac-intel-btn">🔁 البديل ${escapeHtml(rec.alternativeFormationId)}</button>
+          <button type="button" data-intel-apply-form="${escapeHtml(rec.suggestedFormationId)}" class="tac-intel-btn tac-intel-btn-primary">طبّق <bdi dir="ltr">${escapeHtml(rec.suggestedFormationId)}</bdi></button>
+          <button type="button" data-intel-apply-form="${escapeHtml(rec.alternativeFormationId)}" class="tac-intel-btn">البديل <bdi dir="ltr">${escapeHtml(rec.alternativeFormationId)}</bdi></button>
           <button type="button" data-intel-demo-sc="${escapeHtml(rec.demoScenarioId)}" class="tac-intel-btn">▶ عرض متحرك</button>
         </div>
-        <p class="muted" style="font-size:0.69rem;margin-top:7px;line-height:1.5;">ℹ️ ${escapeHtml(rec.assumptionsNote)}</p>
+        <p class="muted" style="font-size:0.69rem;margin-top:7px;line-height:1.5;">${escapeHtml(rec.assumptionsNote)}</p>
       </div>
     `;
   }
@@ -6221,7 +6162,7 @@ class TacticsStudioController {
           ${TACTICAL_GAME_STYLES.map((st) => {
             const f = st.byFormat[coreFmt];
             return `<details class="tac-role9-item">
-              <summary><span>${st.icon} ${escapeHtml(st.name)}</span><span class="badge" dir="ltr">${f.recommendedFormations[0]}</span></summary>
+              <summary><span>${escapeHtml(st.name)}</span><span class="badge" dir="ltr">${f.recommendedFormations[0]}</span></summary>
               <div style="margin-top:6px;display:grid;gap:4px;">
                 <div><strong>الفكرة:</strong> ${escapeHtml(st.summary)}</div>
                 <div><strong>متى نستخدمه:</strong> ${escapeHtml(st.whenToUse)}</div>
@@ -6229,7 +6170,7 @@ class TacticsStudioController {
                 <div><strong>التطبيق في <bdi dir="ltr">${coreFmt}</bdi>:</strong> ${escapeHtml(f.executionNote)} (${f.recommendedFormations.join(' / ')})</div>
                 <div style="color:#fda4af;"><strong>المخاطر:</strong> ${escapeHtml(st.risks)}</div>
                 <div class="tac-intel-actions">
-                  <button type="button" data-intel-apply-form="${escapeHtml(f.recommendedFormations[0])}" class="tac-intel-btn">⚡ طبّق ${escapeHtml(f.recommendedFormations[0])}</button>
+                  <button type="button" data-intel-apply-form="${escapeHtml(f.recommendedFormations[0])}" class="tac-intel-btn">طبّق <bdi dir="ltr">${escapeHtml(f.recommendedFormations[0])}</bdi></button>
                   <button type="button" data-intel-demo-sc="${escapeHtml(f.demoScenarioId)}" class="tac-intel-btn tac-intel-btn-primary">▶ عرض حي</button>
                 </div>
               </div>
@@ -6259,7 +6200,7 @@ class TacticsStudioController {
           ${lessons
             .map(
               (l) => `<details class="tac-role9-item">
-                <summary><span>🎓 ${escapeHtml(l.title)}</span><span class="badge">${escapeHtml(l.levelAr)}</span></summary>
+                <summary><span>${escapeHtml(l.title)}</span><span class="badge">${escapeHtml(l.levelAr)}</span></summary>
                 <div style="margin-top:6px;display:grid;gap:4px;">
                   <div><strong>1. المفهوم:</strong> ${escapeHtml(l.concept)}</div>
                   <div><strong>2. لماذا مهم؟</strong> ${escapeHtml(l.why)}</div>
@@ -6314,7 +6255,7 @@ class TacticsStudioController {
                 <div><strong>في نظام <bdi dir="ltr">${coreFmt}</bdi>:</strong> ${escapeHtml(t.formatVariations[coreFmt])}</div>
                 <div class="tac-intel-actions">
                   <button type="button" data-intel-demo-sc="${escapeHtml(t.demoScenarioByFormat[coreFmt])}" class="tac-intel-btn tac-intel-btn-primary">▶ عرض سيناريو تطبيقي</button>
-                  <button type="button" data-intel-demo-phase="${escapeHtml(t.demoPhase)}" class="tac-intel-btn">⚡ مرحلة الملعب</button>
+                  <button type="button" data-intel-demo-phase="${escapeHtml(t.demoPhase)}" class="tac-intel-btn">مرحلة الملعب</button>
                 </div>
               </div>
             </details>`
@@ -6384,7 +6325,7 @@ class TacticsStudioController {
     listEl.innerHTML = filtered
       .map((sc) => {
         const active = this.activeScenarioId === sc.id;
-        const prefix = sc.id === ROLE_10_SCENARIO_ID ? `${sc.icon} مميز • ` : `${sc.icon} ${sc.index}. `;
+        const prefix = sc.id === ROLE_10_SCENARIO_ID ? `مميز • ` : `${sc.index}. `;
         return `<button type="button" data-scenario-id="${escapeHtml(sc.id)}" class="scenario-card ${active ? 'active' : ''}">
           <div class="row between" style="width:100%;margin-bottom:3px;gap:6px;">
             <strong style="font-size:0.84rem;color:${active ? '#070709' : '#f8fafc'};text-align:right;">${prefix}${escapeHtml(sc.title)}</strong>
@@ -6418,16 +6359,16 @@ class TacticsStudioController {
       const preview = suggestSmartLineup(players, form, readinessLogs);
       body.innerHTML = `
         <div class="item-box">
-          <div style="font-weight:800;color:var(--primary);margin-bottom:4px;">🧠 مقترح التشكيلة الذكي (${formatFormationHtml(form.name)})</div>
+          <div style="font-weight:800;color:var(--primary);margin-bottom:4px;">مقترح التشكيلة الذكي (${formatFormationHtml(form.name)})</div>
           <p class="muted" style="margin-bottom:8px;">يختار تلقائياً أنسب اللاعبين المتاحين لكل مركز حسب مركزهم الأساسي والثانوي وتقييمهم وجاهزيتهم البدنية، ويستبعد غير المتاحين تلقائياً.</p>
           <div class="row between" style="margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-            <span class="badge">✅ متاحون: ${availCount}</span>
-            <span class="badge" style="color:${unavail.length ? '#f43f5e' : '#22c55e'};">${unavail.length ? `⛔ مستبعدون: ${unavail.length}` : '✨ لا غيابات'}</span>
-            ${preview.fatiguedNames.length ? `<span class="badge" style="color:#fbbf24;">⚠️ إجهاد مسجّل: ${preview.fatiguedNames.length}</span>` : ''}
+            <span class="badge">متاحون: ${availCount}</span>
+            <span class="badge" style="color:${unavail.length ? '#f43f5e' : '#22c55e'};">${unavail.length ? `مستبعدون: ${unavail.length}` : 'لا غيابات'}</span>
+            ${preview.fatiguedNames.length ? `<span class="badge" style="color:#fbbf24;">إجهاد مسجّل: ${preview.fatiguedNames.length}</span>` : ''}
           </div>
-          ${preview.fatiguedNames.length ? `<p class="muted" style="font-size:0.74rem;color:#fde68a;margin-bottom:8px;">⚠️ لاعبون بإجهاد مرتفع (يفضّل إراحتهم أو تقليص دقائقهم): ${preview.fatiguedNames.map((n) => escapeHtml(n)).join('، ')}</p>` : ''}
-          <button type="button" id="btnApplySmartLineup" class="btn-primary" style="width:100%;" ${!isAdmin ? 'disabled' : ''}>${isAdmin ? '⚡ تطبيق الاقتراح على الملعب (قابل للتعديل)' : '🔒 تطبيق التشكيلة الرسمية متاح للكابتن فقط'}</button>
-          <p class="muted" style="margin-top:6px;font-size:0.71rem;">ℹ️ أداة مساعدة فقط — القرار النهائي بيد الكابتن ويمكن تعديل أي مركز يدوياً.</p>
+          ${preview.fatiguedNames.length ? `<p class="muted" style="font-size:0.74rem;color:#fde68a;margin-bottom:8px;">لاعبون بإجهاد مرتفع (يفضّل إراحتهم أو تقليص دقائقهم): ${preview.fatiguedNames.map((n) => escapeHtml(n)).join('، ')}</p>` : ''}
+          <button type="button" id="btnApplySmartLineup" class="btn-primary" style="width:100%;" ${!isAdmin ? 'disabled' : ''}>${isAdmin ? 'تطبيق الاقتراح على الملعب (قابل للتعديل)' : 'تطبيق التشكيلة الرسمية متاح للكابتن فقط'}</button>
+          <p class="muted" style="margin-top:6px;font-size:0.71rem;">أداة مساعدة فقط — القرار النهائي بيد الكابتن ويمكن تعديل أي مركز يدوياً.</p>
         </div>
       `;
       document.getElementById('btnApplySmartLineup')?.addEventListener('click', () => {
@@ -6452,21 +6393,21 @@ class TacticsStudioController {
       const split = splitFairTeams(players, teamName, readinessLogs);
       body.innerHTML = `
         <div class="row between" style="margin-bottom:8px;">
-          <span class="badge">📊 فارق القوة: ${split.diff} نقطة فقط</span>
-          <button type="button" id="btnCopySplitWa" class="btn-emerald" style="min-height:36px;padding:6px 12px;font-size:0.78rem;">📋 نسخ لواتساب</button>
+          <span class="badge">فارق القوة: ${split.diff} نقطة فقط</span>
+          <button type="button" id="btnCopySplitWa" class="btn-emerald" style="min-height:36px;padding:6px 12px;font-size:0.78rem;">نسخ لواتساب</button>
         </div>
         <div class="grid-2" style="gap:8px;">
           <div class="item-box" style="margin:0;border-color:rgba(250,204,21,0.5);">
-            <div style="font-weight:900;color:var(--primary);margin-bottom:6px;">🟡 الفريق الذهبي (${split.goldAvg})</div>
-            ${split.gold.map((p) => `<div style="font-size:0.78rem;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.05);display:flex;justify-content:space-between;"><span>${escapeHtml(p.name)}${p.fatigued ? ' ⚠️' : ''}</span><strong style="color:var(--primary);">${p.ovr}</strong></div>`).join('') || '<span class="muted">—</span>'}
+            <div style="font-weight:900;color:var(--primary);margin-bottom:6px;">الفريق الذهبي (${split.goldAvg})</div>
+            ${split.gold.map((p) => `<div style="font-size:0.78rem;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.05);display:flex;justify-content:space-between;"><span>${escapeHtml(p.name)}${p.fatigued ? ' • إجهاد' : ''}</span><strong style="color:var(--primary);">${p.ovr}</strong></div>`).join('') || '<span class="muted">—</span>'}
           </div>
           <div class="item-box" style="margin:0;border-color:rgba(226,232,240,0.35);">
-            <div style="font-weight:900;color:#e2e8f0;margin-bottom:6px;">⚪ الفريق الفضي (${split.silverAvg})</div>
-            ${split.silver.map((p) => `<div style="font-size:0.78rem;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.05);display:flex;justify-content:space-between;"><span>${escapeHtml(p.name)}${p.fatigued ? ' ⚠️' : ''}</span><strong style="color:#e2e8f0;">${p.ovr}</strong></div>`).join('') || '<span class="muted">—</span>'}
+            <div style="font-weight:900;color:#e2e8f0;margin-bottom:6px;">الفريق الفضي (${split.silverAvg})</div>
+            ${split.silver.map((p) => `<div style="font-size:0.78rem;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.05);display:flex;justify-content:space-between;"><span>${escapeHtml(p.name)}${p.fatigued ? ' • إجهاد' : ''}</span><strong style="color:#e2e8f0;">${p.ovr}</strong></div>`).join('') || '<span class="muted">—</span>'}
           </div>
         </div>
-        ${split.excludedUnavailable.length ? `<p class="muted" style="margin-top:8px;">⛔ تم استبعاد غير المتاحين تلقائياً: ${split.excludedUnavailable.map((p) => escapeHtml(p.name)).join('، ')}</p>` : ''}
-        ${split.fatiguedNames.length ? `<p class="muted" style="margin-top:4px;color:#fde68a;">⚠️ علامة الإجهاد تشير إلى جاهزية منخفضة — يمكن للكابتن تعديل التقسيمة يدوياً.</p>` : ''}
+        ${split.excludedUnavailable.length ? `<p class="muted" style="margin-top:8px;">تم استبعاد غير المتاحين تلقائياً: ${split.excludedUnavailable.map((p) => escapeHtml(p.name)).join('، ')}</p>` : ''}
+        ${split.fatiguedNames.length ? `<p class="muted" style="margin-top:4px;color:#fde68a;">تنبيه الإجهاد يشير إلى جاهزية منخفضة — يمكن للكابتن تعديل التقسيمة يدوياً.</p>` : ''}
       `;
       document.getElementById('btnCopySplitWa')?.addEventListener('click', () => {
         if (navigator.clipboard) {
@@ -6493,23 +6434,23 @@ class TacticsStudioController {
       body.innerHTML = `
         <div class="grid-2" style="gap:8px;">
           <div class="item-box" style="margin:0;">
-            <label class="muted" style="display:block;margin-bottom:4px;">👑 قائد الملعب (C)</label>
+            <label class="muted" style="display:block;margin-bottom:4px;">قائد الملعب (<bdi dir="ltr">C</bdi>)</label>
             <select id="roleCaptainSel">${opts(this.prefs.setPieces.captainId)}</select>
           </div>
           <div class="item-box" style="margin:0;">
-            <label class="muted" style="display:block;margin-bottom:4px;">🚩 منفّذ الركنيات</label>
+            <label class="muted" style="display:block;margin-bottom:4px;">منفّذ الركنيات</label>
             <select id="roleCornerSel">${opts(this.prefs.setPieces.cornerId)}</select>
           </div>
           <div class="item-box" style="margin:0;">
-            <label class="muted" style="display:block;margin-bottom:4px;">🎯 منفّذ الضربات الحرة</label>
+            <label class="muted" style="display:block;margin-bottom:4px;">منفّذ الضربات الحرة</label>
             <select id="roleFkSel">${opts(this.prefs.setPieces.freeKickId)}</select>
           </div>
           <div class="item-box" style="margin:0;">
-            <label class="muted" style="display:block;margin-bottom:4px;">🧤 الحارس البديل</label>
+            <label class="muted" style="display:block;margin-bottom:4px;">الحارس البديل (<bdi dir="ltr">GK</bdi>)</label>
             <select id="roleGkSel">${opts(this.prefs.setPieces.backupGkId)}</select>
           </div>
         </div>
-        <p class="muted" style="margin-top:8px;">تظهر شارات القائد والكرات الثابتة تلقائياً فوق بوستر التشكيلة الرسمية ✨</p>
+        <p class="muted" style="margin-top:8px;">تظهر شارات القائد والكرات الثابتة تلقائياً فوق بوستر التشكيلة الرسمية.</p>
       `;
       const bindRole = (id: string, key: keyof StudioPrefs['setPieces']) => {
         document.getElementById(id)?.addEventListener('change', (e) => {
@@ -6532,7 +6473,7 @@ class TacticsStudioController {
         <div class="grid-2" style="gap:8px;">
           ${GK_TACTICAL_GUIDE.map(
             (g) => `<div class="item-box" style="margin:0;">
-              <div style="font-weight:800;color:var(--primary);margin-bottom:4px;">${g.icon} ${escapeHtml(g.title)}</div>
+              <div style="font-weight:800;color:var(--primary);margin-bottom:4px;">${escapeHtml(g.title)}</div>
               <div style="font-size:0.78rem;color:#d4d4d8;line-height:1.55;">${escapeHtml(g.desc)}</div>
             </div>`
           ).join('')}
@@ -7659,7 +7600,7 @@ class TacticsStudioController {
         const isMistake = this.comparisonVariant === 'mistake';
         narrEl.classList.remove('hidden');
         narrEl.innerHTML = `<div class="tac-pro-cmp-bar ${isMistake ? 'is-mistake' : 'is-correct'}">
-          <span>${isMistake ? '⚠️ الخطأ الشائع' : '✓ الصحيح التكتيكي'}: <strong>${escapeHtml(cmp?.title || '')}</strong></span>
+          <span>${isMistake ? 'الخطأ الشائع' : '✓ الصحيح التكتيكي'}: <strong>${escapeHtml(cmp?.title || '')}</strong></span>
           <div class="tac-pro-cmp-actions">
             <button type="button" data-pro-cmp-var="mistake" class="tac-pro-cmp-pill ${isMistake ? 'active' : ''}">الخطأ</button>
             <button type="button" data-pro-cmp-var="correct" class="tac-pro-cmp-pill ${!isMistake ? 'active' : ''}">الصحيح</button>
@@ -7684,11 +7625,21 @@ class TacticsStudioController {
   }
 
   private renderProControlsState(): void {
-    // Top bar play/pause state
+    // Bottom playback bar primary Play/Pause state (single solid gold button)
     const playBtn = document.getElementById('btnTacProPlay');
     const playLbl = document.getElementById('tacProPlayLbl');
-    if (playBtn) playBtn.classList.toggle('is-playing', this.isPlaying);
+    const playIcon = document.getElementById('tacProPlayIco');
+    if (playBtn) {
+      playBtn.classList.toggle('is-playing', this.isPlaying);
+      playBtn.setAttribute('aria-label', this.isPlaying ? 'إيقاف مؤقت' : 'تشغيل الخطة');
+      playBtn.title = this.isPlaying ? 'إيقاف مؤقت' : 'تشغيل الخطة';
+    }
     if (playLbl) playLbl.textContent = this.isPlaying ? 'إيقاف مؤقت' : 'تشغيل الخطة';
+    if (playIcon) {
+      playIcon.innerHTML = this.isPlaying
+        ? '<rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor"/>'
+        : '<polygon points="6 4 20 12 6 20 6 4" fill="currentColor"/>';
+    }
 
     const mobFsPlayLbl = document.getElementById('tacMobPitchFsPlayLbl');
     if (mobFsPlayLbl) {
@@ -7851,7 +7802,7 @@ class TacticsStudioController {
           <span>+ تشكيل جديد</span>
         </button>
         <details class="tac-role9-item" style="margin-top:8px;">
-          <summary><span>📘 دليل تشكيلة <bdi dir="ltr">${escapeHtml(curForm.id)}</bdi> (11 محوراً + الأدوار)</span><span>▾</span></summary>
+          <summary><span>دليل تشكيلة <bdi dir="ltr">${escapeHtml(curForm.id)}</bdi> (11 محوراً + الأدوار)</span><span>▾</span></summary>
           <div style="margin-top:8px;">${this.buildFormationGuideHtml()}</div>
         </details>
         ${renderProCoachIdentityPanelHtml(this.getCoachHubState())}
@@ -7887,12 +7838,12 @@ class TacticsStudioController {
         inner = `<div class="tac-pro-stack">${TACTICAL_GAME_STYLES.map((st) => {
           const f = st.byFormat[coreFmt];
           return `<details class="tac-role9-item">
-            <summary><span>${st.icon} ${escapeHtml(st.name)}</span><span class="badge" dir="ltr">${f.recommendedFormations[0]}</span></summary>
+            <summary><span>${escapeHtml(st.name)}</span><span class="badge" dir="ltr">${f.recommendedFormations[0]}</span></summary>
             <div style="margin-top:6px;display:grid;gap:4px;">
               <div>${escapeHtml(st.summary)}</div>
               <div><strong>في <bdi dir="ltr">${coreFmt}</bdi>:</strong> ${escapeHtml(f.executionNote)}</div>
               <div class="tac-intel-actions">
-                <button type="button" data-intel-apply-form="${escapeHtml(f.recommendedFormations[0])}" class="tac-intel-btn">⚡ طبّق ${escapeHtml(f.recommendedFormations[0])}</button>
+                <button type="button" data-intel-apply-form="${escapeHtml(f.recommendedFormations[0])}" class="tac-intel-btn">طبّق <bdi dir="ltr">${escapeHtml(f.recommendedFormations[0])}</bdi></button>
                 <button type="button" data-intel-demo-sc="${escapeHtml(f.demoScenarioId)}" class="tac-intel-btn tac-intel-btn-primary">▶ عرض</button>
               </div>
             </div>
@@ -7972,9 +7923,9 @@ class TacticsStudioController {
             <strong dir="ltr">${stepNo} / ${totalSteps}</strong>
           </div>
           <div class="tac-pro-move-btns">
-            <button type="button" data-pro-move="prev" class="tac-pro-mini-btn">⏮ السابق</button>
-            <button type="button" data-pro-move="play" class="tac-pro-mini-btn is-gold">${this.isPlaying ? '⏸ إيقاف' : '▶ تشغيل'}</button>
-            <button type="button" data-pro-move="next" class="tac-pro-mini-btn">التالي ⏭</button>
+            <button type="button" data-pro-move="prev" class="tac-pro-mini-btn">السابق</button>
+            <button type="button" data-pro-move="play" class="tac-pro-mini-btn is-gold">${this.isPlaying ? 'إيقاف' : '▶ تشغيل'}</button>
+            <button type="button" data-pro-move="next" class="tac-pro-mini-btn">التالي</button>
             <button type="button" data-pro-move="replay" class="tac-pro-mini-btn">↻ إعادة</button>
           </div>
           <div class="tac-pro-move-row" style="margin-top:8px;">
@@ -7991,20 +7942,20 @@ class TacticsStudioController {
         </div>
         <div class="tac-pro-move-card" style="margin-top:8px;">
           <div class="tac-pro-move-row">
-            <strong>🎥 تسجيل حركة خاصة</strong>
+            <strong>تسجيل حركة خاصة</strong>
             <span class="tac-pro-badge">${this.recordedFrames.length} لقطات</span>
           </div>
           <p class="tac-pro-hint">اسحب اللاعبين ثم اضغط التقاط لقطة لبناء حركة متحركة كاملة.</p>
           <div class="tac-pro-move-btns">
             <button type="button" data-pro-rec="capture" class="tac-pro-mini-btn is-gold">+ التقاط لقطة</button>
             <button type="button" data-pro-rec="preview" class="tac-pro-mini-btn">▶ معاينة</button>
-            <button type="button" data-pro-rec="pop" class="tac-pro-mini-btn">↩ حذف أخيرة</button>
-            <button type="button" data-pro-rec="save" class="tac-pro-mini-btn">💾 حفظ</button>
+            <button type="button" data-pro-rec="pop" class="tac-pro-mini-btn">حذف أخيرة</button>
+            <button type="button" data-pro-rec="save" class="tac-pro-mini-btn">حفظ</button>
           </div>
           <div class="tac-pro-move-btns" style="margin-top:6px;">
-            <button type="button" data-pro-lab="ghost-theater" class="tac-pro-mini-btn is-gold">👻 مسرح الشبح</button>
-            <button type="button" data-pro-lab="ghost-link" class="tac-pro-mini-btn">🔗 رابط الشبح</button>
-            <button type="button" data-pro-lab="ghost-webm" class="tac-pro-mini-btn">🎬 WebM</button>
+            <button type="button" data-pro-lab="ghost-theater" class="tac-pro-mini-btn">مسرح الشبح</button>
+            <button type="button" data-pro-lab="ghost-link" class="tac-pro-mini-btn">رابط الشبح</button>
+            <button type="button" data-pro-lab="ghost-webm" class="tac-pro-mini-btn">حفظ فيديو</button>
           </div>
         </div>
       `;
@@ -8027,7 +7978,7 @@ class TacticsStudioController {
           <div class="tac-pro-stack">
             ${PROGRESSIVE_LESSONS.map(
               (l) => `<details class="tac-role9-item">
-                <summary><span>🎓 ${escapeHtml(l.title)}</span><span class="badge">${escapeHtml(l.levelAr)}</span></summary>
+                <summary><span>${escapeHtml(l.title)}</span><span class="badge">${escapeHtml(l.levelAr)}</span></summary>
                 <div style="margin-top:6px;display:grid;gap:4px;">
                   <div><strong>المفهوم:</strong> ${escapeHtml(l.concept)}</div>
                   <div><strong>أين ومتى:</strong> ${escapeHtml(l.where)} — ${escapeHtml(l.when)}</div>
@@ -8050,7 +8001,7 @@ class TacticsStudioController {
         <div class="tac-pro-stack">
           ${formatScenarios.map(
             (sc) => `<button type="button" data-pro-scenario="${escapeHtml(sc.id)}" class="tac-pro-list-item ${this.activeScenarioId === sc.id ? 'active' : ''}">
-              <strong>${sc.id === ROLE_10_SCENARIO_ID ? '🎯 ' : `${sc.icon} ${sc.index}. `}${escapeHtml(sc.title)}</strong>
+              <strong>${sc.id === ROLE_10_SCENARIO_ID ? 'مميز • ' : `${sc.index}. `}${escapeHtml(sc.title)}</strong>
               <span>${escapeHtml(sc.category)} • ${sc.frames.length} مراحل • <bdi dir="ltr">${escapeHtml(sc.formationId || curForm.id)}</bdi></span>
             </button>`
           ).join('')}
@@ -8060,41 +8011,46 @@ class TacticsStudioController {
     }
 
     if (this.proSection === 'lab') {
+      const icoScan = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="M12 5v2"/><path d="M12 17v2"/><path d="M5 12h2"/><path d="M17 12h2"/></svg>`;
+      const icoEye = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`;
+      const icoPlay = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
+      const icoSwords = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/></svg>`;
+      const icoTimer = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="10" y1="2" x2="14" y2="2"/><line x1="12" y1="14" x2="15" y2="11"/><circle cx="12" cy="14" r="8"/></svg>`;
       body.innerHTML = `
-        <div class="tac-pro-panel-head">🧠 مختبر الذكاء التكتيكي (5 منظومات)</div>
+        <div class="tac-pro-panel-head">مختبر الذكاء التكتيكي (5 منظومات)</div>
         <div class="tac-pro-stack">
           <div class="tac-pro-move-card">
             <div class="tac-pro-move-row">
-              <strong>1. 🔬 أشعة X للسيطرة</strong>
+              <strong style="display:inline-flex;align-items:center;gap:6px;">${icoScan}<span>1. أشعة X للسيطرة</span></strong>
               <span class="tac-pro-badge">${this.xrayEnabled ? 'مفعّلة الآن' : 'جاهزة'}</span>
             </div>
             <p class="tac-pro-hint">تحليل السيطرة على المساحات وظلال التغطية وخطوط التمرير مباشرة فوق الملعب.</p>
-            <button type="button" data-pro-lab="xray" class="tac-pro-mini-btn ${this.xrayEnabled ? 'is-gold' : ''}" style="width:100%;">
-              ${this.xrayEnabled ? '✓ إيقاف أشعة X' : '🔬 تشغيل أشعة X فوق الملعب'}
+            <button type="button" data-pro-lab="xray" class="tac-lab-btn-secondary ${this.xrayEnabled ? 'is-active-solid' : ''}" style="width:100%;">
+              ${this.xrayEnabled ? '✓ إيقاف أشعة X' : 'تشغيل أشعة X فوق الملعب'}
             </button>
           </div>
           <div class="tac-pro-move-card">
-            <strong>2. 👁️ رادار الزاوية العمياء (Blind-Side)</strong>
+            <strong style="display:inline-flex;align-items:center;gap:6px;">${icoEye}<span>2. رادار الزاوية العمياء</span></strong>
             <p class="tac-pro-hint">تمرين مسح بصري سريع واتخاذ القرار الصحيح تحت الضغط مع توجيه صوتي مكاني.</p>
-            <button type="button" data-pro-lab="radar" class="tac-pro-mini-btn is-gold" style="width:100%;">فتح رادار الزاوية العمياء</button>
+            <button type="button" data-pro-lab="radar" class="tac-lab-btn-secondary" style="width:100%;">فتح رادار الزاوية العمياء</button>
           </div>
           <div class="tac-pro-move-card">
-            <strong>3. 👻 خطط الشبح والتحدّي (Ghost Play)</strong>
-            <p class="tac-pro-hint">مسرح تفاعلي لتحدّي إيقاف الخطة + رابط فوري بدون دخول + تصدير WebM.</p>
+            <strong style="display:inline-flex;align-items:center;gap:6px;">${icoPlay}<span>3. تحدي الشبح التفاعلي</span></strong>
+            <p class="tac-pro-hint">مسرح تفاعلي لتحدّي إيقاف الخطة + رابط فوري بدون دخول + حفظ فيديو.</p>
             <div class="tac-pro-move-btns">
-              <button type="button" data-pro-lab="ghost-theater" class="tac-pro-mini-btn is-gold">🎬 مسرح الشبح</button>
-              <button type="button" data-pro-lab="ghost-link" class="tac-pro-mini-btn">🔗 رابط الشبح</button>
+              <button type="button" data-pro-lab="ghost-theater" class="tac-lab-btn-secondary">مسرح الشبح</button>
+              <button type="button" data-pro-lab="ghost-link" class="tac-lab-btn-secondary">رابط الشبح</button>
             </div>
           </div>
           <div class="tac-pro-move-card">
-            <strong>4. ⚔️ مواجهة 1 ضد 1 الذكية (GTO Duel)</strong>
+            <strong style="display:inline-flex;align-items:center;gap:6px;">${icoSwords}<span>4. مواجهة 1 ضد 1 الذكية</span></strong>
             <p class="tac-pro-hint">مدافع متكيّف يكتشف تكرار مراوغاتك ويدرّبك على التنويع الذكي.</p>
-            <button type="button" data-pro-lab="duel" class="tac-pro-mini-btn is-gold" style="width:100%;">فتح مواجهة 1 ضد 1</button>
+            <button type="button" data-pro-lab="duel" class="tac-lab-btn-secondary" style="width:100%;">فتح مواجهة 1 ضد 1</button>
           </div>
           <div class="tac-pro-move-card">
-            <strong>5. ⏱️ غرفة الدكة (Pit-Wall Rotation)</strong>
+            <strong style="display:inline-flex;align-items:center;gap:6px;">${icoTimer}<span>5. إدارة الدكة والتبديلات</span></strong>
             <p class="tac-pro-hint">خطة تبديلات عادلة + منحنى إجهاد + مؤقّت أوفلاين بالاهتزاز وتثبيت الشاشة.</p>
-            <button type="button" data-pro-lab="pitwall" class="tac-pro-mini-btn is-gold" style="width:100%;">فتح غرفة الدكة (Pit-Wall)</button>
+            <button type="button" data-pro-lab="pitwall" class="tac-lab-btn-secondary" style="width:100%;">فتح إدارة الدكة والتبديلات</button>
           </div>
         </div>
       `;
@@ -8122,10 +8078,10 @@ class TacticsStudioController {
           <button type="button" data-pro-cap-act="copy-split" class="tac-pro-mini-btn" style="width:100%;">نسخ التقسيمة لواتساب</button>
         </div>
         <div class="tac-pro-move-card">
-          <strong>غرفة الدكة والتبديلات (Pit-Wall)</strong>
+          <strong>إدارة الدكة والتبديلات</strong>
           <p class="tac-pro-hint">المؤقّت المزدوج (<span id="tacProPitWallClock" dir="ltr">${this.getOrCreatePitWallController().getFormattedRemainingOrElapsed()}</span>) + جدول تبديلات عادل ومنحنى إجهاد</p>
           <div class="tac-pro-move-btns" style="margin-top:6px;">
-            <button type="button" data-pro-lab="pitwall" class="tac-pro-mini-btn is-gold">⏱️ فتح Pit-Wall</button>
+            <button type="button" data-pro-lab="pitwall" class="tac-lab-btn-secondary">فتح إدارة الدكة</button>
             <button type="button" data-pro-cap-act="timer-toggle" class="tac-pro-mini-btn">${this.getOrCreatePitWallController().isRunning() ? 'إيقاف' : 'تشغيل'}</button>
             <button type="button" data-pro-cap-act="timer-reset" class="tac-pro-mini-btn">تصفير</button>
           </div>
@@ -8144,7 +8100,7 @@ class TacticsStudioController {
     }
     pop.classList.remove('hidden');
     pop.innerHTML = `
-      <div class="tac-pro-pop-title">إعدادات استوديو التكبير</div>
+      <div class="tac-pro-pop-title">إعدادات استوديو التكتيك</div>
       <div class="tac-pro-pop-row">
         <span>إظهار فريق الخصم</span>
         <button type="button" data-pro-set="opponents" class="tac-pro-mini-btn ${this.showOpponents ? 'is-gold' : ''}">${this.showOpponents ? 'مفعّل' : 'مخفي'}</button>
@@ -8175,7 +8131,7 @@ class TacticsStudioController {
     const plans = this.prefs.customPlans;
     pop.innerHTML = `
       <div class="tac-pro-pop-head">
-        <strong>📁 مكتبة الخطط المحفوظة (${plans.length})</strong>
+        <strong>مكتبة الخطط المحفوظة (${plans.length})</strong>
         <button type="button" id="btnTacProCloseLib" class="tac-pro-cmp-pill">✕</button>
       </div>
       ${
@@ -8188,12 +8144,12 @@ class TacticsStudioController {
                       <strong>${escapeHtml(p.name)}</strong>
                       <span><bdi dir="ltr">${escapeHtml(p.size)} • ${escapeHtml(p.formationId)}</bdi> (${p.frames.length} لقطات)</span>
                     </button>
-                    <button type="button" data-pro-del-plan="${escapeHtml(p.id)}" class="tac-pro-cmp-pill" title="حذف">🗑</button>
+                    <button type="button" data-pro-del-plan="${escapeHtml(p.id)}" class="tac-pro-cmp-pill" title="حذف">حذف</button>
                   </div>`
                 )
                 .join('')}
             </div>`
-          : `<p class="tac-pro-hint" style="margin:10px 0;">لا توجد خطط محفوظة بعد — اضغط «حفظ الخطة» بالأعلى لحفظ التشكيلة والأسهم الحالية.</p>`
+          : `<p class="tac-pro-hint" style="margin:10px 0;">لا توجد خطط محفوظة بعد — اضغط «حفظ الخطة» لحفظ التشكيلة والأسهم الحالية.</p>`
       }
     `;
   }
@@ -8520,27 +8476,51 @@ class TacticsStudioController {
       this.renderAll();
     });
 
-    // 5 Top Section Tabs
+    // 6 Section Tabs inside Left Drawer
     document.querySelectorAll<HTMLButtonElement>('[data-pro-section]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const sec = btn.dataset.proSection as ProSectionTab | undefined;
         if (!sec) return;
         this.proSection = sec;
-        if (window.innerWidth < 1024) {
-          this.proMobileDrawer = 'left';
-        }
+        this.proMobileDrawer = 'left';
         this.renderProLeftPanel();
         this.renderProControlsState();
       });
     });
 
-    // Mobile drawer toggle buttons + backdrop
+    // Phase step prev/next in bottom playback bar
+    document.getElementById('btnTacProPrevPhase')?.addEventListener('click', () => {
+      if (!this.isInteractivePitchMode()) {
+        this.viewMode = 'studio';
+        this.renderAll();
+      }
+      this.stepPrev();
+      this.renderProFullscreenOverlay();
+    });
+    document.getElementById('btnTacProNextPhase')?.addEventListener('click', () => {
+      if (!this.isInteractivePitchMode()) {
+        this.viewMode = 'studio';
+        this.renderAll();
+      }
+      this.stepNext();
+      this.renderProFullscreenOverlay();
+    });
+
+    // Mobile & Tablet drawer toggle buttons + explicit close buttons + backdrop
     document.getElementById('btnTacProMobLeft')?.addEventListener('click', () => {
       this.proMobileDrawer = this.proMobileDrawer === 'left' ? 'none' : 'left';
       this.renderProControlsState();
     });
     document.getElementById('btnTacProMobRight')?.addEventListener('click', () => {
       this.proMobileDrawer = this.proMobileDrawer === 'right' ? 'none' : 'right';
+      this.renderProControlsState();
+    });
+    document.getElementById('btnTacProCloseLeftDrawer')?.addEventListener('click', () => {
+      this.proMobileDrawer = 'none';
+      this.renderProControlsState();
+    });
+    document.getElementById('btnTacProCloseRightDrawer')?.addEventListener('click', () => {
+      this.proMobileDrawer = 'none';
       this.renderProControlsState();
     });
     document.getElementById('tacProDrawerBackdrop')?.addEventListener('click', () => {
@@ -8766,7 +8746,7 @@ class TacticsStudioController {
 
     document.getElementById('btnTacProScenarios')?.addEventListener('click', () => {
       this.proSection = 'learn';
-      if (window.innerWidth < 1024) this.proMobileDrawer = 'left';
+      this.proMobileDrawer = 'left';
       this.renderProLeftPanel();
       this.renderProControlsState();
     });

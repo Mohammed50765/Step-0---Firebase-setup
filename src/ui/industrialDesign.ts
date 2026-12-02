@@ -17,6 +17,11 @@ import {
   hydrateHexIcons,
 } from './hexIcons';
 import {
+  LINE_ICON_NAMES,
+  renderLineIconSvg,
+  hydrateLineIcons,
+} from './lineIcons';
+import {
   CHRONO_DETENT_THRESHOLD,
   computeChronoProgress,
   isChronoDetentReached,
@@ -45,11 +50,14 @@ import {
 
 export interface MaydanDesignGlobal {
   HEX_ICON_NAMES: typeof HEX_ICON_NAMES;
+  LINE_ICON_NAMES: typeof LINE_ICON_NAMES;
   CHRONO_DETENT_THRESHOLD: typeof CHRONO_DETENT_THRESHOLD;
   renderHexIconSvg: typeof renderHexIconSvg;
+  renderLineIconSvg: typeof renderLineIconSvg;
   computeHexAttendanceSegments: typeof computeHexAttendanceSegments;
   renderLiveHexAttendanceSvg: typeof renderLiveHexAttendanceSvg;
   hydrateHexIcons: typeof hydrateHexIcons;
+  hydrateLineIcons: typeof hydrateLineIcons;
   computeChronoProgress: typeof computeChronoProgress;
   isChronoDetentReached: typeof isChronoDetentReached;
   ChronoInvocationGuard: typeof ChronoInvocationGuard;
@@ -73,11 +81,14 @@ declare global {
 
 const api: MaydanDesignGlobal = {
   HEX_ICON_NAMES,
+  LINE_ICON_NAMES,
   CHRONO_DETENT_THRESHOLD,
   renderHexIconSvg,
+  renderLineIconSvg,
   computeHexAttendanceSegments,
   renderLiveHexAttendanceSvg,
   hydrateHexIcons,
+  hydrateLineIcons,
   computeChronoProgress,
   isChronoDetentReached,
   ChronoInvocationGuard,
@@ -96,6 +107,7 @@ if (typeof window !== 'undefined') {
   window.MaydanDesign = api;
   const runHydration = () => {
     hydrateHexIcons(document);
+    hydrateLineIcons(document);
     const loginScreen = document.getElementById('loginScreen');
     if (loginScreen && !api.tunnelEntrance) {
       api.tunnelEntrance = new TunnelApertureController({
@@ -141,11 +153,14 @@ if (typeof window !== 'undefined') {
 
 export {
   HEX_ICON_NAMES,
+  LINE_ICON_NAMES,
   CHRONO_DETENT_THRESHOLD,
   renderHexIconSvg,
+  renderLineIconSvg,
   computeHexAttendanceSegments,
   renderLiveHexAttendanceSvg,
   hydrateHexIcons,
+  hydrateLineIcons,
   computeChronoProgress,
   isChronoDetentReached,
   ChronoInvocationGuard,

@@ -22,6 +22,7 @@ import {
   setTrustedDeviceAuthPreference,
   setTrustedDeviceCachePreference,
   shouldAllowAuthAccountDeletion,
+  shouldScrubAccountCaches,
   type StorageLikeFull,
 } from './localCachePrivacy';
 
@@ -121,7 +122,7 @@ test('purgePersistentTeamSnapshots removes ONLY persisted team snapshots while k
   assert.equal(ls.getItem('maydan_lang'), 'ar');
 });
 
-test('scrubAllAccountLocalCaches purges sensitive keys while preserving display prefs and optional join drafts', () => {
+test('scrubAllAccountLocalCaches purges account-scoped keys while preserving display prefs and standalone local join drafts by default', () => {
   const ls = makeMemoryStorage({
     maydan_team_cache_v1: '{"legacy":true}',
     maydan_team_cache_v1__uidA__team_alpha: '{"players":["A"]}',
@@ -140,14 +141,22 @@ test('scrubAllAccountLocalCaches purges sensitive keys while preserving display 
     nav_tab: 'roster',
   });
 
-  const keysWithJoinPreserved = collectSensitiveStorageKeys(ls, { preservePendingJoinDraft: true });
-  assert.equal(keysWithJoinPreserved.length, 6);
+  // By default, standalone local workspace keys (including pending join code) are preserved
+  const keysDefault = collectSensitiveStorageKeys(ls);
+  assert.equal(keysDefault.length, 6);
 
-  const keysAll = collectSensitiveStorageKeys(ls);
-  assert.equal(keysAll.length, 7);
+  // Explicit full device wipe includes local workspace keys unless preservePendingJoinDraft is set
+  const keysWithLocalWorkspace = collectSensitiveStorageKeys(ls, { includeLocalWorkspace: true });
+  assert.equal(keysWithLocalWorkspace.length, 7);
+
+  const keysWithLocalWorkspaceKeepJoin = collectSensitiveStorageKeys(ls, {
+    includeLocalWorkspace: true,
+    preservePendingJoinDraft: true,
+  });
+  assert.equal(keysWithLocalWorkspaceKeepJoin.length, 6);
 
   const result = scrubAllAccountLocalCaches(ls, ss);
-  assert.equal(result.removedLocalKeys.length, 7);
+  assert.equal(result.removedLocalKeys.length, 6);
   assert.equal(result.clearedSession, true);
 
   // Every user/team cache key is gone
@@ -156,7 +165,8 @@ test('scrubAllAccountLocalCaches purges sensitive keys while preserving display 
   assert.equal(ls.getItem('maydan_team_cache_v1__uidB__team_beta'), null);
   assert.equal(ls.getItem('maydan_privacy_ok_uidA'), null);
   assert.equal(ls.getItem('maydan_m6_migration_ckpt_v1'), null);
-  assert.equal(ls.getItem('maydan_pending_join_code_v1'), null);
+  // Standalone pending join draft stays intact across normal sign-out
+  assert.equal(ls.getItem('maydan_pending_join_code_v1'), 'MT-ABCD-1234');
   assert.equal(ss.length, 0);
 
   // Non-PII device preferences remain intact
@@ -269,9 +279,9 @@ test('planTeamAccountCleanup selects Firestore-rules-safe cleanup path for activ
   assert.equal(planTeamAccountCleanup(null, 'u1'), 'cleanup_orphan_refs');
 });
 
-test('scrubAllAccountLocalCaches purges all tactical studio, GTO history, rating sidecar, read notifications, library, badges, and live match keys on logout/account switch', () => {
+test('scrubAllAccountLocalCaches preserves standalone local workspace keys by default and clears them ONLY on explicit device wipe', () => {
   const ls = makeMemoryStorage({
-    maydan_tactics_studio_v1: '{"customPlans":[{"id":"secret_plan"}]}',
+    maydan_tactics_studio_v1: '{"customPlans":[{"id":"my_plan"}]}',
     maydan_gto_duel_history_v1: '[{"winRatePct":88}]',
     maydan_read_notifs_v2: '["notif_u1_m1"]',
     maydan_rating_meta_v1: '{"p1":{"roleOverride":"ST"}}',
@@ -288,28 +298,38 @@ test('scrubAllAccountLocalCaches purges all tactical studio, GTO history, rating
     maydan_live_match_hud_v1: '{"liveOurScore":3}',
   });
 
+  // Normal explicit sign-out purges ONLY the 4 account-scoped keys, preserving the 4 standalone local keys
   const res = scrubAllAccountLocalCaches(ls, ss);
-  assert.equal(res.removedLocalKeys.length, 8);
+  assert.equal(res.removedLocalKeys.length, 4);
   assert.equal(res.clearedSession, true);
 
-  // All 8 newly protected user/team/match keys must be purged
-  assert.equal(ls.getItem('maydan_tactics_studio_v1'), null);
-  assert.equal(ls.getItem('maydan_gto_duel_history_v1'), null);
   assert.equal(ls.getItem('maydan_read_notifs_v2'), null);
   assert.equal(ls.getItem('maydan_rating_meta_v1'), null);
   assert.equal(ls.getItem('maydan_local_tab_badges_v1'), null);
   assert.equal(ls.getItem('maydan_football_library_v1'), null);
-  assert.equal(ls.getItem('maydan_dual_match_timer_v1'), null);
-  assert.equal(ls.getItem('maydan_live_match_hud_v1'), null);
+
+  // Standalone local workspace keys stay preserved!
+  assert.ok(ls.getItem('maydan_tactics_studio_v1'));
+  assert.ok(ls.getItem('maydan_gto_duel_history_v1'));
+  assert.ok(ls.getItem('maydan_dual_match_timer_v1'));
+  assert.ok(ls.getItem('maydan_live_match_hud_v1'));
   assert.equal(ss.length, 0);
 
-  // Category A device UI preferences remain untouched
+  // Explicit "مسح بيانات هذا الجهاز" (`includeLocalWorkspace: true`) clears standalone local keys too
+  const wipeRes = scrubAllAccountLocalCaches(ls, ss, { includeLocalWorkspace: true });
+  assert.equal(wipeRes.removedLocalKeys.length, 4);
+  assert.equal(ls.getItem('maydan_tactics_studio_v1'), null);
+  assert.equal(ls.getItem('maydan_gto_duel_history_v1'), null);
+  assert.equal(ls.getItem('maydan_dual_match_timer_v1'), null);
+  assert.equal(ls.getItem('maydan_live_match_hud_v1'), null);
+
+  // Category A device UI preferences remain untouched even after full device wipe
   assert.equal(ls.getItem('maydan_lang'), 'ar');
   assert.equal(ls.getItem('maydan_font_scale'), '1');
   assert.equal(ls.getItem('maydan_welcome_guide_seen_v1'), '1');
 });
 
-test('scrubAllAccountLocalCaches purges demo state, quota telemetry, and residual Firebase Auth keys on sign-out', () => {
+test('scrubAllAccountLocalCaches NEVER deletes firebase:authUser:* tokens and preserves six_aside_demo_local_* by default', () => {
   const ls = makeMemoryStorage({
     six_aside_demo_local_v3: '{"players":[{"name":"Local"}]}',
     maydan_firestore_quota_v1: '{"date":"2026-11-28","totalReads":42}',
@@ -322,35 +342,72 @@ test('scrubAllAccountLocalCaches purges demo state, quota telemetry, and residua
   });
 
   const res = scrubAllAccountLocalCaches(ls, ss);
-  assert.equal(res.removedLocalKeys.length, 3);
+  assert.equal(res.removedLocalKeys.length, 1);
   assert.equal(res.clearedSession, true);
-  assert.equal(ls.getItem('six_aside_demo_local_v3'), null);
   assert.equal(ls.getItem('maydan_firestore_quota_v1'), null);
-  assert.equal(ls.getItem('firebase:authUser:AIzaTest:[DEFAULT]'), null);
+  // Local workspace and Firebase Auth persistence MUST NOT be destroyed!
+  assert.equal(ls.getItem('six_aside_demo_local_v3'), '{"players":[{"name":"Local"}]}');
+  assert.equal(ls.getItem('firebase:authUser:AIzaTest:[DEFAULT]'), '{"uid":"u1"}');
   assert.equal(ss.length, 0);
+
+  // Even explicit full device wipe must NEVER delete Firebase Auth's own storage key
+  const wipeRes = scrubAllAccountLocalCaches(ls, ss, { includeLocalWorkspace: true });
+  assert.equal(wipeRes.removedLocalKeys.length, 1);
+  assert.equal(ls.getItem('six_aside_demo_local_v3'), null);
+  assert.equal(ls.getItem('firebase:authUser:AIzaTest:[DEFAULT]'), '{"uid":"u1"}');
   assert.equal(ls.getItem('maydan_lang'), 'ar');
   assert.equal(ls.getItem('maydan_data_saver'), '1');
 });
 
-test('scrubAllAccountLocalCaches purges scout draft progress, v1 read notifications, custom football library overrides, and tunnel entrance state', () => {
+test('scrubAllAccountLocalCaches preserves scout draft progress by default and isolates account switches via onlyForUid', () => {
   const ls = makeMemoryStorage({
     maydan_scout_draft_progress_v1_u1: '{"step":"questions","qIndex":4}',
     maydan_read_notifs_v1: '["notif_1"]',
     maydan_football_library_overrides_v1: '[{"id":"custom_drill"}]',
     maydan_tunnel_entrance_played_v2: '1',
+    maydan_team_cache_v1__uidA__team1: '{"team":"A"}',
+    maydan_team_cache_v1__uidB__team2: '{"team":"B"}',
+    maydan_last_session_meta_uidA: '{"role":"captain"}',
+    maydan_last_session_meta_uidB: '{"role":"player"}',
     maydan_tunnel_sound_pref_v1: '1',
     maydan_lang: 'ar',
   });
   const ss = makeMemoryStorage();
 
-  const res = scrubAllAccountLocalCaches(ls, ss);
-  assert.equal(res.removedLocalKeys.length, 4);
-  assert.equal(ls.getItem('maydan_scout_draft_progress_v1_u1'), null);
+  // Account switch A -> B targeting onlyForUid: 'uidA' removes uidA keys while keeping uidB & local workspace intact
+  const switchRes = scrubAllAccountLocalCaches(ls, ss, { onlyForUid: 'uidA' });
+  assert.ok(switchRes.removedLocalKeys.includes('maydan_team_cache_v1__uidA__team1'));
+  assert.ok(switchRes.removedLocalKeys.includes('maydan_last_session_meta_uidA'));
+  assert.equal(ls.getItem('maydan_team_cache_v1__uidA__team1'), null);
+  assert.equal(ls.getItem('maydan_last_session_meta_uidA'), null);
+  assert.equal(ls.getItem('maydan_team_cache_v1__uidB__team2'), '{"team":"B"}');
+  assert.equal(ls.getItem('maydan_last_session_meta_uidB'), '{"role":"player"}');
+  assert.ok(ls.getItem('maydan_scout_draft_progress_v1_u1'));
+
+  // Explicit sign-out scrubs remaining account keys while keeping scout draft & prefs
+  const signOutRes = scrubAllAccountLocalCaches(ls, ss);
+  assert.ok(signOutRes.removedLocalKeys.includes('maydan_read_notifs_v1'));
+  assert.ok(signOutRes.removedLocalKeys.includes('maydan_football_library_overrides_v1'));
+  assert.ok(signOutRes.removedLocalKeys.includes('maydan_tunnel_entrance_played_v2'));
   assert.equal(ls.getItem('maydan_read_notifs_v1'), null);
   assert.equal(ls.getItem('maydan_football_library_overrides_v1'), null);
   assert.equal(ls.getItem('maydan_tunnel_entrance_played_v2'), null);
+  assert.ok(ls.getItem('maydan_scout_draft_progress_v1_u1'));
   assert.equal(ls.getItem('maydan_tunnel_sound_pref_v1'), '1');
   assert.equal(ls.getItem('maydan_lang'), 'ar');
+});
+
+test('shouldScrubAccountCaches allows scrubbing ONLY on explicit sign-out or genuine account switch (prevUid !== nextUid)', () => {
+  assert.equal(shouldScrubAccountCaches('boot', 'uidA', 'uidA'), false);
+  assert.equal(shouldScrubAccountCaches('auth_null', 'uidA', null), false);
+  assert.equal(shouldScrubAccountCaches('reload_same_user', 'uidA', 'uidA'), false);
+  assert.equal(shouldScrubAccountCaches('enter_local', 'uidA', null), false);
+  assert.equal(shouldScrubAccountCaches('account_switch', 'uidA', 'uidA'), false);
+  assert.equal(shouldScrubAccountCaches('account_switch', null, 'uidB'), false);
+  assert.equal(shouldScrubAccountCaches('account_switch', 'uidA', null), false);
+  assert.equal(shouldScrubAccountCaches('account_switch', 'uidA', 'uidB'), true);
+  assert.equal(shouldScrubAccountCaches('explicit_sign_out', 'uidA', null), true);
+  assert.equal(shouldScrubAccountCaches('explicit_sign_out'), true);
 });
 
 test('setTrustedDeviceAuthPreference detects blocked or read-only storage instead of failing silently', () => {

@@ -551,26 +551,21 @@ export function buildProLandscapePitchSvg(input: ProPitchRenderInput): string {
       <stop offset="56%" stop-color="#000000" stop-opacity="0"/>
       <stop offset="100%" stop-color="#020b05" stop-opacity="0.56"/>
     </radialGradient>
-    <radialGradient id="proBlueToken" cx="35%" cy="24%" r="74%">
-      <stop offset="0%" stop-color="#3b82f6"/>
-      <stop offset="48%" stop-color="#1d4ed8"/>
-      <stop offset="85%" stop-color="#0f2573"/>
-      <stop offset="100%" stop-color="#071242"/>
+    <radialGradient id="proBlueToken" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#161920"/>
+      <stop offset="100%" stop-color="#161920"/>
     </radialGradient>
-    <radialGradient id="proRedToken" cx="35%" cy="24%" r="74%">
-      <stop offset="0%" stop-color="#ef4444"/>
-      <stop offset="48%" stop-color="#b91c1c"/>
-      <stop offset="85%" stop-color="#690b0b"/>
-      <stop offset="100%" stop-color="#360505"/>
+    <radialGradient id="proRedToken" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1B2029"/>
+      <stop offset="100%" stop-color="#1B2029"/>
     </radialGradient>
     <radialGradient id="proGoldHalo" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.88"/>
-      <stop offset="55%" stop-color="#FACC15" stop-opacity="0.32"/>
+      <stop offset="0%" stop-color="#FACC15" stop-opacity="0.42"/>
+      <stop offset="65%" stop-color="#FACC15" stop-opacity="0.14"/>
       <stop offset="100%" stop-color="#FACC15" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="proRedHalo" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#FCA5A5" stop-opacity="0.72"/>
-      <stop offset="55%" stop-color="#EF4444" stop-opacity="0.28"/>
+      <stop offset="0%" stop-color="#EF4444" stop-opacity="0.22"/>
       <stop offset="100%" stop-color="#EF4444" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="proFootballGrad" cx="34%" cy="30%" r="70%">
@@ -675,7 +670,27 @@ export function buildProLandscapePitchSvg(input: ProPitchRenderInput): string {
       const pts = `${(c.x - rad * 0.2).toFixed(1)},${(c.y - rad * 0.9).toFixed(1)} ${(c.x + rad * 1.05).toFixed(1)},${(c.y - rad * 0.2).toFixed(1)} ${(c.x + rad * 0.2).toFixed(1)},${(c.y + rad * 0.9).toFixed(1)} ${(c.x - rad * 1.05).toFixed(1)},${(c.y + rad * 0.2).toFixed(1)}`;
       parts.push(`<polygon points="${pts}" fill="${col.fill}" stroke="${col.stroke}" stroke-width="1.6" stroke-dasharray="6 4"/>`);
       if (z.label) {
-        parts.push(`<text x="${c.x.toFixed(1)}" y="${(c.y - rad * 0.95).toFixed(1)}" text-anchor="middle" fill="${col.text}" font-size="11.5" font-weight="800" paint-order="stroke" stroke="rgba(4,12,8,0.85)" stroke-width="3">${escapeHtml(z.label)}</text>`);
+        const namePillPts = display.showNames
+          ? ourSvg.map((pt) => ({ x: pt.x, y: pt.y + discR + 15 }))
+          : [];
+        const allPts = [...ourSvg, ...oppSvg, ...namePillPts];
+        const minClear = discR + 26;
+        const candAbove = Math.max(pT + 20, c.y - Math.max(rad * 0.78, discR + 28));
+        const candBelow = Math.min(pT + pH - 14, c.y + Math.max(rad * 0.78, discR + 40));
+        const scoreY = (testY: number): number => {
+          let s = 0;
+          for (const pt of allPts) {
+            const d = Math.hypot(pt.x - c.x, pt.y - testY);
+            if (d < minClear) s += (minClear - d) * 14;
+          }
+          if (testY < pT + 18 || testY > pT + pH - 12) s += 300;
+          return s;
+        };
+        const labelY = scoreY(candAbove) <= scoreY(candBelow) ? candAbove : candBelow;
+        const pillW = Math.max(66, Math.min(138, z.label.length * 7.6 + 20));
+        const pillX = Math.max(pL + 6, Math.min(pL + pW - pillW - 6, c.x - pillW / 2));
+        parts.push(`<rect x="${pillX.toFixed(1)}" y="${(labelY - 12).toFixed(1)}" width="${pillW.toFixed(1)}" height="21" rx="7" fill="rgba(16,18,22,0.94)" stroke="${col.stroke}" stroke-width="1" pointer-events="none"/>`);
+        parts.push(`<text x="${(pillX + pillW / 2).toFixed(1)}" y="${(labelY + 2.5).toFixed(1)}" text-anchor="middle" fill="#F8FAFC" font-size="11.5" font-weight="800" pointer-events="none">${escapeHtml(z.label)}</text>`);
       }
     });
   }
@@ -742,31 +757,26 @@ export function buildProLandscapePitchSvg(input: ProPitchRenderInput): string {
     parts.push(`<g class="tac-pro-draft" pointer-events="none">${renderSingleAnnotationSvg(draftAnnotation, true)}</g>`);
   }
 
-  // Opponent Team Tokens — Glossy 3D Crimson Red Circles (matching reference image!)
+  // Opponent Team Tokens — Flat Maydan Discs (#1B2029 fill, #EF4444 2px stroke, #F8FAFC number)
   if (display.showOpponents) {
     oppSvg.forEach((pt, i) => {
       const isGrabbed = dragTarget?.kind === 'opp' && dragTarget.idx === i;
       const oppLabel = i === 0 ? '1' : String(Math.max(2, 11 - i));
       const dimmed = spotlightIdx !== null || focusedIdx !== null ? '0.45' : '1';
       parts.push(`<g data-pro-drag-kind="opp" data-pro-drag-idx="${i}" class="tac-pro-token tac-pro-token-opp" opacity="${dimmed}">`);
-      parts.push(`<ellipse cx="${pt.x.toFixed(1)}" cy="${(pt.y + discR * 0.92).toFixed(1)}" rx="${(discR * 0.95).toFixed(1)}" ry="${(discR * 0.36).toFixed(1)}" fill="rgba(0,0,0,0.48)" pointer-events="none"/>`);
-      if (!reducedMotion) {
-        parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 13).toFixed(1)}" fill="url(#proRedHalo)" pointer-events="none"/>`);
-      }
+      parts.push(`<ellipse cx="${pt.x.toFixed(1)}" cy="${(pt.y + discR * 0.88).toFixed(1)}" rx="${(discR * 0.88).toFixed(1)}" ry="${(discR * 0.30).toFixed(1)}" fill="rgba(0,0,0,0.42)" pointer-events="none"/>`);
       if (isGrabbed) {
-        parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 7).toFixed(1)}" fill="none" stroke="#FEF08A" stroke-width="2.4" stroke-dasharray="5 3"/>`);
+        parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 6).toFixed(1)}" fill="none" stroke="#FEF08A" stroke-width="2.2" stroke-dasharray="5 3"/>`);
       }
-      parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${discR.toFixed(1)}" fill="url(#proRedToken)" stroke="${isGrabbed ? '#FEF08A' : '#FCA5A5'}" stroke-width="${isGrabbed ? 3 : 2.2}"/>`);
-      // Specular glossy highlight arc on top
-      parts.push(`<ellipse cx="${(pt.x - discR * 0.14).toFixed(1)}" cy="${(pt.y - discR * 0.42).toFixed(1)}" rx="${(discR * 0.56).toFixed(1)}" ry="${(discR * 0.28).toFixed(1)}" fill="rgba(255,255,255,0.22)" pointer-events="none"/>`);
+      parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${discR.toFixed(1)}" fill="url(#proRedToken)" stroke="${isGrabbed ? '#FEF08A' : '#EF4444'}" stroke-width="${isGrabbed ? 2.6 : 2}"/>`);
       if (display.showNumbers) {
-        parts.push(`<text x="${pt.x.toFixed(1)}" y="${(pt.y + 6.5).toFixed(1)}" text-anchor="middle" fill="#FFFFFF" font-size="${size === '11v11' ? '15.5' : '17.5'}" font-weight="900" pointer-events="none">${oppLabel}</text>`);
+        parts.push(`<text x="${pt.x.toFixed(1)}" y="${(pt.y + 6.2).toFixed(1)}" text-anchor="middle" fill="#F8FAFC" font-size="${size === '11v11' ? '15.5' : '17.5'}" font-weight="800" style="font-variant-numeric:tabular-nums;" pointer-events="none">${oppLabel}</text>`);
       }
       parts.push(`</g>`);
     });
   }
 
-  // Our Team Tokens — Glossy 3D Royal Blue Circles with Gold Active Halo (matching reference image!)
+  // Our Team Tokens — Flat Maydan Discs (#161920 fill, #FACC15 2px stroke, #F8FAFC number)
   ourSvg.forEach((pt, i) => {
     const isGrabbed = dragTarget?.kind === 'our' && dragTarget.idx === i;
     const isSpotlight = spotlightIdx === i;
@@ -777,22 +787,21 @@ export function buildProLandscapePitchSvg(input: ProPitchRenderInput): string {
     const nameTxt = ourNames[i] || '';
 
     parts.push(`<g data-pro-drag-kind="our" data-pro-drag-idx="${i}" class="tac-pro-token tac-pro-token-our" opacity="${isDimmed ? '0.32' : '1'}">`);
-    parts.push(`<ellipse cx="${pt.x.toFixed(1)}" cy="${(pt.y + discR * 0.94).toFixed(1)}" rx="${(discR * 0.96).toFixed(1)}" ry="${(discR * 0.38).toFixed(1)}" fill="rgba(0,0,0,0.52)" pointer-events="none"/>`);
+    parts.push(`<ellipse cx="${pt.x.toFixed(1)}" cy="${(pt.y + discR * 0.9).toFixed(1)}" rx="${(discR * 0.88).toFixed(1)}" ry="${(discR * 0.32).toFixed(1)}" fill="rgba(0,0,0,0.45)" pointer-events="none"/>`);
     if (isActive && !reducedMotion) {
-      parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 15).toFixed(1)}" fill="url(#proGoldHalo)" pointer-events="none"/>`);
+      parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 10).toFixed(1)}" fill="url(#proGoldHalo)" pointer-events="none"/>`);
     }
     if (isGrabbed) {
-      parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 7.5).toFixed(1)}" fill="none" stroke="#FEF08A" stroke-width="2.6" stroke-dasharray="5 3"/>`);
+      parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(discR + 6.5).toFixed(1)}" fill="none" stroke="#FEF08A" stroke-width="2.4" stroke-dasharray="5 3"/>`);
     }
-    parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${discR.toFixed(1)}" fill="url(#proBlueToken)" stroke="${isActive ? '#FACC15' : '#93C5FD'}" stroke-width="${isActive ? 2.8 : 2.1}"/>`);
-    parts.push(`<ellipse cx="${(pt.x - discR * 0.14).toFixed(1)}" cy="${(pt.y - discR * 0.42).toFixed(1)}" rx="${(discR * 0.56).toFixed(1)}" ry="${(discR * 0.28).toFixed(1)}" fill="rgba(255,255,255,0.24)" pointer-events="none"/>`);
+    parts.push(`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${discR.toFixed(1)}" fill="url(#proBlueToken)" stroke="#FACC15" stroke-width="${isActive ? 2.6 : 2}"/>`);
     if (display.showNumbers) {
-      parts.push(`<text x="${pt.x.toFixed(1)}" y="${(pt.y + 6.5).toFixed(1)}" text-anchor="middle" fill="#FFFFFF" font-size="${size === '11v11' ? '15.5' : '17.5'}" font-weight="900" pointer-events="none">${escapeHtml(numTxt)}</text>`);
+      parts.push(`<text x="${pt.x.toFixed(1)}" y="${(pt.y + 6.2).toFixed(1)}" text-anchor="middle" fill="#F8FAFC" font-size="${size === '11v11' ? '15.5' : '17.5'}" font-weight="800" style="font-variant-numeric:tabular-nums;" pointer-events="none">${escapeHtml(numTxt)}</text>`);
     }
     if (display.showNames && nameTxt) {
-      const pillW = Math.max(46, Math.min(92, nameTxt.length * 7.2 + 16));
+      const pillW = Math.max(48, Math.min(94, nameTxt.length * 7.2 + 16));
       const pillY = pt.y + discR + 6;
-      parts.push(`<rect x="${(pt.x - pillW / 2).toFixed(1)}" y="${pillY.toFixed(1)}" width="${pillW.toFixed(1)}" height="18" rx="6" fill="rgba(6,9,15,0.88)" stroke="rgba(250,204,21,0.48)" stroke-width="1" pointer-events="none"/>`);
+      parts.push(`<rect x="${(pt.x - pillW / 2).toFixed(1)}" y="${pillY.toFixed(1)}" width="${pillW.toFixed(1)}" height="18" rx="6" fill="rgba(16,18,22,0.92)" stroke="rgba(255,255,255,0.12)" stroke-width="1" pointer-events="none"/>`);
       parts.push(`<text x="${pt.x.toFixed(1)}" y="${(pillY + 12.6).toFixed(1)}" text-anchor="middle" fill="#F8FAFC" font-size="10.5" font-weight="800" pointer-events="none">${escapeHtml(nameTxt)}</text>`);
     }
     parts.push(`</g>`);

@@ -162,8 +162,8 @@ export function openTacticalLabModal(
         <div>
           <div id="tacLabKicker" style="font-size:0.7rem;color:#facc15;font-weight:800;">${
             initEn
-              ? '🧠 Tactical Intelligence Lab • 5 100% Local Engines'
-              : '🧠 مختبر الذكاء التكتيكي • 5 منظومات محلية 100%'
+              ? 'Tactical Intelligence Lab • 5 100% Local Engines'
+              : 'مختبر الذكاء التكتيكي • 5 منظومات محلية 100%'
           }</div>
           <h3 id="tacLabHeading" style="margin:2px 0 0;font-size:1.04rem;color:#fff;">${
             initEn
@@ -176,8 +176,8 @@ export function openTacticalLabModal(
             opts.onToggleXray
               ? `<button type="button" id="btnLabModalXray" class="tac-xray-btn ${xrayOn ? 'active' : ''}" aria-pressed="${xrayOn}" style="min-height:34px;padding:4px 10px;font-size:0.73rem;">${
                   initEn
-                    ? `🔬 X-Ray: ${xrayOn ? 'ON' : 'Enable'}`
-                    : `🔬 أشعة X: ${xrayOn ? 'مفعّلة' : 'تشغيل'}`
+                    ? `X-Ray: ${xrayOn ? 'ON' : 'Enable'}`
+                    : `أشعة X: ${xrayOn ? 'مفعّلة' : 'تشغيل'}`
                 }</button>`
               : ''
           }
@@ -186,10 +186,10 @@ export function openTacticalLabModal(
       </div>
 
       <div id="tacLabTablist" class="tac-lab-modal-tabs" role="tablist" aria-label="${initEn ? 'Tactical Intelligence Lab Tools' : 'أدوات مختبر الذكاء التكتيكي'}">
-        <button type="button" data-lab-tab="radar" class="tac-lab-modal-tab ${activeTab === 'radar' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'radar'}">${initEn ? '👁️ Blind-Side Radar' : '👁️ رادار العمياء'}</button>
-        <button type="button" data-lab-tab="ghost" class="tac-lab-modal-tab ${activeTab === 'ghost' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'ghost'}">${initEn ? '👻 Ghost Plays' : '👻 خطط الشبح'}</button>
-        <button type="button" data-lab-tab="duel" class="tac-lab-modal-tab ${activeTab === 'duel' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'duel'}">${initEn ? '⚔️ 1v1 Duel' : '⚔️ مواجهة 1v1'}</button>
-        <button type="button" data-lab-tab="pitwall" class="tac-lab-modal-tab ${activeTab === 'pitwall' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'pitwall'}">${initEn ? '⏱️ Pit-Wall' : '⏱️ غرفة الدكة'}</button>
+        <button type="button" data-lab-tab="radar" class="tac-lab-modal-tab ${activeTab === 'radar' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'radar'}">${initEn ? 'Blind-Side Radar' : 'رادار الزاوية العمياء'}</button>
+        <button type="button" data-lab-tab="ghost" class="tac-lab-modal-tab ${activeTab === 'ghost' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'ghost'}">${initEn ? 'Ghost Plays' : 'تحدي الشبح التفاعلي'}</button>
+        <button type="button" data-lab-tab="duel" class="tac-lab-modal-tab ${activeTab === 'duel' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'duel'}">${initEn ? '1v1 Duel' : 'مواجهة 1 ضد 1'}</button>
+        <button type="button" data-lab-tab="pitwall" class="tac-lab-modal-tab ${activeTab === 'pitwall' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'pitwall'}">${initEn ? 'Pit-Wall' : 'إدارة الدكة'}</button>
       </div>
 
       <div id="tacLabBody"></div>
@@ -389,8 +389,8 @@ export function openTacticalLabModal(
         <div class="item-box" style="border-color:rgba(250,204,21,0.35);">
           <div style="font-weight:900;color:#facc15;font-size:0.92rem;margin-bottom:5px;">${
             en
-              ? '👁️ Pre-Receive Visual Scanning Drill (Blind-Side Radar)'
-              : '👁️ تمرين المسح البصري قبل الاستلام (Blind-Side Radar)'
+              ? 'Pre-Receive Visual Scanning Drill (Blind-Side Radar)'
+              : 'تمرين المسح البصري قبل الاستلام — رادار الزاوية العمياء'
           }</div>
           <p class="muted" style="font-size:0.78rem;line-height:1.6;margin-bottom:10px;">
             ${
@@ -758,7 +758,7 @@ export function openTacticalLabModal(
       <div class="item-box" style="margin-bottom:10px;border-color:rgba(250,204,21,0.38);">
         <div class="row between" style="gap:8px;margin-bottom:6px;flex-wrap:wrap;">
           <strong style="color:#fde047;font-size:0.9rem;">${
-            en ? '👻 Ghost Play & Stop Challenge Engine' : '👻 محرك خطط الشبح والتحدّي (Ghost Play)'
+            en ? 'Ghost Play & Stop Challenge Engine' : 'تحدي الشبح التفاعلي وإيقاف الخطة'
           }</strong>
           <span class="badge">${
             summary
@@ -774,7 +774,7 @@ export function openTacticalLabModal(
           ${
             en
               ? 'Turn the active tactical play or recorded frames into an interactive shareable link (<strong>#ghost=v1</strong>) that opens for any player with <strong>zero login</strong> and zero database reads, complete with Stop-Play Challenge & local video export.'
-              : 'حوّل الخطة الحالية أو اللقطات المسجّلة إلى عرض تفاعلي قابل للمشاركة برابط فوري (<strong>#ghost=v1</strong>) يفتح لدى أي لاعب <strong>بدون تسجيل دخول</strong> وبدون قاعدة بيانات، مع تحدّي إيقاف الخطة وتصدير فيديو محلي.'
+              : 'حوّل الخطة الحالية أو اللقطات المسجّلة إلى عرض تفاعلي قابل للمشاركة برابط فوري يفتح لدى أي لاعب <strong>بدون تسجيل دخول</strong> وبدون قاعدة بيانات، مع تحدّي إيقاف الخطة وحفظ فيديو محلي.'
           }
         </p>
         ${
@@ -796,16 +796,16 @@ export function openTacticalLabModal(
         <button type="button" id="btnLabLaunchGhostTheater" class="btn-primary" style="width:100%;min-height:46px;font-size:0.86rem;">
           ${
             en
-              ? '🎬 Open Ghost Theater + Stop-Play Challenge'
-              : '🎬 فتح مسرح الشبح + تحدّي إيقاف الخطة (Challenge Mode)'
+              ? 'Open Ghost Theater + Stop-Play Challenge'
+              : 'فتح مسرح الشبح + تحدّي إيقاف الخطة'
           }
         </button>
         <div class="grid-2" style="gap:8px;">
           <button type="button" id="btnLabCopyGhostLink" class="btn-amber" style="min-height:42px;font-size:0.79rem;">
-            ${en ? '🔗 Copy Ghost Link (No Login)' : '🔗 نسخ رابط الشبح (بدون دخول)'}
+            ${en ? 'Copy Ghost Link (No Login)' : 'نسخ رابط الشبح (بدون دخول)'}
           </button>
           <button type="button" id="btnLabExportGhostWebm" class="icon-btn" style="min-height:42px;justify-content:center;font-size:0.79rem;">
-            ${en ? '📹 Export Local Video (WebM)' : '📹 تصدير فيديو محلي (WebM)'}
+            ${en ? 'Export Local Video' : 'حفظ فيديو'}
           </button>
         </div>
       </div>
@@ -870,8 +870,8 @@ export function openTacticalLabModal(
       en ? 'Tactical Intelligence Lab — MAYDAN 6v6' : 'مختبر الذكاء التكتيكي — ميدان 6v6'
     );
     kickerEl.textContent = en
-      ? '🧠 Tactical Intelligence Lab • 5 100% Local Engines'
-      : '🧠 مختبر الذكاء التكتيكي • 5 منظومات محلية 100%';
+      ? 'Tactical Intelligence Lab • 5 100% Local Engines'
+      : 'مختبر الذكاء التكتيكي • 5 منظومات محلية 100%';
     headingEl.innerHTML = en
       ? '<bdi dir="ltr">MAYDAN 6v6</bdi> — Full Tactical Lab'
       : 'ميدان <bdi dir="ltr">6v6</bdi> — المختبر التكتيكي الشامل';
@@ -883,16 +883,16 @@ export function openTacticalLabModal(
 
     const tabLabels: Record<TacticalLabTab, string> = en
       ? {
-          radar: '👁️ Blind-Side Radar',
-          ghost: '👻 Ghost Plays',
-          duel: '⚔️ 1v1 Duel',
-          pitwall: '⏱️ Pit-Wall',
+          radar: 'Blind-Side Radar',
+          ghost: 'Ghost Plays',
+          duel: '1v1 Duel',
+          pitwall: 'Pit-Wall',
         }
       : {
-          radar: '👁️ رادار العمياء',
-          ghost: '👻 خطط الشبح',
-          duel: '⚔️ مواجهة 1v1',
-          pitwall: '⏱️ غرفة الدكة',
+          radar: 'رادار الزاوية العمياء',
+          ghost: 'تحدي الشبح التفاعلي',
+          duel: 'مواجهة 1 ضد 1',
+          pitwall: 'إدارة الدكة',
         };
     modal.querySelectorAll<HTMLButtonElement>('[data-lab-tab]').forEach((b) => {
       const id = b.dataset.labTab as TacticalLabTab;
@@ -905,8 +905,8 @@ export function openTacticalLabModal(
       btnModalXray.classList.toggle('active', nowOn);
       btnModalXray.setAttribute('aria-pressed', String(nowOn));
       btnModalXray.textContent = en
-        ? `🔬 X-Ray: ${nowOn ? 'ON' : 'Enable'}`
-        : `🔬 أشعة X: ${nowOn ? 'مفعّلة' : 'تشغيل'}`;
+        ? `X-Ray: ${nowOn ? 'ON' : 'Enable'}`
+        : `أشعة X: ${nowOn ? 'مفعّلة' : 'تشغيل'}`;
     }
   };
 

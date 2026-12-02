@@ -192,12 +192,12 @@ export function renderTeamCareerLeaderboardCard(
           const displayName = isEn && row.playerNameEn ? row.playerNameEn : row.playerName;
           const rankClass = row.rank === 1 ? 'rank-1' : row.rank === 2 ? 'rank-2' : row.rank === 3 ? 'rank-3' : '';
           return `<button type="button" class="career-lb-row" data-lb-player-id="${escapeHtml(row.playerId)}">
-            <span class="career-lb-rank ${rankClass}" dir="ltr">${row.rank}</span>
+            <span class="career-lb-rank ${rankClass}" dir="ltr" style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;">${row.rank}</span>
             <span class="career-lb-player">
               <span class="career-lb-name">${escapeHtml(displayName)}</span>
-              <span class="career-lb-meta">${row.jersey ? `<bdi dir="ltr">#${escapeHtml(row.jersey)}</bdi> • ` : ''}${row.primaryPos ? `<bdi dir="${dir}">${escapeHtml(translatePos(row.primaryPos, lang))}</bdi> • ` : ''}<bdi dir="ltr">${row.appearances}</bdi> ${isEn ? 'M' : 'م'}</span>
+              <span class="career-lb-meta">${row.jersey ? `<bdi dir="ltr" style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;">#${escapeHtml(row.jersey)}</bdi> • ` : ''}${row.primaryPos ? `<bdi dir="${dir}">${escapeHtml(translatePos(row.primaryPos, lang))}</bdi> • ` : ''}<bdi dir="ltr" style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;">${row.appearances}</bdi> ${isEn ? 'M' : 'م'}</span>
             </span>
-            <span class="career-lb-stat" dir="ltr">
+            <span class="career-lb-stat" dir="ltr" style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;">
               <strong class="career-lb-val">${val}</strong>
               <span class="career-lb-sub">${escapeHtml(metricLabel)}</span>
             </span>
@@ -229,25 +229,31 @@ export function renderTeamCareerLeaderboardCard(
 
   container.innerHTML = `
     <div dir="${dir}">
-      <div class="row between" style="gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+      <div class="row between" style="gap:8px;margin-bottom:10px;flex-wrap:wrap;">
         <div>
           <div class="career-kicker">TEAM LEADERBOARD</div>
-          <h3 style="margin:2px 0 0;font-size:0.95rem;">${isEn ? 'Career Leaders' : 'صدارة مسيرة الفريق'}</h3>
+          <h3 class="heading-with-icon" style="margin:2px 0 0;font-size:0.95rem;display:inline-flex;align-items:center;gap:6px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--icon-gold);flex-shrink:0;"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+            <span>${isEn ? 'Career Leaders' : 'صدارة مسيرة الفريق'}</span>
+          </h3>
         </div>
-        <span class="muted" style="font-size:0.72rem;">${
+        <span class="muted" style="font-size:0.74rem;color:#94A3B8;">${
           isEn ? 'Verified matches only' : 'مباريات موثّقة فقط'
         }</span>
       </div>
 
       <div class="career-lb-tabs" role="tablist" aria-label="${escapeHtml(isEn ? 'Leaderboard categories' : 'تصنيفات لوحة الصدارة')}">
         <button type="button" role="tab" aria-selected="${activeTab === 'scorers'}" data-lb-tab="scorers" class="career-lb-tab ${activeTab === 'scorers' ? 'active' : ''}">
-          ${isEn ? 'Top Scorers' : 'الهدّافون'}
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><circle cx="12" cy="12" r="9"/><polygon points="12 7.5 15 9.7 13.8 13.3 10.2 13.3 9 9.7"/></svg>
+          <span>${isEn ? 'Top Scorers' : 'الهدّافون'}</span>
         </button>
         <button type="button" role="tab" aria-selected="${activeTab === 'assists'}" data-lb-tab="assists" class="career-lb-tab ${activeTab === 'assists' ? 'active' : ''}">
-          ${isEn ? 'Top Assists' : 'صنّاع اللعب'}
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><path d="M5 12h13"/><path d="m13 6 6 6-6 6"/><circle cx="5" cy="12" r="2"/></svg>
+          <span>${isEn ? 'Top Assists' : 'صنّاع اللعب'}</span>
         </button>
         <button type="button" role="tab" aria-selected="${activeTab === 'contributions'}" data-lb-tab="contributions" class="career-lb-tab ${activeTab === 'contributions' ? 'active' : ''}">
-          ${isEn ? 'Contributions' : 'المساهمات'}
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><polygon points="12 2.5 14.9 8.4 21.5 9.3 16.7 14 17.8 20.5 12 17.4 6.2 20.5 7.3 14 2.5 9.3 9.1 8.4"/></svg>
+          <span>${isEn ? 'Contributions' : 'المساهمات'}</span>
         </button>
       </div>
 

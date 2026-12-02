@@ -1,11 +1,16 @@
 /**
- * ميدان 6v6 — Service Worker آمن وخفيف للإطلاق التجاري (Static Shell Only)
- * - يخزن الأصول الثابتة الآمنة فقط (الأيقونات والشعار والأصول المجمّعة).
- * - لا يخزن أبداً طلبات Firestore أو Google Auth أو App Check أو روابط الدعوة أو أي بيانات خاصة.
- * - يستخدم Network-First لـ index.html و manifest.webmanifest حتى لا يُحبس المستخدم على نسخة قديمة.
- * - يدعم التحديث الفوري ومسح الكاش الكامل عند تسجيل الخروج أو حذف الحساب.
+ * ميدان 6v6 — Service Worker آمن وخفيف مع تحديث تلقائي مضمون (Static Shell Only)
+ * - يخزن الأصول الثابتة وحزم Vite المجزّأة للعمل الكامل دون إنترنت (Offline Boot).
+ * - لا يخزن أبداً طلبات Firestore أو Google Auth أو App Check أو `/api/*` أو روابط الدعوة.
+ * - يستخدم Network-First مع `cache: 'no-store'` لـ `/` و`/index.html` و`/manifest.webmanifest` لضمان وصول التحديثات فوراً.
+ * - يستخدم Cache-First لحزم `/assets/*` المجزّأة مع التخزين التلقائي عند أول جلب.
+ * - يُحقن معرّف البناء تلقائياً في `dist/sw.js` عند البناء دون تعديل الملف المصدري.
  */
-const CACHE_VERSION = 'maydan-static-v10';
+const CACHE_VERSION = '__MAYDAN_BUILD_ID__';
+const CACHE_NAME = CACHE_VERSION.startsWith('__')
+  ? 'maydan-static-v11'
+  : 'maydan-static-' + CACHE_VERSION;
+
 const STATIC_ASSETS = [
   '/favicon.ico?v=2',
   '/favicon-32x32.png?v=2',
@@ -50,6 +55,7 @@ function isSensitiveOrDynamicRequest(request) {
   try {
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return true;
+    if (url.pathname === '/sw.js') return true;
     if (isAudioOrRangeRequest(request, url)) return true;
     const full = url.href.toLowerCase();
     for (let i = 0; i < NEVER_CACHE_PATTERNS.length; i++) {
@@ -73,7 +79,7 @@ function isSensitiveOrDynamicRequest(request) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_VERSION)
+    caches.open(CACHE_NAME)
       .then((cache) => cache.addAll(STATIC_ASSETS))
       .then(() => self.skipWaiting())
       .catch(() => self.skipWaiting())
@@ -81,11 +87,14 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  const validCaches = new Set([CACHE_VERSION]);
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.map((key) => (!validCaches.has(key) ? caches.delete(key) : Promise.resolve(false)))
+        keys.map((key) => (
+          key.startsWith('maydan-static-') && key !== CACHE_NAME
+            ? caches.delete(key)
+            : Promise.resolve(false)
+        ))
       ))
       .then(() => self.clients.claim())
   );
@@ -95,10 +104,6 @@ self.addEventListener('message', (event) => {
   const data = event && event.data ? event.data : {};
   if (data.type === 'SKIP_WAITING') {
     self.skipWaiting();
-  } else if (data.type === 'CLEAR_ALL_CACHES') {
-    event.waitUntil(
-      caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
-    );
   }
 });
 
@@ -115,25 +120,30 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation & HTML shell: Network-First with Cache Fallback (fast updates online + full app shell offline)
+  // Navigation & HTML shell: Network-First with `cache: 'no-store'` + Cache Fallback for Offline Boot
   if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
     event.respondWith(
-      fetch(request, { cache: 'no-cache' })
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
           if (response && response.ok && response.status === 200 && response.type === 'basic') {
             const copyReq = response.clone();
             const copyRoot = response.clone();
-            caches.open(CACHE_VERSION)
+            const copyIndex = response.clone();
+            caches.open(CACHE_NAME)
               .then((cache) => Promise.all([
                 cache.put(request, copyReq),
                 cache.put('/', copyRoot),
+                cache.put('/index.html', copyIndex),
               ]))
               .catch(() => {});
           }
           return response;
         })
         .catch(async () => {
-          const cached = (await caches.match(request)) || (await caches.match('/')) || (await caches.match('/index.html'));
+          const cached =
+            (await caches.match(request)) ||
+            (await caches.match('/')) ||
+            (await caches.match('/index.html'));
           if (cached) return cached;
           return new Response(
             '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ميدان 6v6 — بدون اتصال</title><body style="background:#08090c;color:#f8fafc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center;padding:24px;"><div><h1 style="color:#FACC15;">📡 لا يوجد اتصال بالإنترنت</h1><p>تحقّق من الاتصال ثم أعد تحميل الصفحة للمتابعة في ميدان 6v6.</p></div></body></html>',
@@ -144,14 +154,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // PWA Manifest: Network-First with cache fallback
+  // PWA Manifest: Network-First with `cache: 'no-store'` and cache fallback
   if (url.pathname === '/manifest.webmanifest') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
           if (response && response.ok && response.status === 200 && response.type === 'basic') {
             const copy = response.clone();
-            caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
           }
           return response;
         })
@@ -160,7 +170,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Immutable hashed Vite bundles & static media icons/fonts
+  // Hashed Vite bundles (`/assets/*`): pure Cache-First with automatic cache population on first fetch
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response && response.ok && response.status === 200 && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
+  // Other static media/icons/fonts
   const isStaticFile = /\.(?:png|webp|svg|ico|css|js|woff2?)$/i.test(url.pathname);
   if (!isStaticFile) {
     return;
@@ -168,16 +195,14 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.ok && response.type === 'basic') {
-            const copy = response.clone();
-            caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
+      if (cached) return cached;
+      return fetch(request).then((response) => {
+        if (response && response.ok && response.status === 200 && response.type === 'basic') {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
+        return response;
+      });
     })
   );
 });

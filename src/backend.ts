@@ -1,6 +1,8 @@
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -61,12 +63,18 @@ import {
   resolveSnapshotCacheTarget,
   scrubAllAccountLocalCaches,
   shouldAllowAuthAccountDeletion,
+  shouldScrubAccountCaches,
   type AccountCleanupFailure,
   type AccountDeletionTeamSnapshot,
   type AppCheckStatus,
   type AuthPersistenceApplyResult,
   type AuthPersistenceMode,
 } from './localCachePrivacy';
+import {
+  isIosStandalonePwa,
+  shouldFallbackToRedirectAuth,
+} from './authFlow';
+import { pushNotificationsService } from './pushNotifications';
 import {
   confirmMatchSession as computeConfirmMatchSession,
   type MatchSessionDoc,
@@ -292,7 +300,106 @@ class MaydanBackendService {
   private tabReadyPromises: Record<string, Promise<void>> = {};
   private homeContextCache: { teamId: string; uid: string; loadedAtMs: number } | null = null;
   private readTtlCache = new Map<string, number>();
+  private lastResolvedUid: string | null = null;
   private static readonly READ_TTL_MS = 30_000;
+
+  private static isNetworkOrOfflineError(err: unknown): boolean {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code || '').toLowerCase()
+        : '';
+    const msg =
+      err instanceof Error
+        ? err.message.toLowerCase()
+        : String(err ?? '').toLowerCase();
+    return (
+      code === 'unavailable' ||
+      code === 'firestore/unavailable' ||
+      code === 'deadline-exceeded' ||
+      code === 'firestore/deadline-exceeded' ||
+      code === 'auth/network-request-failed' ||
+      msg.includes('client is offline') ||
+      msg.includes('offline') ||
+      msg.includes('network') ||
+      msg.includes('failed to fetch') ||
+      msg.includes('load failed')
+    );
+  }
+
+  private static getLastSessionMetaKey(uid: string): string {
+    const safe = String(uid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+    return `maydan_last_session_meta_${safe}`;
+  }
+
+  private saveLastSessionMeta(
+    uid: string,
+    meta: {
+      status: 'ready' | 'pending' | 'rejected' | 'needs_join';
+      mode: 'single' | 'multi' | 'none';
+      isCaptain: boolean;
+      isPlatformOwner: boolean;
+      teams: MultiTeamMeta[];
+      activeTeamId: string;
+      canMigrateLegacyTeam: boolean;
+      needsPrivacyNotice: boolean;
+    }
+  ): void {
+    try {
+      if (typeof localStorage === 'undefined' || !uid) return;
+      localStorage.setItem(
+        MaydanBackendService.getLastSessionMetaKey(uid),
+        JSON.stringify({ ...meta, updatedAtMs: Date.now() })
+      );
+      localStorage.setItem('maydan_last_uid', uid);
+    } catch {
+      // ignore storage write failures
+    }
+  }
+
+  private loadLastSessionMeta(uid: string): {
+    status: 'ready' | 'pending' | 'rejected' | 'needs_join';
+    mode: 'single' | 'multi' | 'none';
+    isCaptain: boolean;
+    isPlatformOwner: boolean;
+    teams: MultiTeamMeta[];
+    activeTeamId: string;
+    canMigrateLegacyTeam: boolean;
+    needsPrivacyNotice: boolean;
+    updatedAtMs: number;
+  } | null {
+    try {
+      if (typeof localStorage === 'undefined' || !uid) return null;
+      const raw = localStorage.getItem(MaydanBackendService.getLastSessionMetaKey(uid));
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object') return null;
+      const status =
+        parsed.status === 'ready' ||
+        parsed.status === 'pending' ||
+        parsed.status === 'rejected' ||
+        parsed.status === 'needs_join'
+          ? parsed.status
+          : 'ready';
+      const mode =
+        parsed.mode === 'multi' || parsed.mode === 'single' || parsed.mode === 'none'
+          ? parsed.mode
+          : 'none';
+      return {
+        status,
+        mode,
+        isCaptain: Boolean(parsed.isCaptain),
+        isPlatformOwner: Boolean(parsed.isPlatformOwner),
+        teams: Array.isArray(parsed.teams) ? (parsed.teams as MultiTeamMeta[]) : [],
+        activeTeamId: String(parsed.activeTeamId || ''),
+        canMigrateLegacyTeam: Boolean(parsed.canMigrateLegacyTeam),
+        needsPrivacyNotice: Boolean(parsed.needsPrivacyNotice),
+        updatedAtMs: Number(parsed.updatedAtMs || 0),
+      };
+    } catch {
+      return null;
+    }
+  }
 
   private isReadCacheFresh(key: string): boolean {
     const ts = this.readTtlCache.get(key);
@@ -398,18 +505,38 @@ class MaydanBackendService {
   }
 
   async consumeRedirectResult(): Promise<{ user: User | null; errorAr?: string }> {
-    return { user: null };
+    try {
+      if (!isAuthPersistenceSettled()) {
+        try {
+          await waitForAuthPersistence();
+        } catch {
+          // ignore persistence wait failure
+        }
+      }
+      const res = await getRedirectResult(auth);
+      return { user: res?.user ?? null };
+    } catch (err: unknown) {
+      const formatted = formatGoogleAuthError(err, getLang());
+      console.warn('Google Sign-In redirect result notice:', formatted.code, formatted.rawMessage);
+      return { user: null, errorAr: formatted.message };
+    }
   }
 
-  async signInWithGoogle(): Promise<User> {
+  async signInWithGoogle(): Promise<User | null> {
     try {
       if (!isAuthPersistenceSettled()) {
         try {
           await waitForAuthPersistence();
         } catch (persistErr) {
-          console.warn('Auth persistence wait warning before popup sign-in:', persistErr);
+          console.warn('Auth persistence wait warning before sign-in:', persistErr);
         }
       }
+
+      if (shouldFallbackToRedirectAuth('', { isIosStandalone: isIosStandalonePwa() })) {
+        await signInWithRedirect(auth, googleProvider);
+        return null;
+      }
+
       const cred = await signInWithPopup(auth, googleProvider);
       if (!cred || !cred.user) {
         throw { code: 'auth/internal-error', message: 'Empty sign-in credential returned.' };
@@ -417,6 +544,19 @@ class MaydanBackendService {
       return cred.user;
     } catch (err: unknown) {
       const formatted = formatGoogleAuthError(err, getLang());
+      if (shouldFallbackToRedirectAuth(formatted.code)) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return null;
+        } catch (redirErr: unknown) {
+          const redirFmt = formatGoogleAuthError(redirErr, getLang());
+          console.error('Google Sign-In redirect fallback error:', redirFmt.code, redirFmt.rawMessage);
+          const wrapped = new Error(redirFmt.message) as Error & { code?: string; rawMessage?: string };
+          wrapped.code = redirFmt.code;
+          wrapped.rawMessage = redirFmt.rawMessage;
+          throw wrapped;
+        }
+      }
       console.error('Google Sign-In popup error:', formatted.code, formatted.rawMessage, err);
       const wrapped = new Error(formatted.message) as Error & { code?: string; rawMessage?: string };
       wrapped.code = formatted.code;
@@ -426,11 +566,13 @@ class MaydanBackendService {
   }
 
   async signOut(): Promise<void> {
-    this.clearSessionData();
+    const signingOutUid = this.activeUid || auth.currentUser?.uid || null;
+    this.clearSessionData({ scrubStorage: true, onlyForUid: signingOutUid });
+    this.lastResolvedUid = null;
     try {
       await signOut(auth);
     } finally {
-      this.clearSessionData();
+      this.clearSessionData({ scrubStorage: true, onlyForUid: signingOutUid });
     }
   }
 
@@ -487,8 +629,13 @@ class MaydanBackendService {
     return diagnoseConnection();
   }
 
-  clearSessionData(): void {
+  clearSessionData(options?: {
+    scrubStorage?: boolean;
+    includeLocalWorkspace?: boolean;
+    onlyForUid?: string | null;
+  }): void {
     this.stopListeners();
+    pushNotificationsService.deactivate();
     this.activeUid = null;
     this.activeIsCaptain = false;
     this.activeTab = null;
@@ -512,13 +659,11 @@ class MaydanBackendService {
     this.tabReadyPromises = {};
     this.homeContextCache = null;
     this.readTtlCache.clear();
-    scrubAllAccountLocalCaches();
-    try {
-      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_ALL_CACHES' });
-      }
-    } catch {
-      // Ignore SW messaging failures
+    if (options?.scrubStorage === true) {
+      scrubAllAccountLocalCaches(undefined, undefined, {
+        includeLocalWorkspace: Boolean(options?.includeLocalWorkspace),
+        onlyForUid: options?.onlyForUid ?? undefined,
+      });
     }
   }
 
@@ -895,6 +1040,7 @@ class MaydanBackendService {
     userDoc: Record<string, unknown> | null;
     canMigrateLegacyTeam: boolean;
     needsPrivacyNotice: boolean;
+    offlineFallback?: boolean;
     captainDiagnostic: {
       code: 'verified' | 'not_found' | 'email_unverified' | 'error';
       detail?: string;
@@ -902,9 +1048,58 @@ class MaydanBackendService {
     branding?: Record<string, unknown>;
     joinRequest?: Record<string, unknown>;
   }> {
-    this.clearSessionData();
+    let prevUid = this.lastResolvedUid;
+    if (!prevUid) {
+      try {
+        prevUid = typeof localStorage !== 'undefined' ? localStorage.getItem('maydan_last_uid') : null;
+      } catch {
+        prevUid = null;
+      }
+    }
+    const isGenuineAccountSwitch = shouldScrubAccountCaches('account_switch', prevUid, fbUser.uid);
+    this.clearSessionData({
+      scrubStorage: isGenuineAccountSwitch,
+      onlyForUid: isGenuineAccountSwitch ? prevUid : undefined,
+    });
     this.activeUid = fbUser.uid;
+    this.lastResolvedUid = fbUser.uid;
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('maydan_last_uid', fbUser.uid);
+    } catch {
+      // ignore storage write failures
+    }
+
+    const cachedMeta = this.loadLastSessionMeta(fbUser.uid);
+    const buildOfflinePreservedResult = (
+      diag: { code: 'verified' | 'not_found' | 'email_unverified' | 'error'; detail?: string },
+      platformCfg: { allowNewTeams: boolean }
+    ) => {
+      if (cachedMeta) {
+        this.activeStorageMode = cachedMeta.mode;
+        this.activeTeamId = cachedMeta.activeTeamId || TEAM_ID;
+        this.activeTeams = cachedMeta.teams || [];
+        this.activeIsCaptain = cachedMeta.isCaptain;
+        this.isPlatformOwner = cachedMeta.isPlatformOwner;
+        return {
+          status: cachedMeta.status,
+          mode: cachedMeta.mode,
+          isCaptain: cachedMeta.isCaptain,
+          isPlatformOwner: cachedMeta.isPlatformOwner,
+          teams: cachedMeta.teams || [],
+          activeTeamId: cachedMeta.activeTeamId || '',
+          platformConfig: platformCfg,
+          userDoc: this.userDoc,
+          canMigrateLegacyTeam: cachedMeta.canMigrateLegacyTeam,
+          needsPrivacyNotice: cachedMeta.needsPrivacyNotice,
+          offlineFallback: true,
+          captainDiagnostic: diag,
+        };
+      }
+      return null;
+    };
+
     let isPlatformOwner = false;
+    let networkErrorOccurred = false;
     let captainDiagnostic: {
       code: 'verified' | 'not_found' | 'email_unverified' | 'error';
       detail?: string;
@@ -930,8 +1125,13 @@ class MaydanBackendService {
           quotaMonitor.markQuotaExceeded(true);
           throw new Error(quotaMsg);
         }
-        isPlatformOwner = false;
         const errMsg = err instanceof Error ? err.message : String(err);
+        if (MaydanBackendService.isNetworkOrOfflineError(err)) {
+          networkErrorOccurred = true;
+          isPlatformOwner = Boolean(cachedMeta?.isPlatformOwner);
+        } else {
+          isPlatformOwner = false;
+        }
         console.warn('Captain admins/{uid} verification error:', errMsg);
         captainDiagnostic = {
           code: 'error',
@@ -956,9 +1156,21 @@ class MaydanBackendService {
         quotaMonitor.markQuotaExceeded(true);
         throw new Error(quotaMsg);
       }
+      if (MaydanBackendService.isNetworkOrOfflineError(err)) {
+        networkErrorOccurred = true;
+      }
       console.warn('users/{uid} read notice:', err instanceof Error ? err.message : String(err));
     }
     this.userDoc = userDoc;
+
+    // If offline/network error prevented verifying admins/{uid} or users/{uid},
+    // preserve the user's last locally saved role & team snapshot rather than downgrading to needs_join.
+    if (networkErrorOccurred && !userDoc) {
+      const preserved = buildOfflinePreservedResult(captainDiagnostic, platformConfig);
+      if (preserved) {
+        return preserved;
+      }
+    }
 
     // 0) Auto-promote approved pendingJoinTeamId into userDoc.teamIds cleanly without cross-user write
     const pendingJoinTid = sanitizeTeamId(userDoc?.pendingJoinTeamId);
@@ -1036,6 +1248,18 @@ class MaydanBackendService {
       }
 
       const needsPrivacyNotice = !hasAcceptedCurrentPrivacyNotice(userDoc, fbUser.uid);
+      const canMigrateLegacyTeam = Boolean(isPlatformOwner && !userDoc?.migratedToTeamId);
+      this.saveLastSessionMeta(fbUser.uid, {
+        status: 'ready',
+        mode: 'multi',
+        isCaptain: isFounder,
+        isPlatformOwner,
+        teams: sortedTeams,
+        activeTeamId: chosen.id,
+        canMigrateLegacyTeam,
+        needsPrivacyNotice,
+      });
+      pushNotificationsService.activateForCloudSession(fbUser, { online: true });
       return {
         status: 'ready',
         mode: 'multi',
@@ -1045,10 +1269,16 @@ class MaydanBackendService {
         activeTeamId: chosen.id,
         platformConfig,
         userDoc,
-        canMigrateLegacyTeam: Boolean(isPlatformOwner && !userDoc?.migratedToTeamId),
+        canMigrateLegacyTeam,
         needsPrivacyNotice,
         captainDiagnostic,
       };
+    }
+
+    // If user previously belonged to multi-team(s) and we are currently offline, preserve cached team instead of downgrading.
+    if (networkErrorOccurred && cachedMeta && cachedMeta.status === 'ready') {
+      const preserved = buildOfflinePreservedResult(captainDiagnostic, platformConfig);
+      if (preserved) return preserved;
     }
 
     // 2) Single-Team Legacy Fallback (keeps original team 100% operational pre-migration)
@@ -1059,6 +1289,18 @@ class MaydanBackendService {
         this.activeStorageMode = 'single';
         this.activeTeamId = TEAM_ID;
         this.activeIsCaptain = true;
+        const needsPrivacyNotice = !hasAcceptedCurrentPrivacyNotice(userDoc, fbUser.uid);
+        this.saveLastSessionMeta(fbUser.uid, {
+          status: 'ready',
+          mode: 'single',
+          isCaptain: true,
+          isPlatformOwner: true,
+          teams: [],
+          activeTeamId: TEAM_ID,
+          canMigrateLegacyTeam: true,
+          needsPrivacyNotice,
+        });
+        pushNotificationsService.activateForCloudSession(fbUser, { online: true });
         return {
           status: 'ready',
           mode: 'single',
@@ -1069,7 +1311,7 @@ class MaydanBackendService {
           platformConfig,
           userDoc,
           canMigrateLegacyTeam: true,
-          needsPrivacyNotice: !hasAcceptedCurrentPrivacyNotice(userDoc, fbUser.uid),
+          needsPrivacyNotice,
           captainDiagnostic,
         };
       }
@@ -1079,6 +1321,10 @@ class MaydanBackendService {
         playerSnap = await getDoc(doc(db, 'players', fbUser.uid));
         quotaMonitor.recordReads('session', 1);
       } catch (err) {
+        if (MaydanBackendService.isNetworkOrOfflineError(err)) {
+          const preserved = buildOfflinePreservedResult(captainDiagnostic, platformConfig);
+          if (preserved) return preserved;
+        }
         this.handleWriteError(err, OperationType.GET, `players/${fbUser.uid}`);
       }
 
@@ -1086,6 +1332,18 @@ class MaydanBackendService {
         this.activeStorageMode = 'single';
         this.activeTeamId = TEAM_ID;
         this.activeIsCaptain = false;
+        const needsPrivacyNotice = !hasAcceptedCurrentPrivacyNotice(userDoc, fbUser.uid);
+        this.saveLastSessionMeta(fbUser.uid, {
+          status: 'ready',
+          mode: 'single',
+          isCaptain: false,
+          isPlatformOwner: false,
+          teams: [],
+          activeTeamId: TEAM_ID,
+          canMigrateLegacyTeam: false,
+          needsPrivacyNotice,
+        });
+        pushNotificationsService.activateForCloudSession(fbUser, { online: true });
         return {
           status: 'ready',
           mode: 'single',
@@ -1096,7 +1354,7 @@ class MaydanBackendService {
           platformConfig,
           userDoc,
           canMigrateLegacyTeam: false,
-          needsPrivacyNotice: !hasAcceptedCurrentPrivacyNotice(userDoc, fbUser.uid),
+          needsPrivacyNotice,
           captainDiagnostic,
         };
       }
@@ -1126,6 +1384,7 @@ class MaydanBackendService {
             logo: tData.logo || '',
           };
           if (jr.status === 'pending') {
+            pushNotificationsService.activateForCloudSession(fbUser, { online: true });
             return {
               status: 'pending',
               mode: 'none',
@@ -1143,6 +1402,7 @@ class MaydanBackendService {
             };
           }
           if (jr.status === 'rejected') {
+            pushNotificationsService.activateForCloudSession(fbUser, { online: true });
             return {
               status: 'rejected',
               mode: 'none',
@@ -1185,6 +1445,7 @@ class MaydanBackendService {
       if (jrSnap.exists()) {
         const jr = jrSnap.data();
         if (jr.status === 'pending') {
+          pushNotificationsService.activateForCloudSession(fbUser, { online: true });
           return {
             status: 'pending',
             mode: 'none',
@@ -1202,6 +1463,7 @@ class MaydanBackendService {
           };
         }
         if (jr.status === 'rejected') {
+          pushNotificationsService.activateForCloudSession(fbUser, { online: true });
           return {
             status: 'rejected',
             mode: 'none',
@@ -1220,10 +1482,30 @@ class MaydanBackendService {
         }
       }
     } catch (err) {
-      handleFirestoreError(err, OperationType.GET, `joinRequests/${fbUser.uid}`);
+      if (MaydanBackendService.isNetworkOrOfflineError(err)) {
+        const preserved = buildOfflinePreservedResult(captainDiagnostic, platformConfig);
+        if (preserved) return preserved;
+      } else {
+        handleFirestoreError(err, OperationType.GET, `joinRequests/${fbUser.uid}`);
+      }
     }
 
     this.activeStorageMode = 'none';
+    const needsPrivacyNotice = !hasAcceptedCurrentPrivacyNotice(userDoc, fbUser.uid);
+    const canMigrateLegacyTeam = Boolean(isPlatformOwner && !migratedTid);
+    if (!networkErrorOccurred) {
+      this.saveLastSessionMeta(fbUser.uid, {
+        status: 'needs_join',
+        mode: 'none',
+        isCaptain: false,
+        isPlatformOwner,
+        teams: [],
+        activeTeamId: '',
+        canMigrateLegacyTeam,
+        needsPrivacyNotice,
+      });
+      pushNotificationsService.activateForCloudSession(fbUser, { online: true });
+    }
     return {
       status: 'needs_join',
       mode: 'none',
@@ -1233,11 +1515,58 @@ class MaydanBackendService {
       activeTeamId: '',
       platformConfig,
       userDoc,
-      canMigrateLegacyTeam: Boolean(isPlatformOwner && !migratedTid),
-      needsPrivacyNotice: !hasAcceptedCurrentPrivacyNotice(userDoc, fbUser.uid),
+      canMigrateLegacyTeam,
+      needsPrivacyNotice,
+      offlineFallback: networkErrorOccurred || undefined,
       captainDiagnostic,
       branding,
     };
+  }
+
+  /**
+   * Reads the remote timestamp (`publishedAtMs` / `updatedAtMs`) for conflict detection
+   * before applying queued Local-First mutations on `tactics` or `profile`.
+   */
+  async getRemoteUpdatedAtMs(
+    kind: 'tactics' | 'profile',
+    opts?: { teamId?: string; uid?: string }
+  ): Promise<{ updatedAtMs: number; remoteData?: Record<string, unknown> } | null> {
+    const uid = opts?.uid || this.activeUid || auth.currentUser?.uid || '';
+    const tid = opts?.teamId || this.activeTeamId || TEAM_ID;
+    const isMulti = this.activeStorageMode === 'multi' && Boolean(tid && tid !== TEAM_ID);
+    try {
+      if (kind === 'tactics') {
+        const ref = isMulti ? doc(db, 'teams', tid, 'tactics', 'current') : doc(db, 'tactics', 'current');
+        const snap = await getDoc(ref);
+        if (!snap.exists()) return { updatedAtMs: 0 };
+        const d = snap.data() as Record<string, unknown>;
+        const tsObj = d.updatedAt as { toMillis?: () => number } | undefined;
+        const ms = Math.max(
+          Number(d.publishedAtMs || 0),
+          Number(d.updatedAtMs || 0),
+          tsObj && typeof tsObj.toMillis === 'function' ? tsObj.toMillis() : 0
+        );
+        return { updatedAtMs: ms, remoteData: d };
+      }
+      if (!uid) return null;
+      const ref =
+        this.activeStorageMode === 'none'
+          ? doc(db, 'users', uid, 'personalCard', 'profile')
+          : isMulti
+            ? doc(db, 'teams', tid, 'members', uid)
+            : doc(db, 'players', uid);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) return { updatedAtMs: 0 };
+      const d = snap.data() as Record<string, unknown>;
+      const tsObj = d.updatedAt as { toMillis?: () => number } | undefined;
+      const ms = Math.max(
+        Number(d.updatedAtMs || 0),
+        tsObj && typeof tsObj.toMillis === 'function' ? tsObj.toMillis() : 0
+      );
+      return { updatedAtMs: ms, remoteData: d };
+    } catch {
+      return null;
+    }
   }
 
   private async bootstrapCaptainWorkspace(fbUser: User): Promise<void> {
@@ -3919,7 +4248,8 @@ class MaydanBackendService {
       }
 
       case 'readiness': {
-        const id = makeId('rd');
+        const rawClientId = String(payload.clientId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+        const id = rawClientId || makeId('rd');
         try {
           if (isMulti) {
             await setDoc(doc(db, 'teams', tid, 'members', uid, 'private', id), {
@@ -3953,7 +4283,8 @@ class MaydanBackendService {
       }
 
       case 'injury': {
-        const id = makeId('inj');
+        const rawClientId = String(payload.clientId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+        const id = rawClientId || makeId('inj');
         const severity =
           payload.severity === 'متوسطة' || payload.severity === 'شديدة'
             ? payload.severity
@@ -4040,7 +4371,8 @@ class MaydanBackendService {
               : 'تسجيل نتيجة المباراة الرسمية متاح لمؤسس الفريق والمنظّمين فقط'
           );
         }
-        const id = String(payload.id || makeId('m')).replace(/[^a-zA-Z0-9_-]/g, '');
+        const rawMatchClientId = String(payload.clientId || payload.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+        const id = rawMatchClientId || makeId('m');
         const ourScore = Math.round(clampNum(payload.ourScore, 0, 99, 0));
         const oppScore = Math.round(clampNum(payload.oppScore, 0, 99, 0));
         const matchRef = isMulti ? doc(db, 'teams', tid, 'matches', id) : doc(db, 'matches', id);
@@ -4086,7 +4418,8 @@ class MaydanBackendService {
         }
 
         const sid = String(payload.matchSessionId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
-        const id = sid ? buildEvolutionLedgerId(sid, playerId) : makeId('rep');
+        const rawReportClientId = String(payload.clientId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+        const id = sid ? buildEvolutionLedgerId(sid, playerId) : (rawReportClientId || makeId('rep'));
         const throttleRef = isMulti ? doc(db, 'teams', tid, 'reportThrottle', uid) : doc(db, 'reportThrottle', uid);
         const reportRef = isMulti ? doc(db, 'teams', tid, 'reports', id) : doc(db, 'reports', id);
         const sessionRef = sid
@@ -5655,58 +5988,52 @@ class MaydanBackendService {
         }
         if (!sessionId || !validBallots.length) return;
 
-        const CHUNK_SIZE = 4;
+        // Single atomic writeBatch for all ballots + tallies + voterUids to prevent partial recording on disconnect
         try {
-          for (let i = 0; i < validBallots.length; i += CHUNK_SIZE) {
-            const chunk = validBallots.slice(i, i + CHUNK_SIZE);
-            const isLastChunk = i + CHUNK_SIZE >= validBallots.length;
-            const batch = writeBatch(db);
-            for (const { targetId, score } of chunk) {
-              const ballotId = `${sessionId}__${targetId}__${uid}`;
-              const tallyId = `${sessionId}__${targetId}`;
-              const bRef = isMulti ? doc(db, 'teams', tid, 'matchVoteBallots', ballotId) : doc(db, 'matchVoteBallots', ballotId);
-              const tRef = isMulti ? doc(db, 'teams', tid, 'matchVoteTallies', tallyId) : doc(db, 'matchVoteTallies', tallyId);
+          const batch = writeBatch(db);
+          for (const { targetId, score } of validBallots) {
+            const ballotId = `${sessionId}__${targetId}__${uid}`;
+            const tallyId = `${sessionId}__${targetId}`;
+            const bRef = isMulti ? doc(db, 'teams', tid, 'matchVoteBallots', ballotId) : doc(db, 'matchVoteBallots', ballotId);
+            const tRef = isMulti ? doc(db, 'teams', tid, 'matchVoteTallies', tallyId) : doc(db, 'matchVoteTallies', tallyId);
 
-              batch.set(bRef, {
+            batch.set(bRef, {
+              sessionId,
+              targetId,
+              voterUid: uid,
+              score,
+              createdAt: serverTimestamp(),
+            });
+            batch.set(
+              tRef,
+              {
+                teamId: tid,
                 sessionId,
                 targetId,
-                voterUid: uid,
-                score,
-                createdAt: serverTimestamp(),
-              });
-              batch.set(
-                tRef,
-                {
-                  teamId: tid,
-                  sessionId,
-                  targetId,
-                  eligibleCount,
-                  count: increment(1),
-                  totalScore: increment(score),
-                  h1: increment(score === 1 ? 1 : 0),
-                  h2: increment(score === 2 ? 1 : 0),
-                  h3: increment(score === 3 ? 1 : 0),
-                  h4: increment(score === 4 ? 1 : 0),
-                  h5: increment(score === 5 ? 1 : 0),
-                  h6: increment(score === 6 ? 1 : 0),
-                  h7: increment(score === 7 ? 1 : 0),
-                  h8: increment(score === 8 ? 1 : 0),
-                  h9: increment(score === 9 ? 1 : 0),
-                  h10: increment(score === 10 ? 1 : 0),
-                  updatedAt: serverTimestamp(),
-                },
-                { merge: true }
-              );
-            }
-            if (isLastChunk) {
-              const msRef = isMulti ? doc(db, 'teams', tid, 'matchSessions', sessionId) : doc(db, 'matchSessions', sessionId);
-              batch.update(msRef, {
-                voterUids: arrayUnion(uid),
+                eligibleCount,
+                count: increment(1),
+                totalScore: increment(score),
+                h1: increment(score === 1 ? 1 : 0),
+                h2: increment(score === 2 ? 1 : 0),
+                h3: increment(score === 3 ? 1 : 0),
+                h4: increment(score === 4 ? 1 : 0),
+                h5: increment(score === 5 ? 1 : 0),
+                h6: increment(score === 6 ? 1 : 0),
+                h7: increment(score === 7 ? 1 : 0),
+                h8: increment(score === 8 ? 1 : 0),
+                h9: increment(score === 9 ? 1 : 0),
+                h10: increment(score === 10 ? 1 : 0),
                 updatedAt: serverTimestamp(),
-              });
-            }
-            await batch.commit();
+              },
+              { merge: true }
+            );
           }
+          const msRef = isMulti ? doc(db, 'teams', tid, 'matchSessions', sessionId) : doc(db, 'matchSessions', sessionId);
+          batch.update(msRef, {
+            voterUids: arrayUnion(uid),
+            updatedAt: serverTimestamp(),
+          });
+          await batch.commit();
           this.homeContextCache = null;
           if (this.activeState) {
             this.activeState.matchSessions = (this.activeState.matchSessions || []).map((s) => {

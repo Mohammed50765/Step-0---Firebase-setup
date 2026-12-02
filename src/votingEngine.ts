@@ -962,22 +962,27 @@ class MaydanVotingHubUI {
               ? sess.participantIds.find((pid) => !(sess.voterUids || []).includes(pid) && pid !== myUid)
               : undefined;
 
+            const svgBall = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E5C158" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><circle cx="12" cy="12" r="9.5"/><polygon points="12 7.5 16 10.3 14.5 15 9.5 15 8 10.3"/><line x1="12" y1="2.5" x2="12" y2="7.5"/><line x1="16" y1="10.3" x2="21" y2="9"/><line x1="14.5" y1="15" x2="18" y2="19.5"/><line x1="9.5" y1="15" x2="6" y2="19.5"/><line x1="8" y1="10.3" x2="3" y2="9"/></svg>';
+            const svgCheck = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><polyline points="20 6 9 17 4 12"/></svg>';
+            const svgClock = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
+            const svgLock = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+            const svgCrown = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#E5C158" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><path d="M3 18h18"/><path d="M4 15l2-9 6 5 6-5 2 9H4z"/></svg>';
+            const svgUserCheck = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>';
+
             return `
-              <div class="item-box" data-session-id="${escapeHtml(sess.id)}" style="border-color:${isCancelled ? 'rgba(244,63,94,0.38)' : isVerified ? 'rgba(34,197,94,0.42)' : 'rgba(250,204,21,0.34)'};padding:12px;">
-                <div class="row between" style="gap:6px;margin-bottom:6px;">
+              <div class="item-box" data-session-id="${escapeHtml(sess.id)}" style="background:#161920;border:1px solid rgba(255,255,255,0.03);padding:12px 14px;border-radius:12px;">
+                <div class="row between" style="gap:8px;margin-bottom:6px;">
                   <div>
-                    <strong style="font-size:0.9rem;">⚽ ${en ? 'vs' : 'ضد'} ${escapeHtml(sess.opponent)} (${sess.ourScore} - ${sess.oppScore})</strong>
-                    <div class="muted" style="font-size:0.72rem;">${escapeHtml(sess.date)} • ${escapeHtml(sess.pitchMode)} • ${escapeHtml(translateMatchResult(sess.result, lang))}</div>
+                    <strong class="heading-with-icon" style="font-size:0.9rem;color:#F8FAFC;">${svgBall}<span>${en ? 'vs' : 'ضد'} ${escapeHtml(sess.opponent)}</span><span dir="ltr" style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;">(${sess.ourScore} - ${sess.oppScore})</span></strong>
+                    <div class="muted" style="font-size:0.75rem;color:#94A3B8;margin-top:2px;"><span dir="ltr" style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;">${escapeHtml(sess.date)}</span> • <span dir="ltr" style="direction:ltr;unicode-bidi:isolate;">${escapeHtml(sess.pitchMode)}</span> • ${escapeHtml(translateMatchResult(sess.result, lang))}</div>
                   </div>
-                  <span class="badge" style="color:${isCancelled ? '#fda4af' : isVerified ? '#86efac' : '#fde68a'};border-color:${isCancelled ? 'rgba(244,63,94,0.45)' : isVerified ? 'rgba(34,197,94,0.45)' : 'rgba(250,204,21,0.45)'};">
+                  <span class="badge btn-with-icon" style="color:${isCancelled ? '#fda4af' : isVerified ? '#86efac' : '#fde68a'};border-color:${isCancelled ? 'rgba(244,63,94,0.45)' : isVerified ? 'rgba(34,197,94,0.45)' : 'rgba(250,204,21,0.45)'};">
                     ${
                       isCancelled
-                        ? en ? '✕ Cancelled' : '✕ ملغاة'
+                        ? en ? 'Cancelled' : 'ملغاة'
                         : isVerified
-                          ? en ? '✅ Verified' : '✅ موثّقة (Verified)'
-                          : en
-                            ? `⏳ Draft (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS})`
-                            : `⏳ مسودة Draft (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS})`
+                          ? `${svgCheck}<span>${en ? 'Verified' : 'موثّقة'}</span>`
+                          : `${svgClock}<span>${en ? `Draft (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS})` : `مسودة (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS})`}</span>`
                     }
                   </span>
                 </div>
@@ -987,28 +992,30 @@ class MaydanVotingHubUI {
                     ? `<div class="muted" style="font-size:0.75rem;">${en ? 'This match session was cancelled by the Captain/Founder.' : 'تم إلغاء جلسة هذه المباراة من قِبل الكابتن أو المؤسس.'}</div>`
                     : !isVerified
                     ? `
-                  <div class="muted" style="font-size:0.75rem;margin-bottom:8px;">
+                  <div class="muted" style="font-size:0.75rem;margin-bottom:8px;color:#B8C2D1;">
                     ${
                       en
                         ? `Requires <strong>${MATCH_VERIFY_MIN_CONFIRMATIONS} distinct participants</strong> (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS} confirmed — ${remainingConfirms} left) to verify and unlock secret voting.`
                         : `يلزم تأكيد <strong>${MATCH_VERIFY_MIN_CONFIRMATIONS} مشاركين مختلفين</strong> (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS} مؤكّد — متبقي ${remainingConfirms}) لترقية المباراة إلى رسمية وفتح التصويت السري.`
                     }
                   </div>
-                  <div class="row" style="gap:6px;flex-wrap:wrap;">
+                  <div class="row" style="gap:8px;flex-wrap:wrap;">
                     ${
                       canConfirm
-                        ? `<button type="button" data-ms-confirm="${escapeHtml(sess.id)}" ${isConfirmBusy ? 'disabled' : ''} class="btn-emerald" style="font-size:0.78rem;padding:7px 12px;">✅ ${isConfirmBusy ? (en ? 'Verifying...' : 'جاري التأكيد...') : (en ? 'Verify Match' : 'تأكيد صحة المباراة')} (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS})</button>`
-                        : `<span class="badge" style="font-size:0.72rem;">${
+                        ? `<button type="button" data-ms-confirm="${escapeHtml(sess.id)}" ${isConfirmBusy ? 'disabled' : ''} class="btn-emerald btn-with-icon" style="font-size:0.78rem;padding:7px 14px;min-height:40px;">${svgCheck}<span>${isConfirmBusy ? (en ? 'Verifying...' : 'جاري التأكيد...') : (en ? 'Verify Match' : 'تأكيد صحة المباراة')} (<span dir="ltr" style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;">${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS}</span>)</span></button>`
+                        : `<span class="badge btn-with-icon" style="font-size:0.75rem;">${
                             iConfirmed
-                              ? en
-                                ? `✓ You verified (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS}) — waiting for ${remainingConfirms} teammate(s)`
-                                : `✓ أنت أكّدت (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS}) — بانتظار ${remainingConfirms === 1 ? 'زميل واحد' : `${remainingConfirms} زملاء`}`
+                              ? `${svgCheck}<span>${
+                                  en
+                                    ? `You verified (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS}) — waiting for ${remainingConfirms} teammate(s)`
+                                    : `أنت أكّدت (${confirmedCount}/${MATCH_VERIFY_MIN_CONFIRMATIONS}) — بانتظار ${remainingConfirms === 1 ? 'زميل واحد' : `${remainingConfirms} زملاء`}`
+                                }</span>`
                               : en ? 'Not listed in match participants' : 'غير مدرج في قائمة المشاركين'
                           }</span>`
                     }
                     ${
                       !isFb && unconfirmedTeammate
-                        ? `<button type="button" data-ms-demo-confirm="${escapeHtml(sess.id)}" data-uid="${escapeHtml(unconfirmedTeammate)}" class="icon-btn" style="font-size:0.72rem;">🧪 ${en ? 'Simulate teammate' : 'محاكاة تأكيد زميل'} (${escapeHtml(this.getPlayerName(players, unconfirmedTeammate, lang))})</button>`
+                        ? `<button type="button" data-ms-demo-confirm="${escapeHtml(sess.id)}" data-uid="${escapeHtml(unconfirmedTeammate)}" class="icon-btn btn-with-icon" style="font-size:0.75rem;min-height:40px;">${svgUserCheck}<span>${en ? 'Simulate teammate' : 'محاكاة تأكيد زميل'} (${escapeHtml(this.getPlayerName(players, unconfirmedTeammate, lang))})</span></button>`
                         : ''
                     }
                   </div>
@@ -1017,17 +1024,17 @@ class MaydanVotingHubUI {
                   <!-- Verified Match: Secret 20s Voting & 50% Quorum Trimmed Mean -->
                   <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border-subtle);">
                     <div class="row between" style="margin-bottom:6px;gap:6px;">
-                      <strong style="font-size:0.82rem;color:var(--primary);">🗳️ ${en ? 'Secret Collective Vote (20s • Trimmed Mean)' : 'التصويت الجماعي السري (20 ثانية • Trimmed Mean)'}</strong>
-                      <span class="badge" style="font-size:0.72rem;">${en ? 'Turnout:' : 'المشاركة:'} ${agg.quorum.voted}/${agg.quorum.eligible} (${agg.quorum.pct}%)</span>
+                      <strong style="font-size:0.82rem;color:var(--primary);">${en ? 'Secret Collective Vote (20s • Fair Trim)' : 'التصويت الجماعي السري (20 ثانية • تقييم عادل)'}</strong>
+                      <span class="badge" style="font-size:0.75rem;font-variant-numeric:tabular-nums;">${en ? 'Turnout:' : 'المشاركة:'} <span dir="ltr" style="direction:ltr;unicode-bidi:isolate;">${agg.quorum.voted}/${agg.quorum.eligible} (${agg.quorum.pct}%)</span></span>
                     </div>
 
                     ${
                       isVotingNow
                         ? `
-                      <div class="item-box" style="border-color:rgba(250,204,21,0.55);background:rgba(250,204,21,0.06);margin-bottom:8px;">
+                      <div class="item-box" style="background:#161920;border:none;margin-bottom:8px;">
                         <div class="row between" style="margin-bottom:8px;">
                           <strong style="font-size:0.82rem;color:#fef08a;">${en ? 'Rate teammates fast (self-voting blocked)' : 'قيّم زملاءك بسرعة (ممنوع تقييم النفس)'}</strong>
-                          <span id="voteTimerBadge" class="badge" style="color:#fef08a;font-weight:900;">⏱️ ${this.countdownSec}${en ? 's' : ' ثانية'}</span>
+                          <span id="voteTimerBadge" class="badge btn-with-icon" style="color:#fef08a;font-weight:900;font-variant-numeric:tabular-nums;">${svgClock}<span>${this.countdownSec}${en ? 's' : ' ثانية'}</span></span>
                         </div>
                         <div style="display:flex;flex-direction:column;gap:8px;">
                           ${voteTargets
@@ -1038,7 +1045,7 @@ class MaydanVotingHubUI {
                                   <strong style="font-size:0.8rem;">${escapeHtml(this.getPlayerName(players, tid, lang))}</strong>
                                   <div class="row" style="gap:6px;flex-wrap:nowrap;">
                                     <input type="range" min="1" max="10" value="${curVal}" data-vote-slider="${escapeHtml(tid)}" style="width:110px;" />
-                                    <strong id="vsVal_${escapeHtml(tid)}" style="min-width:34px;text-align:center;color:var(--primary);font-size:0.82rem;">${curVal}/10</strong>
+                                    <strong id="vsVal_${escapeHtml(tid)}" dir="ltr" style="min-width:34px;text-align:center;color:var(--primary);font-size:0.82rem;direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;">${curVal}/10</strong>
                                   </div>
                                 </div>
                               `;
@@ -1046,19 +1053,19 @@ class MaydanVotingHubUI {
                             .join('')}
                         </div>
                         <div class="grid-2" style="margin-top:8px;">
-                          <button type="button" data-ms-submit-vote="${escapeHtml(sess.id)}" ${isVoteBusy ? 'disabled' : ''} class="btn-primary" style="font-size:0.8rem;padding:8px;">🔒 ${isVoteBusy ? (en ? 'Saving ballot...' : 'جاري الحفظ...') : (en ? 'Submit Secret Ballot' : 'إرسال تصويتي السري')}</button>
-                          <button type="button" id="btnCancelVoteRound" class="btn-rose" style="font-size:0.8rem;padding:8px;">${en ? 'Cancel' : 'إلغاء'}</button>
+                          <button type="button" data-ms-submit-vote="${escapeHtml(sess.id)}" ${isVoteBusy ? 'disabled' : ''} class="btn-primary btn-with-icon" style="font-size:0.8rem;padding:8px;min-height:44px;">${svgLock}<span>${isVoteBusy ? (en ? 'Saving ballot...' : 'جاري الحفظ...') : (en ? 'Submit Secret Ballot' : 'إرسال تصويتي السري')}</span></button>
+                          <button type="button" id="btnCancelVoteRound" class="btn-rose" style="font-size:0.8rem;padding:8px;min-height:44px;">${en ? 'Cancel' : 'إلغاء'}</button>
                         </div>
                       </div>
                     `
                         : `
-                      <div class="row" style="gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+                      <div class="row" style="gap:8px;margin-bottom:8px;flex-wrap:wrap;">
                         ${
                           !iVoted && sess.votingOpen && isParticipant && voteTargets.length > 0
-                            ? `<button type="button" data-ms-start-vote="${escapeHtml(sess.id)}" class="btn-primary" style="font-size:0.78rem;padding:7px 12px;">⏱️ ${en ? 'Start Secret Vote (20s)' : 'ابدأ التصويت السري (20 ثانية)'}</button>`
-                            : `<span class="badge" style="font-size:0.72rem;color:${iVoted ? '#86efac' : '#e4e4e7'};">${
+                            ? `<button type="button" data-ms-start-vote="${escapeHtml(sess.id)}" class="btn-primary btn-with-icon" style="font-size:0.78rem;padding:7px 14px;min-height:40px;">${svgClock}<span>${en ? 'Start Secret Vote (20s)' : 'ابدأ التصويت السري (20 ثانية)'}</span></button>`
+                            : `<span class="badge btn-with-icon" style="font-size:0.75rem;color:${iVoted ? '#86efac' : '#e4e4e7'};">${
                                 iVoted
-                                  ? en ? '✓ Your secret ballot was received' : '✓ تم استلام تصويتك السري'
+                                  ? `${svgCheck}<span>${en ? 'Your secret ballot was received' : 'تم استلام تصويتك السري'}</span>`
                                   : !isParticipant
                                     ? en ? 'Participants only' : 'للمشاركين في المباراة فقط'
                                     : en ? 'Voting closed' : 'التصويت مغلق'
@@ -1066,7 +1073,7 @@ class MaydanVotingHubUI {
                         }
                         ${
                           !isFb && unvotedTeammate
-                            ? `<button type="button" data-ms-demo-vote="${escapeHtml(sess.id)}" data-uid="${escapeHtml(unvotedTeammate)}" class="icon-btn" style="font-size:0.72rem;">🧪 ${en ? 'Simulate teammate vote' : 'محاكاة صوت زميل'} (${escapeHtml(this.getPlayerName(players, unvotedTeammate, lang))})</button>`
+                            ? `<button type="button" data-ms-demo-vote="${escapeHtml(sess.id)}" data-uid="${escapeHtml(unvotedTeammate)}" class="icon-btn btn-with-icon" style="font-size:0.75rem;min-height:40px;">${svgUserCheck}<span>${en ? 'Simulate teammate vote' : 'محاكاة صوت زميل'} (${escapeHtml(this.getPlayerName(players, unvotedTeammate, lang))})</span></button>`
                             : ''
                         }
                       </div>
@@ -1077,9 +1084,9 @@ class MaydanVotingHubUI {
                       !agg.unlocked
                         ? `<div class="muted" style="font-size:0.76rem;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px dashed rgba(250,204,21,0.3);">${escapeHtml(agg.lockReason)}</div>`
                         : `
-                      <div style="padding:8px 10px;border-radius:10px;background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.32);">
+                      <div style="padding:10px 12px;border-radius:10px;background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.32);">
                         <div class="row between" style="margin-bottom:6px;">
-                          <strong style="font-size:0.78rem;color:#86efac;">🏆 ${en ? 'Unlocked Results (Trimmed Mean — high/low outliers removed)' : 'نتائج التصويت المفتوحة (Trimmed Mean — حذف أعلى وأقل تقييم)'}</strong>
+                          <strong style="font-size:0.78rem;color:#86efac;">${en ? 'Unlocked Results (High/low outliers removed)' : 'نتائج التصويت المفتوحة (متوسط عادل مع استبعاد القيم المتطرفة)'}</strong>
                         </div>
                         ${
                           agg.results.length
@@ -1087,13 +1094,13 @@ class MaydanVotingHubUI {
                                 .map(
                                   (r, idx) => `
                               <div class="row between" style="font-size:0.78rem;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
-                                <span>${idx === 0 ? '👑 ' : ''}${escapeHtml(this.getPlayerName(players, r.targetId, lang))}</span>
-                                <strong style="color:var(--primary);">${r.trimmedMean}/10 <span class="muted" style="font-size:0.7rem;">(${r.count} ${en ? 'votes' : 'أصوات'}${r.droppedLow !== null ? (en ? ' • trimmed' : ' • حذف شاذ') : ''})</span></strong>
+                                <span class="heading-with-icon">${idx === 0 ? svgCrown : ''}<span>${escapeHtml(this.getPlayerName(players, r.targetId, lang))}</span></span>
+                                <strong style="color:var(--primary);font-variant-numeric:tabular-nums;"><span dir="ltr" style="direction:ltr;unicode-bidi:isolate;">${r.trimmedMean}/10</span> <span class="muted" style="font-size:0.75rem;">(${r.count} ${en ? 'votes' : 'أصوات'}${r.droppedLow !== null ? (en ? ' • trimmed' : ' • حذف شاذ') : ''})</span></strong>
                               </div>
                             `
                                 )
                                 .join('')
-                            : `<p class="muted" style="font-size:0.74rem;">${en ? 'Waiting for rating tallies to sync.' : 'بانتظار مزامنة بطاقات التقييم.'}</p>`
+                            : `<p class="muted" style="font-size:0.75rem;">${en ? 'Waiting for rating tallies to sync.' : 'بانتظار مزامنة بطاقات التقييم.'}</p>`
                         }
                       </div>
                     `
@@ -1115,14 +1122,14 @@ class MaydanVotingHubUI {
       <div class="card">
         <div class="row between" style="margin-bottom:8px;">
           <div>
-            <h2>🛡️ ${en ? 'Match Verification & Collective Secret Voting' : 'توثيق المباراة والتصويت السري الجماعي'}</h2>
+            <h2>${en ? 'Match Verification & Collective Secret Voting' : 'توثيق المباراة والتصويت السري الجماعي'}</h2>
             <p class="muted" style="font-size:0.74rem;">${
               en
-                ? 'Draft → Verified by 3 distinct participants • 20s voting • 50% quorum lock + Trimmed Mean'
-                : 'Draft ← Verified بموافقة 3 مشاركين مختلفين • تصويت 20 ثانية • قفل تحت 50% + Trimmed Mean'
+                ? 'Fair squad verification • Confirmed by 3 players with outlier ratings excluded'
+                : 'توثيق جماعي عادل • تتأكد النتيجة بموافقة 3 لاعبين مع استبعاد التقييمات المتطرفة'
             }</p>
           </div>
-          <span class="badge">${en ? 'Phase B' : 'المرحلة B'}</span>
+          <span class="badge">${en ? 'Squad Verified' : 'توثيق جماعي'}</span>
         </div>
 
         <form id="draftMatchForm" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border-subtle);">
@@ -1142,7 +1149,7 @@ class MaydanVotingHubUI {
             <div class="muted" style="font-size:0.74rem;margin-bottom:4px;">${en ? 'Match Participants:' : 'المشاركون في المباراة:'}</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">${playerCheckboxes}</div>
           </div>
-          <button type="submit" class="btn-primary">📝 ${en ? 'Create Match Draft for Squad Verification' : 'إنشاء مسودة مباراة (Draft) للتوثيق الجماعي'}</button>
+          <button type="submit" class="btn-primary">${en ? 'Create Match Draft for Squad Verification' : 'إنشاء مسودة مباراة للتوثيق الجماعي'}</button>
         </form>
 
         <div id="matchSessionsList">${sessionsHtml}</div>

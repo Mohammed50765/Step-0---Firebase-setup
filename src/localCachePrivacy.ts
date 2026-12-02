@@ -19,25 +19,62 @@ export const USER_SCOPED_STORAGE_PREFIXES = [
   'maydan_team_cache_v1',
   'maydan_google_player_',
   'maydan_privacy_ok_',
-  'maydan_pending_join_code',
   'maydan_m6_migration_ckpt',
   'maydan_onboard_draft',
   'maydan_active_team_',
   'maydan_last_uid',
-  'maydan_tactics_studio_v1',
-  'maydan_gto_duel_history_v1',
+  'maydan_last_session_meta_',
   'maydan_read_notifs_',
   'maydan_rating_meta_v1',
-  'maydan_scout_draft_progress_v1_',
   'maydan_local_tab_badges_v1',
   'maydan_football_library_',
+  'maydan_tunnel_entrance_played_',
+  'maydan_firestore_quota_',
+] as const;
+
+/**
+ * Standalone local workspace & offline utility keys that MUST persist across reloads,
+ * local-first boot, login, and sign-out unless the user explicitly clicks
+ * "مسح بيانات هذا الجهاز" (Clear This Device's Data).
+ */
+export const LOCAL_WORKSPACE_STORAGE_PREFIXES = [
+  'six_aside_demo_local_',
+  'maydan_tactics_studio_v1',
+  'maydan_pending_join_code',
   'maydan_dual_match_timer_v1',
   'maydan_live_match_hud_v1',
-  'maydan_tunnel_entrance_played_',
-  'six_aside_demo_local_',
-  'maydan_firestore_quota_',
-  'firebase:authUser:',
+  'maydan_gto_duel_history_v1',
+  'maydan_scout_draft_progress_v1_',
 ] as const;
+
+export type AccountCacheScrubReason =
+  | 'boot'
+  | 'auth_null'
+  | 'reload_same_user'
+  | 'enter_local'
+  | 'explicit_sign_out'
+  | 'account_switch';
+
+/**
+ * Strict lifecycle guard for scrubbing account-scoped local caches.
+ * Permitted ONLY on:
+ *  (a) explicit user sign-out (`explicit_sign_out`), or
+ *  (b) genuine account switch (`prevUid && nextUid && prevUid !== nextUid`).
+ * NEVER on boot, auth-null, same-user reload, or entering local mode.
+ */
+export function shouldScrubAccountCaches(
+  reason: AccountCacheScrubReason,
+  prevUid?: string | null,
+  nextUid?: string | null
+): boolean {
+  if (reason === 'explicit_sign_out') return true;
+  if (reason === 'account_switch') {
+    const a = String(prevUid ?? '').trim();
+    const b = String(nextUid ?? '').trim();
+    return Boolean(a && b && a !== b);
+  }
+  return false;
+}
 
 export const PRESERVED_DEVICE_PREF_KEYS = new Set<string>([
   TRUSTED_DEVICE_CACHE_PREF_KEY,
@@ -68,34 +105,38 @@ export const STORAGE_POLICY_CLASSIFICATION = {
   ],
   categoryB_userPrivate: [
     'maydan_last_uid',
+    'maydan_last_session_meta_',
     'maydan_active_team_',
     'maydan_google_player_',
     'maydan_privacy_ok_',
-    'maydan_pending_join_code',
     'maydan_onboard_draft',
     'maydan_m6_migration_ckpt',
-    'maydan_gto_duel_history_v1',
     'maydan_read_notifs_',
-    'maydan_scout_draft_progress_v1_',
     'maydan_local_tab_badges_v1',
     'maydan_football_library_',
   ],
   categoryC_teamScoped: [
     'maydan_team_cache_v1',
-    'maydan_tactics_studio_v1',
     'maydan_rating_meta_v1',
   ],
-  categoryD_tempMatchState: [
+  categoryD_localWorkspace: [
+    'six_aside_demo_local_',
+    'maydan_tactics_studio_v1',
+    'maydan_pending_join_code',
     'maydan_dual_match_timer_v1',
     'maydan_live_match_hud_v1',
+    'maydan_gto_duel_history_v1',
+    'maydan_scout_draft_progress_v1_',
+  ],
+  categoryE_tempSessionOnly: [
     'maydan_tunnel_entrance_played_',
   ],
 } as const;
 
 /**
  * Resolves an account/team-scoped storage key so shared devices never leak state across
- * different accounts or teams. Falls back to baseKey when no uid/teamId is active (e.g. demo mode),
- * and any unscoped baseKey in USER_SCOPED_STORAGE_PREFIXES is scrubbed on logout/account switch.
+ * different accounts or teams. Falls back to baseKey when no uid/teamId is active (e.g. local mode),
+ * and any account-scoped key in USER_SCOPED_STORAGE_PREFIXES is scrubbed on explicit sign-out or account switch.
  */
 export function resolveScopedStorageKey(
   baseKey: string,
@@ -568,24 +609,51 @@ export function purgePersistentTeamSnapshots(localStore?: StorageLikeFull | null
   return removed;
 }
 
+export interface ScrubStorageOptions {
+  preservePendingJoinDraft?: boolean;
+  includeLocalWorkspace?: boolean;
+  onlyForUid?: string | null;
+}
+
 /**
- * Collects all user-identifying / team-snapshot keys currently stored in localStorage.
+ * Collects account/team-scoped keys currently stored in localStorage.
+ * NEVER includes `firebase:authUser:*` (Firebase Auth manages its own persistence).
+ * Standalone local workspace keys (`LOCAL_WORKSPACE_STORAGE_PREFIXES`) are excluded
+ * by default unless `includeLocalWorkspace: true` is explicitly requested (e.g.
+ * "مسح بيانات هذا الجهاز" / Clear This Device Data).
  */
 export function collectSensitiveStorageKeys(
   storage: Pick<StorageLikeFull, 'length' | 'key'> | null,
-  options?: { preservePendingJoinDraft?: boolean }
+  options?: ScrubStorageOptions
 ): string[] {
   if (!storage) return [];
   const preserveJoin = Boolean(options?.preservePendingJoinDraft);
+  const includeLocalWorkspace = Boolean(options?.includeLocalWorkspace);
+  const onlyForUid = String(options?.onlyForUid ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  const prefixes: readonly string[] = includeLocalWorkspace
+    ? [...USER_SCOPED_STORAGE_PREFIXES, ...LOCAL_WORKSPACE_STORAGE_PREFIXES]
+    : USER_SCOPED_STORAGE_PREFIXES;
   const matches: string[] = [];
   try {
     for (let i = 0; i < storage.length; i++) {
       const k = storage.key(i);
       if (!k || PRESERVED_DEVICE_PREF_KEYS.has(k)) continue;
+      if (k.startsWith('firebase:authUser:')) continue;
       if (preserveJoin && k.startsWith('maydan_pending_join_code')) continue;
-      if (USER_SCOPED_STORAGE_PREFIXES.some((prefix) => k.startsWith(prefix))) {
-        matches.push(k);
+      if (!prefixes.some((prefix) => k.startsWith(prefix))) continue;
+      if (onlyForUid) {
+        const matchesUid =
+          k.includes(`__${onlyForUid}`) ||
+          k.endsWith(`_${onlyForUid}`) ||
+          k === 'maydan_last_uid' ||
+          k === 'maydan_team_cache_v1' ||
+          k === 'maydan_rating_meta_v1' ||
+          k === 'maydan_local_tab_badges_v1' ||
+          k === 'maydan_onboard_draft' ||
+          k === 'maydan_m6_migration_ckpt';
+        if (!matchesUid) continue;
       }
+      matches.push(k);
     }
   } catch {
     // Ignore storage enumeration errors
@@ -594,13 +662,14 @@ export function collectSensitiveStorageKeys(
 }
 
 /**
- * Purges every user/team snapshot and account-scoped key from localStorage & sessionStorage.
- * Performs targeted cleanup so non-sensitive device display preferences remain intact.
+ * Purges account/team-scoped keys from localStorage & sessionStorage.
+ * NEVER touches `firebase:authUser:*`, non-sensitive device display preferences,
+ * or standalone local workspace keys (unless `includeLocalWorkspace: true` is passed).
  */
 export function scrubAllAccountLocalCaches(
   localStore?: StorageLikeFull | null,
   sessionStore?: StorageLikeFull | null,
-  options?: { preservePendingJoinDraft?: boolean }
+  options?: ScrubStorageOptions
 ): { removedLocalKeys: string[]; clearedSession: boolean } {
   const ls = localStore === undefined ? getDefaultLocalStorage() : localStore;
   const ss = sessionStore === undefined ? getDefaultSessionStorage() : sessionStore;

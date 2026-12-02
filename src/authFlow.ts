@@ -632,6 +632,85 @@ export function formatGoogleAuthError(
   }
 }
 
+/**
+ * Detects whether the app is running inside an iOS Home Screen Standalone PWA,
+ * where signInWithPopup is frequently restricted by WebKit.
+ */
+export function isIosStandalonePwa(
+  ua?: string,
+  standalone?: boolean,
+  displayModeStandalone?: boolean
+): boolean {
+  const agent =
+    ua !== undefined
+      ? String(ua || '')
+      : typeof navigator !== 'undefined'
+        ? String(navigator.userAgent || '')
+        : '';
+  const maxTouch =
+    ua === undefined && typeof navigator !== 'undefined'
+      ? Number((navigator as Navigator & { maxTouchPoints?: number }).maxTouchPoints || 0)
+      : 0;
+  const isIos = /iphone|ipad|ipod/i.test(agent) || (/macintosh/i.test(agent) && maxTouch > 1);
+  if (!isIos) return false;
+  const navStandalone =
+    standalone !== undefined
+      ? Boolean(standalone)
+      : typeof navigator !== 'undefined' &&
+        (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const mediaStandalone =
+    displayModeStandalone !== undefined
+      ? Boolean(displayModeStandalone)
+      : typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(display-mode: standalone)').matches;
+  return navStandalone || mediaStandalone;
+}
+
+/**
+ * Decides whether Google Sign-In should automatically fall back from signInWithPopup
+ * to signInWithRedirect.
+ */
+export function shouldFallbackToRedirectAuth(
+  errorCode: string,
+  env?: { isIosStandalone?: boolean }
+): boolean {
+  if (env?.isIosStandalone) return true;
+  const code = String(errorCode || '').trim().toLowerCase();
+  return (
+    code === 'auth/popup-blocked' ||
+    code === 'auth/operation-not-supported-in-this-environment'
+  );
+}
+
+export type InitialBootMode = 'cached_cloud_shell' | 'local_workspace_shell';
+
+/**
+ * Local-First boot decision: ALWAYS enters #appShell immediately (<300ms)
+ * without blocking on #authBootLoader or forcing #loginScreen.
+ */
+export function resolveInitialBootMode(input: {
+  hasCachedCloudSnapshot: boolean;
+  hasLastUid: boolean;
+}): {
+  mode: InitialBootMode;
+  openAppShellImmediately: true;
+  blockOnLoginScreen: false;
+} {
+  if (input.hasCachedCloudSnapshot && input.hasLastUid) {
+    return {
+      mode: 'cached_cloud_shell',
+      openAppShellImmediately: true,
+      blockOnLoginScreen: false,
+    };
+  }
+  return {
+    mode: 'local_workspace_shell',
+    openAppShellImmediately: true,
+    blockOnLoginScreen: false,
+  };
+}
+
 declare global {
   interface Window {
     MaydanAuthFlow?: {
@@ -650,6 +729,9 @@ declare global {
       isFriendsModeEnabled: typeof isFriendsModeEnabled;
       switchTabGuard: typeof switchTabGuard;
       evaluateWipeGuard: typeof evaluateWipeGuard;
+      isIosStandalonePwa: typeof isIosStandalonePwa;
+      shouldFallbackToRedirectAuth: typeof shouldFallbackToRedirectAuth;
+      resolveInitialBootMode: typeof resolveInitialBootMode;
     };
   }
 }
@@ -671,5 +753,8 @@ if (typeof window !== 'undefined') {
     isFriendsModeEnabled,
     switchTabGuard,
     evaluateWipeGuard,
+    isIosStandalonePwa,
+    shouldFallbackToRedirectAuth,
+    resolveInitialBootMode,
   };
 }

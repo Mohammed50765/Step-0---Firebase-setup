@@ -9,7 +9,7 @@
  *   verified server-side by Cloudflare Pages Function `/api/send-push`.
  */
 
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -274,25 +274,50 @@ class MaydanPushNotificationsService {
   private initialized = false;
   private currentUid: string | null = null;
 
+  /**
+   * Local-First compliance: init() no longer attaches a standalone onAuthStateChanged
+   * listener or Firestore onSnapshot on boot. Notifications are explicitly activated
+   * only by MaydanBackendService once an active online cloud session is established.
+   */
   init(): void {
-    if (this.initialized || typeof window === 'undefined') return;
     this.initialized = true;
+  }
 
-    onAuthStateChanged(auth, (user: User | null) => {
-      const nextUid = user && user.emailVerified ? user.uid : null;
-      if (nextUid === this.currentUid) {
-        this.emitChange();
-        return;
-      }
-      this.currentUid = nextUid;
-      this.stopListener();
-      if (nextUid) {
-        this.startListener();
+  /**
+   * Explicitly binds the Firestore `/notifications` listener to an active online cloud session.
+   */
+  activateForCloudSession(user: User | null, options?: { online?: boolean }): void {
+    const isOnline =
+      options?.online !== undefined
+        ? Boolean(options.online)
+        : typeof navigator === 'undefined' || navigator.onLine !== false;
+    const nextUid = user && user.emailVerified ? user.uid : null;
+    if (!nextUid || !isOnline) {
+      if (!nextUid) {
+        this.deactivate();
       } else {
-        this.notifications = [];
+        this.stopListener();
+        this.emitChange();
       }
+      return;
+    }
+    if (nextUid === this.currentUid && this.unsubFirestore) {
       this.emitChange();
-    });
+      return;
+    }
+    this.currentUid = nextUid;
+    this.startListener();
+    this.emitChange();
+  }
+
+  /**
+   * Detaches the Firestore `/notifications` listener and clears cached broadcast records.
+   */
+  deactivate(): void {
+    this.currentUid = null;
+    this.stopListener();
+    this.notifications = [];
+    this.emitChange();
   }
 
   isCurrentUserPushAdmin(): boolean {
@@ -829,7 +854,3 @@ class MaydanPushNotificationsService {
 }
 
 export const pushNotificationsService = new MaydanPushNotificationsService();
-
-if (typeof window !== 'undefined') {
-  pushNotificationsService.init();
-}

@@ -1073,48 +1073,48 @@ export function renderSocialDnaHub(container: HTMLElement | null, input: SocialH
       <!-- 1. Guess My DNA -->
       <div class="item-box social-dna-panel">
         <div class="row between" style="margin-bottom:6px;">
-          <strong style="color:#EDD07A;">${isEn ? '🧬 Guess My Football DNA' : '🧬 تحدّي خمّن حمضي الكروي'}</strong>
-          <span class="badge">Guess My DNA</span>
+          <strong style="color:#EDD07A;">${isEn ? 'Guess My Football DNA' : 'تحدّي خمّن حمضي الكروي'}</strong>
+          <span class="badge">${isEn ? 'Guess My DNA' : 'تحدّي الهوية'}</span>
         </div>
         <p class="muted" style="font-size:0.74rem;margin:0 0 8px;">${isEn ? 'Share tactical clues with your squad without spoiling your archetype or role — let them guess!' : 'شارك تلميحات أسلوبك مع فريقك دون كشف لقبك أو دورك التكتيكي، ودعهم يخمّنون!'}</p>
         <div class="scout-clue-list">
           ${guess.cluesAr.map((c) => `<div class="scout-clue-item">• ${esc(c)}</div>`).join('')}
         </div>
         <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap;">
-          <button type="button" id="btnCopyGuessDna" class="btn-primary" style="flex:1;min-height:38px;font-size:0.76rem;padding:6px 10px;">${isEn ? '📋 Copy Challenge to Share' : '📋 نسخ التحدّي للمشاركة'}</button>
-          <button type="button" id="btnRevealGuessAns" class="icon-btn" style="min-height:38px;font-size:0.74rem;">${isEn ? '👁️ Reveal Answer' : '👁️ إظهار الإجابة'}</button>
+          <button type="button" id="btnCopyGuessDna" class="btn-primary" style="flex:1;min-height:38px;font-size:0.76rem;padding:6px 10px;">${isEn ? 'Copy Challenge to Share' : 'نسخ التحدّي للمشاركة'}</button>
+          <button type="button" id="btnRevealGuessAns" class="icon-btn" style="min-height:38px;font-size:0.74rem;">${isEn ? 'Reveal Answer' : 'إظهار الإجابة'}</button>
         </div>
         <div id="guessDnaAnsBox" class="hidden" style="margin-top:6px;padding:7px 9px;border-radius:10px;background:rgba(216,178,86,0.12);border:1px solid rgba(216,178,86,0.34);font-size:0.75rem;color:#FEF3C7;">
-          ${isEn ? '🔑 Answer:' : '🔑 الإجابة الصحيحة:'} <strong>${esc(guess.answerHintAr)}</strong>
+          ${isEn ? 'Answer:' : 'الإجابة الصحيحة:'} <strong>${esc(guess.answerHintAr)}</strong>
         </div>
       </div>
 
       <!-- 2. Self vs Team -->
       <div class="item-box social-dna-panel">
         <div class="row between" style="margin-bottom:6px;">
-          <strong style="color:#EDD07A;">${isEn ? '⚖️ Self vs Team Perception' : '⚖️ نظرتي مقابل نظرة الفريق'}</strong>
-          <span class="badge">Self vs Team</span>
+          <strong style="color:#EDD07A;">${isEn ? 'Self vs Team Perception' : 'نظرتي مقابل نظرة الفريق'}</strong>
+          <span class="badge">${isEn ? 'Self vs Team' : 'نظرتي مقابل الفريق'}</span>
         </div>
         <div style="font-weight:800;font-size:0.84rem;color:#FFFDF5;margin-bottom:4px;">${esc(selfVsTeam.headlineAr)}</div>
         <p class="muted" style="font-size:0.75rem;margin:0 0 8px;">${esc(selfVsTeam.summaryAr)}</p>
         <div class="grid-2" style="gap:6px;margin-bottom:8px;">
           <div class="scout-stat-chip">
             <span class="muted" style="font-size:0.7rem;">${isEn ? 'Self Rating' : 'تقييمك الذاتي'}</span>
-            <strong style="color:#EDD07A;font-size:0.98rem;">${selfVsTeam.selfOvr}</strong>
+            <strong style="color:#EDD07A;font-size:0.98rem;font-variant-numeric:tabular-nums;">${selfVsTeam.selfOvr}</strong>
           </div>
           <div class="scout-stat-chip">
             <span class="muted" style="font-size:0.7rem;">${isEn ? 'Team Perception' : 'انطباع الفريق'}</span>
-            <strong style="color:#93C5FD;font-size:0.98rem;">${selfVsTeam.teamPerceptionScore !== null ? selfVsTeam.teamPerceptionScore : '—'}</strong>
+            <strong style="color:#93C5FD;font-size:0.98rem;font-variant-numeric:tabular-nums;">${selfVsTeam.teamPerceptionScore !== null ? selfVsTeam.teamPerceptionScore : '—'}</strong>
           </div>
         </div>
-        <div style="font-size:0.74rem;color:#D1FAE5;">💡 ${esc(selfVsTeam.respectfulTipAr)}</div>
+        <div style="font-size:0.74rem;color:#D1FAE5;">${esc(selfVsTeam.respectfulTipAr)}</div>
       </div>
 
       <!-- 3. Duo Chemistry -->
       <div class="item-box social-dna-panel" style="grid-column:1 / -1;">
         <div class="row between" style="gap:8px;margin-bottom:8px;">
           <div>
-            <strong style="color:#EDD07A;">${isEn ? '🤝 On-Pitch Duo Chemistry' : '🤝 كيمياء الثنائي داخل الملعب (Duo Chemistry)'}</strong>
+            <strong style="color:#EDD07A;">${isEn ? 'On-Pitch Duo Chemistry' : 'كيمياء الثنائي داخل الملعب'}</strong>
             <div class="muted" style="font-size:0.73rem;">${isEn ? 'Find the teammate whose 6v6 tactical style complements yours best' : 'اكتشف أكثر زميل يكمل أسلوبك التكتيكي في 6v6'}</div>
           </div>
           ${
@@ -1133,7 +1133,7 @@ export function renderSocialDnaHub(container: HTMLElement | null, input: SocialH
               <div class="row" style="gap:9px;">
                 <span style="font-size:1.45rem;">${esc(duo.emoji)}</span>
                 <div>
-                  <div style="font-weight:900;color:#EDD07A;font-size:0.92rem;">${esc(isEn ? duo.duoTitleEn : duo.duoTitleAr)} ${isEn ? '' : `<span style="font-size:0.72rem;opacity:0.85;">(${esc(duo.duoTitleEn)})</span>`}</div>
+                  <div style="font-weight:900;color:#EDD07A;font-size:0.92rem;">${esc(isEn ? duo.duoTitleEn : duo.duoTitleAr)}</div>
                   <div class="muted" style="font-size:0.74rem;">${esc(p.name)} (${esc(p.position6v6)}) + ${esc(mate.name)} (${esc(mate.position6v6)})</div>
                 </div>
               </div>
@@ -1192,32 +1192,32 @@ export function buildHeadToHead6AxisHtml(
   const duo = computeDuoChemistry(playerA, playerB, lang);
 
   return `
-    <div class="item-box" dir="${dirOf(lang)}" style="margin:8px 0 0;border-color:rgba(216,178,86,0.3);">
-      <div class="row between" style="margin-bottom:8px;">
-        <strong style="color:#EDD07A;font-size:0.84rem;">${isEn ? '⚔️ Tactical Comparison (6 Core 6v6 Axes)' : '⚔️ مقارنة تكتيكية (6 محاور حقيقية في 6v6)'}</strong>
-        <span class="badge">${esc(duo.emoji)} ${isEn ? `Duo Chemistry: ${duo.score}%` : `كيمياء الثنائي: ${duo.score}%`}</span>
+    <div class="item-box h2h-box-l2" dir="${dirOf(lang)}" style="margin:8px 0 0;background:var(--surface-2);border:none;border-radius:12px;padding:12px 14px;">
+      <div class="row between" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+        <strong style="color:#EDD07A;font-size:0.84rem;display:inline-flex;align-items:center;gap:6px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:#E5C158;flex-shrink:0;"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M9.5 17.5 21 6V3h-3L6.5 14.5"/><path d="M11 19l-6-6"/><path d="M8 16l-4 4"/><path d="M5 21l-2-2"/></svg><span>${isEn ? 'Tactical Comparison (6 Core 6v6 Axes)' : 'مقارنة تكتيكية (6 محاور حقيقية في 6v6)'}</span></strong>
+        <span class="badge" style="display:inline-flex;align-items:center;gap:5px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:#E5C158;"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>${isEn ? 'Duo Chemistry:' : 'كيمياء الثنائي:'} <strong dir="ltr" style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;">${duo.score}%</strong></span></span>
       </div>
       <div class="h2h-axes-list">
         ${res.axes
           .map(
             (ax) => `
           <div class="h2h-axis-row">
-            <span class="h2h-val ${ax.edge === 'A' ? 'lead' : ''}">${ax.valA}</span>
+            <span class="h2h-val ${ax.edge === 'A' ? 'lead' : ''}" dir="ltr" style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;">${ax.valA}</span>
             <div class="h2h-bar-center">
-              <div class="h2h-lbl">${esc(isEn ? ax.labelEn : ax.labelAr)} ${isEn ? '' : `<span class="muted" style="font-size:0.66rem;">${esc(ax.labelEn)}</span>`}</div>
+              <div class="h2h-lbl">${esc(isEn ? ax.labelEn : ax.labelAr)}</div>
               <div class="h2h-split-track">
                 <div class="h2h-fill-a" style="width:${Math.round((ax.valA / (ax.valA + ax.valB)) * 100)}%;"></div>
                 <div class="h2h-fill-b" style="width:${Math.round((ax.valB / (ax.valA + ax.valB)) * 100)}%;"></div>
               </div>
             </div>
-            <span class="h2h-val ${ax.edge === 'B' ? 'lead-b' : ''}">${ax.valB}</span>
+            <span class="h2h-val ${ax.edge === 'B' ? 'lead-b' : ''}" dir="ltr" style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;">${ax.valB}</span>
           </div>
         `
           )
           .join('')}
       </div>
-      <div class="muted" style="margin-top:8px;font-size:0.74rem;color:#E5E7EB;">🧭 ${esc(res.summaryAr)}</div>
-      <div class="muted" style="margin-top:4px;font-size:0.72rem;color:#FDE68A;">🤝 ${isEn ? 'As a duo:' : 'كثنائي معاً:'} <strong>${esc(isEn ? duo.duoTitleEn : duo.duoTitleAr)}</strong> — ${esc(duo.whyItWorksAr)}</div>
+      <div class="muted" style="margin-top:10px;font-size:0.75rem;color:#E5E7EB;display:flex;align-items:flex-start;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:#E5C158;flex-shrink:0;margin-top:1px;"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"/></svg><span>${esc(res.summaryAr)}</span></div>
+      <div class="muted" style="margin-top:6px;font-size:0.74rem;color:#FDE68A;display:flex;align-items:flex-start;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:#E5C158;flex-shrink:0;margin-top:1px;"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>${isEn ? 'As a duo:' : 'كثنائي معاً:'} <strong>${esc(isEn ? duo.duoTitleEn : duo.duoTitleAr)}</strong> — ${esc(duo.whyItWorksAr)}</span></div>
     </div>
   `;
 }

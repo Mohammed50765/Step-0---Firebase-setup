@@ -463,23 +463,28 @@ export function placeZoneLabelY(
   svgH = 520
 ): number {
   const chalkLines = [18, 82, svgH / 2, svgH - 82, svgH - 18];
-  const candidates = [cy + r + 13, cy - r - 7, cy + r + 24, cy - r - 18];
+  const candidates = [
+    cy + Math.max(r + 14, 26),
+    cy - Math.max(r + 10, 26),
+    cy + Math.max(r + 24, 42),
+    cy - Math.max(r + 26, 62),
+  ];
 
   let bestY = candidates[0];
   let bestScore = Infinity;
 
   for (let i = 0; i < candidates.length; i++) {
     const y = candidates[i];
-    let score = i * 6;
+    let score = i * 5;
     if (y < 28 || y > svgH - 22) score += 250;
 
     for (const lineY of chalkLines) {
       const distLine = Math.abs(y - 3 - lineY);
-      if (distLine < 11) score += (11 - distLine) * 24;
+      if (distLine < 11) score += (11 - distLine) * 26;
     }
     for (const obs of obstaclesSvg) {
       const d = Math.hypot(obs.x - cx, obs.y - (y - 3));
-      if (d < 22) score += (22 - d) * 10;
+      if (d < 26) score += (26 - d) * 14;
     }
 
     if (score < bestScore) {

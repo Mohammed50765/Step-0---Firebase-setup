@@ -282,9 +282,9 @@ function renderIdentityDetails(
         </div>
       </div>
       <div class="tac-id-phase-bar" role="group" aria-label="${lang === 'en' ? 'Play Identity Phase Animation' : 'تشغيل مراحل الهوية على الملعب'}">
-        <button type="button" class="tac-id-phase-btn${activePhase === 'attack' ? ' active' : ''}" data-play-identity-id="${esc(identity.identityId)}" data-play-identity-phase="attack">⚡ ${esc(tCoach('phaseAttack', lang))}</button>
-        <button type="button" class="tac-id-phase-btn${activePhase === 'defend' ? ' active' : ''}" data-play-identity-id="${esc(identity.identityId)}" data-play-identity-phase="defend">🛡️ ${esc(tCoach('phaseDefend', lang))}</button>
-        <button type="button" class="tac-id-phase-btn${activePhase === 'transition' ? ' active' : ''}" data-play-identity-id="${esc(identity.identityId)}" data-play-identity-phase="transition">🔥 ${esc(tCoach('phaseTransition', lang))}</button>
+        <button type="button" class="tac-id-phase-btn${activePhase === 'attack' ? ' active' : ''}" data-play-identity-id="${esc(identity.identityId)}" data-play-identity-phase="attack">${esc(tCoach('phaseAttack', lang))}</button>
+        <button type="button" class="tac-id-phase-btn${activePhase === 'defend' ? ' active' : ''}" data-play-identity-id="${esc(identity.identityId)}" data-play-identity-phase="defend">${esc(tCoach('phaseDefend', lang))}</button>
+        <button type="button" class="tac-id-phase-btn${activePhase === 'transition' ? ' active' : ''}" data-play-identity-id="${esc(identity.identityId)}" data-play-identity-phase="transition">${esc(tCoach('phaseTransition', lang))}</button>
       </div>
       <div class="tac-id-detail-tabs" role="tablist" aria-label="${lang === 'en' ? 'Tactical Identity Sections' : 'أقسام الهوية التكتيكية'}">
         ${tabs
@@ -429,8 +429,8 @@ export function renderCoachIdentityHubHtml(state: CoachHubRenderState): string {
         ${renderLangToggle(lang)}
       </div>
       <div class="tac-coach-route-switch" role="tablist" aria-label="${esc(tCoach('hubTitle', lang))}">
-        <button type="button" class="tac-coach-route-btn${route === 'formation' ? ' active' : ''}" data-coach-route="formation" role="tab" aria-selected="${route === 'formation'}">🧩 ${esc(tCoach('routeFormationFirst', lang))}</button>
-        <button type="button" class="tac-coach-route-btn${route === 'coach' ? ' active' : ''}" data-coach-route="coach" role="tab" aria-selected="${route === 'coach'}">🎓 ${esc(tCoach('routeCoachFirst', lang))} (10)</button>
+        <button type="button" class="tac-coach-route-btn${route === 'formation' ? ' active' : ''}" data-coach-route="formation" role="tab" aria-selected="${route === 'formation'}">${esc(tCoach('routeFormationFirst', lang))}</button>
+        <button type="button" class="tac-coach-route-btn${route === 'coach' ? ' active' : ''}" data-coach-route="coach" role="tab" aria-selected="${route === 'coach'}">${esc(tCoach('routeCoachFirst', lang))} (10)</button>
       </div>
       ${routeContentHtml}
       ${
@@ -468,9 +468,9 @@ export function renderActiveIdentityBannerHtml(
       </div>
       <div class="tac-id-banner-controls">
         <div class="tac-id-banner-phases" role="group">
-          <button type="button" class="tac-id-mini-phase${activePhase === 'attack' ? ' active' : ''}" data-play-identity-id="${esc(identity.identityId)}" data-play-identity-phase="attack">⚡ ${esc(tCoach('phaseAttack', lang))}</button>
-          <button type="button" class="tac-id-mini-phase${activePhase === 'defend' ? ' active' : ''}" data-play-identity-id="${esc(identity.identityId)}" data-play-identity-phase="defend">🛡️ ${esc(tCoach('phaseDefend', lang))}</button>
-          <button type="button" class="tac-id-mini-phase${activePhase === 'transition' ? ' active' : ''}" data-play-identity-id="${esc(identity.identityId)}" data-play-identity-phase="transition">🔥 ${esc(tCoach('phaseTransition', lang))}</button>
+          <button type="button" class="tac-id-mini-phase${activePhase === 'attack' ? ' active' : ''}" data-play-identity-id="${esc(identity.identityId)}" data-play-identity-phase="attack">${esc(tCoach('phaseAttack', lang))}</button>
+          <button type="button" class="tac-id-mini-phase${activePhase === 'defend' ? ' active' : ''}" data-play-identity-id="${esc(identity.identityId)}" data-play-identity-phase="defend">${esc(tCoach('phaseDefend', lang))}</button>
+          <button type="button" class="tac-id-mini-phase${activePhase === 'transition' ? ' active' : ''}" data-play-identity-id="${esc(identity.identityId)}" data-play-identity-phase="transition">${esc(tCoach('phaseTransition', lang))}</button>
         </div>
         <div class="tac-id-banner-right">
           ${renderLangToggle(lang, true)}
@@ -552,7 +552,7 @@ export function renderProCoachIdentityPanelHtml(state: CoachHubRenderState): str
   return `
     <div class="tac-pro-coach-wrap" dir="${dir}">
       <div class="tac-coach-hub-top" style="margin-bottom:6px;">
-        <span class="tac-id-step-label" style="margin:0;">🎓 ${esc(tCoach('hubTitle', lang))}</span>
+        <span class="tac-id-step-label" style="margin:0;">${esc(tCoach('hubTitle', lang))}</span>
         ${renderLangToggle(lang, true)}
       </div>
       <div class="tac-coach-route-switch" style="margin-bottom:8px;">
@@ -568,9 +568,9 @@ export function renderProCoachIdentityPanelHtml(state: CoachHubRenderState): str
             <button type="button" class="tac-id-clear-btn" data-clear-identity="1">${lang === 'en' ? 'Reset' : 'إلغاء'}</button>
           </div>
           <div class="tac-id-banner-phases">
-            <button type="button" class="tac-id-mini-phase${activePhase === 'attack' ? ' active' : ''}" data-play-identity-id="${esc(activeIdentity.identityId)}" data-play-identity-phase="attack">⚡ ${esc(tCoach('phaseAttack', lang))}</button>
-            <button type="button" class="tac-id-mini-phase${activePhase === 'defend' ? ' active' : ''}" data-play-identity-id="${esc(activeIdentity.identityId)}" data-play-identity-phase="defend">🛡️ ${esc(tCoach('phaseDefend', lang))}</button>
-            <button type="button" class="tac-id-mini-phase${activePhase === 'transition' ? ' active' : ''}" data-play-identity-id="${esc(activeIdentity.identityId)}" data-play-identity-phase="transition">🔥 ${esc(tCoach('phaseTransition', lang))}</button>
+            <button type="button" class="tac-id-mini-phase${activePhase === 'attack' ? ' active' : ''}" data-play-identity-id="${esc(activeIdentity.identityId)}" data-play-identity-phase="attack">${esc(tCoach('phaseAttack', lang))}</button>
+            <button type="button" class="tac-id-mini-phase${activePhase === 'defend' ? ' active' : ''}" data-play-identity-id="${esc(activeIdentity.identityId)}" data-play-identity-phase="defend">${esc(tCoach('phaseDefend', lang))}</button>
+            <button type="button" class="tac-id-mini-phase${activePhase === 'transition' ? ' active' : ''}" data-play-identity-id="${esc(activeIdentity.identityId)}" data-play-identity-phase="transition">${esc(tCoach('phaseTransition', lang))}</button>
           </div>
         </div>`
           : ''
@@ -596,7 +596,7 @@ export function renderIdentitySpotlightExtensionHtml(
   return `
     <div class="tac-id-spotlight-ext" dir="${dir}">
       <div class="tac-id-spotlight-ext-head">
-        <span>🎓 ${esc(pickLoc(coach.displayName, lang))} • ${esc(pickLoc(identity.variationName, lang))}</span>
+        <span>${esc(pickLoc(coach.displayName, lang))} • ${esc(pickLoc(identity.variationName, lang))}</span>
         <span class="tac-id-slot-code" dir="ltr">${esc(inst.slotId)} · ${esc(inst.roleId)}</span>
       </div>
       <div class="tac-id-spotlight-profile">${esc(tCoach('lblBehaviorProfile', lang))}: <strong>${esc(pickLoc(inst.behaviorProfile, lang))}</strong></div>

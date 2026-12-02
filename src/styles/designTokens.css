@@ -5,22 +5,33 @@
    ========================================================================== */
 
 :root {
-  /* Official Maydan Obsidian Palette */
-  --obs-matte: #090A0C;
-  --obs-slate: #121418;
-  --obs-raised: #191C22;
-  --obs-elevated: #20242C;
+  /* Phase A/B Official Surface Ladder (Root Canvas L0 -> Surface L1 -> Surface L2) */
+  --surface-0: #070709;
+  --surface-1: #101216;
+  --surface-2: #161920;
+  --surface-3: #1E222C;
+  --line-surface-1: rgba(255, 255, 255, 0.08);
+  --line-surface-2: rgba(255, 255, 255, 0.03);
+
+  /* Legacy Obsidian aliases mapped directly onto the Surface Ladder */
+  --obs-matte: var(--surface-0);
+  --obs-slate: var(--surface-1);
+  --obs-raised: var(--surface-2);
+  --obs-elevated: var(--surface-3);
 
   --gold-champagne: #D4AF37;
   --gold-highlight: #F2D675;
   --gold-muted: rgba(212, 175, 55, 0.14);
   --gold-hairline: rgba(212, 175, 55, 0.28);
   --gold-edge-hi: rgba(242, 214, 117, 0.42);
+  --icon-gold: #E5C158;
+  --icon-slate: #A8B2C1;
 
-  --ink-primary: #F3F4F6;
-  --ink-secondary: #C7CDD6;
-  --ink-instrument: #9AA1AD;
-  --ink-dim: #6E7685;
+  /* Stadium-Readable Typography Contrast */
+  --ink-primary: #F8FAFC;
+  --ink-secondary: #B8C2D1;
+  --ink-instrument: #94A3B8;
+  --ink-dim: #94A3B8;
 
   /* Semantic Status (preserved high-contrast under night stadium floodlights) */
   --status-ok: #22C55E;
@@ -34,9 +45,9 @@
   --status-danger-border: rgba(244, 63, 94, 0.36);
 
   /* Surface Hairlines & Depth */
-  --line-top-highlight: rgba(243, 244, 246, 0.08);
-  --line-subtle: rgba(243, 244, 246, 0.075);
-  --line-strong: rgba(243, 244, 246, 0.15);
+  --line-top-highlight: rgba(255, 255, 255, 0.06);
+  --line-subtle: var(--line-surface-1);
+  --line-strong: rgba(255, 255, 255, 0.12);
 
   /* Precision Geometry & Spacing Scale */
   --radius-xs: 6px;
@@ -49,36 +60,41 @@
   --space-4: 16px;
   --space-5: 20px;
 
-  /* Motion Timing (Swiss mechanical crispness <= 240ms) */
+  /* Micro-Motion Tokens (Phase A) */
   --ease-detent: cubic-bezier(0.22, 1, 0.36, 1);
-  --dur-fast: 140ms;
-  --dur-base: 200ms;
-  --dur-max: 240ms;
+  --dur-fast: 110ms;
+  --dur-tab: 180ms;
+  --dur-base: 180ms;
+  --dur-max: 220ms;
+  --motion-tab: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-press: 110ms ease;
 
-  /* Map Legacy App Custom Properties cleanly onto Obsidian System */
+  /* Map Legacy App Custom Properties cleanly onto Phase A Surface Ladder */
   --primary: var(--gold-champagne);
   --secondary: #B89428;
   --gold-soft: var(--gold-muted);
   --gold-border: var(--gold-hairline);
-  --bg: var(--obs-matte);
-  --card: var(--obs-slate);
-  --card-inner: #0D0F13;
-  --border: rgba(243, 244, 246, 0.09);
-  --border-subtle: var(--line-subtle);
+  --bg: var(--surface-0);
+  --card: var(--surface-1);
+  --card-inner: var(--surface-2);
+  --border: var(--line-surface-1);
+  --border-subtle: var(--line-surface-1);
   --text: var(--ink-primary);
   --muted: var(--ink-instrument);
 }
 
 /* Subtle Matte Industrial Micro-Grid Canvas (lightweight CSS only, no heavy overlays) */
 body {
-  background-color: var(--obs-matte);
+  background-color: var(--surface-0);
   background-image:
-    radial-gradient(ellipse 75% 40% at 50% 0%, rgba(212, 175, 55, 0.055), transparent 68%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
-  background-size: 100% 100%, 36px 36px, 36px 36px;
+    radial-gradient(ellipse 75% 40% at 50% 0%, rgba(212, 175, 55, 0.045), transparent 68%);
+  background-size: 100% 100%;
   background-attachment: scroll;
   color: var(--ink-primary);
+}
+
+.muted {
+  color: var(--ink-instrument);
 }
 
 /* Tabular Figures for all clocks, scores, KPIs, jersey numbers, and counts */
@@ -95,30 +111,29 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Refined Surface Depth: Clean Hairline Top Bevel, Restraint over Neon/Glass */
+/* Surface 1 (Main Cards): #0F1217 with single hairline 1px solid rgba(255,255,255,0.06) */
 .card {
-  background: var(--obs-slate);
-  border: 1px solid var(--line-subtle);
-  border-top-color: var(--line-top-highlight);
+  background: var(--surface-1);
+  border: 1px solid var(--line-surface-1);
   border-radius: var(--radius-lg);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.32);
 }
 
+/* Surface 2 (Nested Items Inside Cards): #161A22 with whisper border to eliminate box-in-box clutter */
 .item-box {
-  background: var(--obs-raised);
-  border: 1px solid var(--line-subtle);
-  border-top-color: rgba(243, 244, 246, 0.06);
+  background: var(--surface-2);
+  border: 1px solid var(--line-surface-2);
   border-radius: var(--radius-md);
 }
 
 /* Restrained, Tactile Buttons & Crisp Keyboard Focus Rings */
 button {
-  background: var(--obs-raised);
+  background: var(--surface-2);
   color: var(--ink-primary);
-  border: 1px solid var(--line-subtle);
+  border: 1px solid var(--line-surface-1);
   border-radius: var(--radius-md);
   transition:
-    transform var(--dur-fast) var(--ease-detent),
+    transform var(--motion-press),
     background-color var(--dur-base) var(--ease-detent),
     border-color var(--dur-base) var(--ease-detent),
     color var(--dur-base) var(--ease-detent);
@@ -126,6 +141,13 @@ button {
 
 button:hover:not(:disabled) {
   border-color: var(--line-strong);
+}
+
+button:active:not(:disabled),
+.btn-primary:active:not(:disabled),
+.sheet-item:active {
+  transform: scale(0.97);
+  transition: transform var(--motion-press);
 }
 
 button:focus-visible,
@@ -2908,29 +2930,30 @@ body.data-saver .logout-confirm-box {
 
 .h2h-val {
   text-align: center;
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   font-weight: 800;
-  color: #A1A1AA;
+  color: #CBD5E1;
   font-variant-numeric: tabular-nums;
 }
 
 .h2h-val.lead {
-  color: #EDD07A;
+  color: #F5E2A3;
   font-weight: 900;
 }
 
 .h2h-val.lead-b {
-  color: #E2E8F0;
+  color: #F8FAFC;
   font-weight: 900;
 }
 
 .h2h-lbl {
-  font-size: 0.73rem;
-  font-weight: 700;
-  color: #F3F4F6;
-  margin-bottom: 3px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #F8FAFC;
+  margin-bottom: 4px;
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
+  text-align: center;
 }
 
 .h2h-split-track {
@@ -3102,4 +3125,1209 @@ body.data-saver .logout-confirm-box {
 
 .advanced-card-editor-summary::-webkit-details-marker {
   display: none;
+}
+
+/* ==========================================================================
+   PHASE A: SURFACE LADDER REFINEMENT, LINEAR SVG ICONS, HEADER DIET & TACTICS RESCUE
+   ========================================================================== */
+
+/* Eliminate box-inside-box borders on Surface 2 nested elements inside cards */
+.cmd-shell-card {
+  background: var(--surface-1);
+  border: 1px solid var(--line-surface-1);
+}
+
+.cmd-match-banner,
+.hex-att-panel,
+.cmd-kpi-cell,
+.layer-tile,
+.live-hud-strip,
+.tac-options-drawer,
+.tac-lab-launch-btn {
+  background: var(--surface-2);
+  border: 1px solid var(--line-surface-2);
+}
+
+.tac-side-accordion,
+.tac-mp-bar,
+.sheet-box {
+  background: var(--surface-1);
+  border: 1px solid var(--line-surface-1);
+}
+
+.cmd-meta-line,
+.hex-att-kicker,
+.hex-att-sub,
+.cmd-kpi-lbl,
+.layer-sub {
+  color: var(--ink-secondary);
+}
+
+/* Tab Transition Micro-Motion (180ms cubic-bezier(0.22, 1, 0.36, 1)) */
+.tab-panel:not(.hidden) {
+  animation: tabReveal var(--motion-tab);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-panel:not(.hidden) {
+    animation: none !important;
+  }
+  button,
+  button:active:not(:disabled),
+  .btn-primary:active:not(:disabled),
+  .sheet-item:active {
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/* Unified Monochrome Linear SVG Icon System */
+.line-icon-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.line-icon {
+  display: block;
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+.line-icon--sm {
+  width: 16px;
+  height: 16px;
+}
+
+.line-icon--md {
+  width: 18px;
+  height: 18px;
+}
+
+.line-icon--gold {
+  color: var(--icon-gold);
+}
+
+.line-icon--slate {
+  color: var(--icon-slate);
+}
+
+.line-icon--ok {
+  color: #4ADE80;
+}
+
+.line-icon--danger {
+  color: #F87171;
+}
+
+.heading-with-icon,
+.btn-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.btn-with-icon {
+  justify-content: center;
+}
+
+/* Compact Single-Row Header Diet (<= 640px: min-height 52px, padding 6px 12px, 40px touch targets) */
+header,
+#appShell > header {
+  background: var(--surface-0);
+  border-bottom: 1px solid var(--line-surface-1);
+}
+
+header .hdr-actions-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+header,
+#appShell > header {
+  padding-inline: 12px !important;
+}
+
+header > .row {
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
+  align-items: center;
+}
+
+.hdr-brand-cluster {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  overflow: hidden;
+}
+
+#hdrSyncPill,
+#btnNotifBell,
+#btnMoreMenu {
+  min-height: 40px;
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+}
+
+#btnMoreMenu {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  padding: 0 10px !important;
+}
+
+#btnMoreMenu .hdr-btn-txt {
+  display: inline !important;
+  white-space: nowrap !important;
+}
+
+@media (max-width: 640px) {
+  header,
+  #appShell > header {
+    min-height: 52px;
+    padding: 6px 12px !important;
+  }
+
+  header > .row {
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+    align-items: center;
+  }
+
+  .hdr-brand-cluster {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    overflow: hidden;
+  }
+
+  header .hdr-actions-bar {
+    width: auto !important;
+    flex-wrap: nowrap !important;
+    justify-content: flex-end;
+    gap: 5px !important;
+    flex-shrink: 0 !important;
+  }
+
+  #hdrSyncPill {
+    min-height: 40px;
+    padding: 4px 8px;
+    font-size: 0.66rem;
+    max-width: 108px;
+    overflow: hidden;
+  }
+
+  #hdrSyncPillText {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #btnNotifBell {
+    min-height: 40px;
+    min-width: 40px;
+    padding: 0 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+  }
+
+  #btnNotifBell .hdr-btn-txt {
+    display: none;
+  }
+
+  #btnMoreMenu {
+    min-height: 40px;
+    padding: 0 9px !important;
+    font-size: 0.74rem;
+    gap: 4px !important;
+  }
+
+  #btnMoreMenu .hdr-btn-txt {
+    display: inline !important;
+  }
+}
+
+/* More Sheet Quick Utility Row (Hosts moved Language, Invite, Google Sync & Logout controls with preserved IDs) */
+.more-sheet-quick-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line-surface-1);
+}
+
+.more-sheet-quick-row > button {
+  min-height: 44px;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: var(--radius-md);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.more-sheet-quick-row > #hdrGoogleSyncBtn,
+.more-sheet-quick-row > #btnLogout {
+  grid-column: 1 / -1;
+}
+
+/* Slim Dismissible Demo Banner (Strictly inside "بطاقتي" / #tab-fifa) */
+.demo-notice-banner.demo-notice-banner--slim {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  border: 1px solid rgba(229, 193, 88, 0.28);
+  color: var(--ink-secondary);
+  font-size: 0.74rem;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.demo-notice-banner--slim .demo-banner-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.35;
+}
+
+.demo-notice-banner--slim .demo-banner-copy strong {
+  color: var(--ink-primary);
+}
+
+.demo-notice-banner--slim .demo-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.demo-banner-dismiss-btn {
+  min-width: 34px;
+  min-height: 34px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--line-surface-1);
+  color: var(--ink-secondary);
+  font-size: 1rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.demo-banner-dismiss-btn:hover {
+  color: var(--ink-primary);
+  border-color: var(--line-strong);
+}
+
+/* Tactics Screen Rescue: Compact 2-Row Top Controls + Unified 48px Publish CTA */
+.tac-top-row-primary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.tac-top-row-primary .tac-formation-select {
+  min-height: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  border: 1px solid rgba(229, 193, 88, 0.36);
+  color: var(--ink-primary);
+  box-shadow: none;
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 0 10px;
+}
+
+.tac-top-row-primary .tac-fs-trigger,
+.tac-top-row-primary .tac-options-trigger {
+  min-height: 40px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  border: 1px solid var(--line-surface-1);
+  color: var(--ink-primary);
+  font-size: 0.74rem;
+  font-weight: 800;
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.tac-top-row-primary .tac-fs-trigger svg,
+.tac-top-row-primary .tac-options-trigger svg {
+  color: var(--icon-gold);
+}
+
+.tac-phase-bar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 2px 0 6px;
+  margin-bottom: 4px;
+}
+
+.tac-phase-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.tac-phase-btn {
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  border: 1px solid var(--line-surface-1);
+  color: var(--ink-secondary);
+}
+
+.tac-phase-btn.active {
+  background: rgba(212, 175, 55, 0.14);
+  border: 1px solid rgba(229, 193, 88, 0.55);
+  color: var(--gold-highlight);
+  box-shadow: none;
+}
+
+/* Sub-Pitch View Mode + X-Ray Bar (Keeps all 4 view modes & X-Ray 1-tap accessible without pushing pitch below fold) */
+.tac-subpitch-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tac-subpitch-bar .tac-view-box {
+  flex: 1 1 auto;
+  background: var(--surface-1);
+  border: 1px solid var(--line-surface-1);
+  border-radius: var(--radius-md);
+  padding: 3px;
+}
+
+.tac-subpitch-bar .tac-xray-btn {
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  border: 1px solid var(--line-surface-1);
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tac-subpitch-bar .tac-xray-btn.active {
+  background: rgba(212, 175, 55, 0.16);
+  border-color: rgba(229, 193, 88, 0.6);
+  color: var(--gold-highlight);
+}
+
+/* Single Unified 48px Primary Publish CTA */
+#btnPublishLineupTeam.tac-publish-primary-btn {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 48px;
+  height: 48px;
+  font-size: 0.88rem;
+  font-weight: 900;
+  border-radius: var(--radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+#btnPublishLineupTeam.tac-publish-primary-btn.is-published-flash {
+  background: linear-gradient(180deg, #4ADE80 0%, #22C55E 100%);
+  color: #07080A;
+  border-color: rgba(74, 222, 128, 0.7);
+}
+
+/* ==========================================================================
+   PHASE B — 10/10 UI/UX UPGRADE («بطاقتي», «المباراة», «الإحصائيات»)
+   ========================================================================== */
+
+/* 1. Crystal Shield Name Row Safe Clearance (prevents pencil overlap with slanted frame lines) */
+#fifaShieldOuter .shield-inner {
+  z-index: 7;
+}
+
+#fifaShieldOuter .shield-nameplate {
+  margin-top: 4px;
+  padding: 7px 16px 8px;
+  background: linear-gradient(180deg, rgba(7, 8, 10, 0.96) 0%, rgba(10, 12, 16, 0.98) 100%);
+  border: 1px solid rgba(229, 193, 88, 0.18);
+  border-radius: 12px;
+  position: relative;
+  z-index: 2;
+}
+
+.shield-name-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  padding-inline: 10px;
+  margin-inline: auto;
+}
+
+.shield-name-edit-btn {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  margin-inline-start: 2px;
+  background: rgba(7, 8, 10, 0.84);
+  border: 1px solid rgba(229, 193, 88, 0.48);
+  color: var(--icon-gold);
+}
+
+/* 2. Primary 48px "Create Your Card Now" CTA below Crystal Shield (Local/Demo Mode) */
+#btnCreateMyCardNow.fifa-create-cta {
+  width: 100%;
+  max-width: 348px;
+  min-height: 48px;
+  height: 48px;
+  margin-top: 10px;
+  padding: 0 18px;
+  border-radius: var(--radius-md);
+  font-size: 0.92rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  letter-spacing: 0.01em;
+}
+
+/* 3. Segmented Control Sub-Tabs in «بطاقتي» (44px height, 3 equal buttons, 180ms transition) */
+.fifa-subtabs-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  min-height: 44px;
+  margin: 12px 0;
+  background: var(--surface-1);
+  border: 1px solid var(--line-surface-1);
+  border-radius: var(--radius-md);
+}
+
+.fifa-subtab-btn {
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 180ms var(--ease-ui), color 180ms var(--ease-ui), border-color 180ms var(--ease-ui);
+}
+
+.fifa-subtab-btn:hover {
+  color: var(--ink-primary);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.fifa-subtab-btn.active {
+  background: rgba(212, 175, 55, 0.16);
+  border-color: rgba(229, 193, 88, 0.54);
+  color: var(--gold-highlight);
+}
+
+@keyframes fifaSubtabFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-fifa-panel].is-subtab-hidden {
+  display: none !important;
+}
+
+[data-fifa-panel].is-subtab-entering {
+  animation: fifaSubtabFadeIn 180ms var(--ease-ui) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fifa-subtab-btn {
+    transition: none;
+  }
+  [data-fifa-panel].is-subtab-entering {
+    animation: none;
+  }
+}
+
+/* 4. Linear Gold PlayStyles Pills (Monochrome SVG + balanced alignment) */
+#fifaBadges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.dna-playstyles-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ps-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 10px;
+  margin: 0;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.15;
+  background: rgba(22, 26, 34, 0.88);
+  border: 1px solid rgba(229, 193, 88, 0.28);
+  color: #E5E7EB;
+  white-space: nowrap;
+}
+
+.ps-pill.plus {
+  background: rgba(212, 175, 55, 0.14);
+  border-color: rgba(229, 193, 88, 0.56);
+  color: #F5E2A3;
+}
+
+.ps-pill .line-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  color: var(--icon-gold);
+}
+
+/* 5. Live Match Precision Grid & Anti-Mis-Tap Score HUD */
+#tab-live > .card {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-surface-1);
+}
+
+#tab-live .live-hud-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-surface-1);
+  border-radius: var(--radius-md);
+}
+
+#tab-live .live-hud-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line-surface-1);
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+#tab-live .live-timer-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#liveTimerDisplay {
+  font-size: 1.45rem !important;
+  font-weight: 900 !important;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}
+
+#tab-live .live-timer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#btnLiveStartPause,
+#btnLiveHalf,
+#btnLiveUndoEvent,
+#btnResetLive {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+}
+
+#tab-live .live-score-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: none;
+  border-radius: 12px;
+}
+
+#tab-live .live-score-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+#tab-live .live-score-stepper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+#tab-live .live-score-num {
+  font-size: 1.45rem;
+  font-weight: 900;
+  min-width: 30px;
+  text-align: center;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}
+
+#btnLiveOurMinus,
+#btnLiveOurPlus,
+#btnLiveOppMinus,
+#btnLiveOppPlus {
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 10px;
+  font-size: 1.15rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#tab-live .grid-5 {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+
+#tab-live .live-btn {
+  min-height: 68px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 12px;
+}
+
+#tab-live .live-btn .live-num {
+  font-size: 1.5rem !important;
+  font-weight: 900 !important;
+  line-height: 1.1;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}
+
+#tab-live .live-btn[data-live="turnovers"] {
+  grid-column: 1 / -1 !important;
+  flex-direction: row;
+  justify-content: center;
+  gap: 12px;
+}
+
+#btnTransferLive,
+#btnSubmitReport {
+  min-height: 48px !important;
+  height: 48px;
+  background: #FACC15 !important;
+  color: #090B0E !important;
+  font-weight: 700 !important;
+  font-size: 0.88rem;
+  border-radius: 12px;
+  border: 1px solid rgba(250, 204, 21, 0.75);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+#reportForm select,
+#reportForm input[type="text"],
+#reportForm input[type="number"] {
+  min-height: 44px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-surface-1);
+  border-radius: 10px;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+#reportForm .grid-3,
+#reportForm .grid-2 {
+  gap: 10px;
+}
+
+#teamReportsFeed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#teamReportsFeed .report-feed-item {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: none;
+  border-radius: 12px;
+}
+
+/* 6. Tabular Numerals Across All Timers, Scores, Ratings & Counters */
+#liveTimerDisplay,
+.live-score-num,
+.live-num,
+.ovr,
+.fifa-6stats,
+.shield-footer-num,
+.layer-val,
+#kpiWin,
+#kpiMatches,
+.h2h-val,
+.duo-score-badge,
+#threeWayTable,
+#statsMatchesList {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 7. Stats Tab — Balanced 2x2 KPI Cards, Comparison Radar, Three-Way Table & Recent Matches */
+#tab-stats > .card {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-surface-1);
+}
+
+#tab-stats > .grid-4.stats-kpi-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+
+#tab-stats > .grid-4 > .card.stats-kpi-card {
+  margin: 0;
+  padding: 14px 16px;
+  text-align: start;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 78px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-surface-1);
+  border-radius: 14px;
+}
+
+#tab-stats .stats-kpi-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#tab-stats .stats-kpi-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #94A3B8;
+  line-height: 1.25;
+}
+
+#tab-stats .stats-kpi-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+#kpiWin,
+#kpiMatches {
+  font-size: 1.45rem !important;
+  font-weight: 900;
+  line-height: 1.1;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}
+
+#kpiScorer,
+#kpiAssister {
+  font-size: 1.05rem !important;
+  font-weight: 800;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+#cmpP1,
+#cmpP2 {
+  min-height: 44px;
+  padding: 0 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-surface-1);
+  border-radius: 10px;
+  color: var(--ink-primary);
+  font-weight: 700;
+}
+
+#compareContextBox .cmp-ctx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+#tab-stats .h2h-axes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#tab-stats .h2h-axis-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 10px;
+}
+
+#tab-stats .h2h-val {
+  min-width: 28px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-align: center;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}
+
+#tab-stats .h2h-split-track {
+  height: 8px !important;
+  border-radius: 999px !important;
+  overflow: hidden;
+  display: flex;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+#peerRateForm select,
+#peerRateForm input,
+#peerRateForm button,
+#captainQuickRateForm select,
+#captainQuickRateForm input,
+#captainQuickRateForm button {
+  min-height: 44px;
+  border-radius: 10px;
+}
+
+#peerRateForm select,
+#peerRateForm input,
+#captainQuickRateForm select,
+#captainQuickRateForm input {
+  background: var(--surface-2);
+  border: 1px solid var(--line-surface-1);
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+#peerRateForm button[type="submit"] {
+  background: #FACC15 !important;
+  color: #090B0E !important;
+  font-weight: 700 !important;
+  padding: 0 16px;
+  border: 1px solid rgba(250, 204, 21, 0.75);
+}
+
+#threeWayTable {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#threeWayTable .item-box.three-way-row {
+  margin: 0;
+  padding: 12px 14px;
+  gap: 8px;
+  background: var(--surface-2);
+  border: none;
+  border-radius: 12px;
+  flex-wrap: wrap;
+}
+
+#threeWayTable .three-way-meta {
+  color: #A8B2C1;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+#statsMatchesList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#statsMatchesList .item-box.stats-match-row {
+  margin: 0 !important;
+  padding: 12px 14px;
+  gap: 8px;
+  background: var(--surface-2);
+  border: none;
+  border-radius: 12px;
+}
+
+#statsMatchesList .stats-match-badge {
+  min-width: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+/* ==========================================================================
+   8. Team Hub (#tab-team) — FotMob & Apple Fitness 10/10 Visual Polish
+   ========================================================================== */
+
+/* L0 / L1 Surface Hierarchy for Main Cards in #tab-team */
+#tab-team > .card,
+#tab-team .cmd-shell-card,
+#tab-team #nextActionCard.cmd-primary-action,
+#tab-team #teamCareerLeaderboardCard {
+  background: #101216;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+#tab-team #nextActionCard.cmd-primary-action {
+  background: linear-gradient(180deg, rgba(212, 175, 55, 0.08) 0%, #101216 100%);
+  border: 1px solid rgba(212, 175, 55, 0.24);
+}
+
+/* L2 Surface Hierarchy for Nested Items inside #tab-team (Zero Double Borders) */
+#tab-team .cmd-match-banner,
+#tab-team .hex-att-panel,
+#tab-team .cmd-kpi-cell,
+#tab-team .cmd-secondary-row,
+#tab-team .career-lb-row,
+#tab-team .team-member-card,
+#tab-team #teamPendingRequestsList .item-box {
+  background: #161920 !important;
+  border: none !important;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+/* Typography & Contrast Hierarchy inside #tab-team */
+#tab-team .cmd-team-title {
+  color: #F8FAFC;
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+
+#tab-team .cmd-meta-line,
+#tab-team .hex-att-kicker,
+#tab-team .hex-att-sub,
+#tab-team .cmd-kpi-lbl,
+#tab-team #teamHubSeasonBannerText,
+#tab-team #teamHubMatchMetaText,
+#tab-team #teamHubQuotaHint,
+#tab-team #teamListSummaryText,
+#tab-team #teamPendingBannerDesc,
+#tab-team .career-lb-sub {
+  color: #B8C2D1 !important;
+}
+
+#tab-team .hex-att-status,
+#tab-team .cmd-kpi-val,
+#tab-team #teamHubNextMatchTitle,
+#tab-team #nextActionTitle,
+#tab-team .career-lb-name {
+  color: #F8FAFC !important;
+}
+
+#tab-team #nextActionDesc {
+  color: #B8C2D1 !important;
+}
+
+/* Touch Targets >= 44px, Gap >= 8px, and 120ms Tactile Press Feedback */
+#tab-team #btnTeamHubInvite,
+#tab-team #btnOpenTeamSettings,
+#tab-team #btnTeamHubScheduleMatch,
+#tab-team #btnTeamHubManagePitch,
+#tab-team .cmd-attend-btn,
+#tab-team [data-quick-attend],
+#tab-team #btnNextActionCta,
+#tab-team #btnNextActionWa,
+#tab-team [data-sec-action-idx],
+#tab-team .cmd-quick-btn,
+#tab-team .career-lb-tab,
+#tab-team .career-lb-row,
+#tab-team .team-member-card-btn,
+#tab-team [data-preview-demo-player],
+#tab-team [data-team-approve],
+#tab-team [data-team-reject],
+#tab-team #btnTeamPendingWaNudge,
+#tab-team #btnTeamPendingRefresh {
+  min-height: 44px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition:
+    transform 120ms ease-out,
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+#tab-team .cmd-quick-btn,
+#tab-team .career-lb-row {
+  display: flex;
+  justify-content: flex-start;
+}
+
+#tab-team .team-member-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#tab-team #btnTeamHubInvite:active:not(:disabled),
+#tab-team #btnOpenTeamSettings:active:not(:disabled),
+#tab-team #btnTeamHubScheduleMatch:active:not(:disabled),
+#tab-team #btnTeamHubManagePitch:active:not(:disabled),
+#tab-team .cmd-attend-btn:active:not(:disabled),
+#tab-team [data-quick-attend]:active:not(:disabled),
+#tab-team #btnNextActionCta:active:not(:disabled),
+#tab-team #btnNextActionWa:active:not(:disabled),
+#tab-team [data-sec-action-idx]:active:not(:disabled),
+#tab-team .cmd-quick-btn:active:not(:disabled),
+#tab-team .career-lb-tab:active:not(:disabled),
+#tab-team .career-lb-row:active:not(:disabled),
+#tab-team .team-member-card-btn:active:not(:disabled),
+#tab-team [data-preview-demo-player]:active:not(:disabled),
+#tab-team [data-team-approve]:active:not(:disabled),
+#tab-team [data-team-reject]:active:not(:disabled),
+#tab-team #btnTeamPendingWaNudge:active:not(:disabled),
+#tab-team #btnTeamPendingRefresh:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #tab-team #btnTeamHubInvite,
+  #tab-team #btnOpenTeamSettings,
+  #tab-team #btnTeamHubScheduleMatch,
+  #tab-team #btnTeamHubManagePitch,
+  #tab-team .cmd-attend-btn,
+  #tab-team [data-quick-attend],
+  #tab-team #btnNextActionCta,
+  #tab-team #btnNextActionWa,
+  #tab-team [data-sec-action-idx],
+  #tab-team .cmd-quick-btn,
+  #tab-team .career-lb-tab,
+  #tab-team .career-lb-row,
+  #tab-team .team-member-card-btn,
+  #tab-team [data-preview-demo-player],
+  #tab-team [data-team-approve],
+  #tab-team [data-team-reject],
+  #tab-team #btnTeamPendingWaNudge,
+  #tab-team #btnTeamPendingRefresh {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+/* Tabular Numerals & LTR Numeric Isolation inside #tab-team */
+#tab-team .hex-att-fraction,
+#tab-team .hex-att-pct,
+#tab-team #hexAttFractionText,
+#tab-team #hexAttPctText,
+#tab-team #hexAttEdgesCountText,
+#tab-team .cmd-kpi-val,
+#tab-team .career-lb-rank,
+#tab-team .career-lb-stat,
+#tab-team .team-member-ovr,
+#tab-team .team-member-jersey {
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
 }

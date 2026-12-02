@@ -618,7 +618,7 @@ export function computeHomeActionPlan(
       desc: en
         ? 'Teammates are waiting for your approval to join the squad roster and upcoming match.'
         : 'أصدقاؤك ينتظرون موافقتك للانضمام لقائمة الفريق والمباراة القادمة.',
-      btnText: en ? '🤝 Review Requests' : '🤝 مراجعة الطلبات',
+      btnText: en ? 'Review Requests' : 'مراجعة الطلبات',
       targetTab: 'team',
       scrollTargetId: 'teamPendingRequestsBox',
       recordType: 'joinRequest',
@@ -649,7 +649,7 @@ export function computeHomeActionPlan(
         desc: en
           ? `Recorded on ${sess.date || 'recent match'} • Needs ${remaining} more teammate confirmation(s) to become official & open secret voting.`
           : `مباراة ${sess.date || ''} • متبقي ${remaining === 1 ? 'تأكيد واحد' : `${remaining} تأكيدات`} لاعتماد النتيجة وفتح التصويت السري.`,
-        btnText: en ? `✅ Confirm Match (${confirmersCount}/3)` : `✅ تأكيد المباراة (${confirmersCount}/3)`,
+        btnText: en ? `Confirm Match (${confirmersCount}/3)` : `تأكيد المباراة (${confirmersCount}/3)`,
         targetTab: 'live',
         scrollTargetId: 'votingHubMount',
         recordType: 'matchSession',
@@ -659,8 +659,8 @@ export function computeHomeActionPlan(
       break; // Surface the most urgent unconfirmed draft match
     } else if (remaining > 0 && waiting.length === 0) {
       const waText = en
-        ? `⚽ ${teamLabel}: Match vs ${opp} (${scoreTxt}) has ${confirmersCount}/3 confirmations. ${remaining} more participant(s) needed to verify and unlock secret voting!`
-        : `⚽ ${teamLabel}: مباراة ضد ${opp} (${scoreTxt}) وصلت ${confirmersCount}/3 تأكيدات — نحتاج تأكيد ${remaining === 1 ? 'لاعب واحد' : `${remaining} لاعبين`} من المشاركين لاعتمادها وفتح التصويت السري!`;
+        ? `${teamLabel}: Match vs ${opp} (${scoreTxt}) has ${confirmersCount}/3 confirmations. ${remaining} more participant(s) needed to verify and unlock secret voting!`
+        : `${teamLabel}: مباراة ضد ${opp} (${scoreTxt}) وصلت ${confirmersCount}/3 تأكيدات — نحتاج تأكيد ${remaining === 1 ? 'لاعب واحد' : `${remaining} لاعبين`} من المشاركين لاعتمادها وفتح التصويت السري!`;
       waiting.push({
         id: `waiting_match:${sid}`,
         key: 'waiting_match',
@@ -670,9 +670,9 @@ export function computeHomeActionPlan(
         tag: en ? 'Awaiting Squad' : 'بانتظار الزملاء',
         title: en ? `Match vs ${opp} awaiting verification (${confirmersCount}/3)` : `مباراة ${opp} بانتظار توثيق الزملاء (${confirmersCount}/3)`,
         desc: en
-          ? `You already confirmed ✓ • Waiting on ${remaining} more teammate(s) before secret voting opens.`
-          : `أنت أكّدت ✓ • بانتظار ${remaining === 1 ? 'زميل واحد' : `${remaining} زملاء`} لاكتمال التوثيق وفتح التصويت السري.`,
-        btnText: en ? '👀 View Match' : '👀 عرض الجلسة',
+          ? `You already confirmed • Waiting on ${remaining} more teammate(s) before secret voting opens.`
+          : `أنت أكّدت • بانتظار ${remaining === 1 ? 'زميل واحد' : `${remaining} زملاء`} لاكتمال التوثيق وفتح التصويت السري.`,
+        btnText: en ? 'View Match' : 'عرض الجلسة',
         targetTab: 'live',
         scrollTargetId: 'votingHubMount',
         recordType: 'matchSession',
@@ -708,7 +708,7 @@ export function computeHomeActionPlan(
       desc: en
         ? `Turnout: ${votedCount}/${participants.length} • Your ballot stays strictly private (results unlock at 50% quorum with Trimmed Mean).`
         : `المشاركة الحالية: ${votedCount}/${participants.length} • تصويتك سري تماماً ولا تظهر النتائج قبل 50% مشاركة.`,
-      btnText: en ? '🗳️ Start Secret Vote' : '🗳️ ابدأ التصويت السري',
+      btnText: en ? 'Start Secret Vote' : 'ابدأ التصويت السري',
       targetTab: 'live',
       scrollTargetId: 'votingHubMount',
       recordType: 'matchSession',
@@ -746,11 +746,11 @@ export function computeHomeActionPlan(
         extraCount > 0
           ? en
             ? `${Number(rep.goals || 0)}G · ${Number(rep.assists || 0)}A (+${extraCount} more pending report(s)). Unverified reports never count toward OVR/XP.`
-            : `⚽ ${Number(rep.goals || 0)} أهداف • 👟 ${Number(rep.assists || 0)} تمريرات (+${extraCount} تقارير أخرى معلّقة). التقارير غير الموثّقة لا تُحتسب.`
+            : `${Number(rep.goals || 0)} أهداف • ${Number(rep.assists || 0)} تمريرات (+${extraCount} تقارير أخرى معلّقة). التقارير غير الموثّقة لا تُحتسب.`
           : en
             ? `${Number(rep.goals || 0)}G · ${Number(rep.assists || 0)}A — Confirming verifies this report for rating & evolution.`
-            : `⚽ ${Number(rep.goals || 0)} أهداف • 👟 ${Number(rep.assists || 0)} تمريرات — تأكيدك يعتمد التقرير في التقييم والتطور.`,
-      btnText: en ? '👍 Review & Verify' : '👍 مراجعة وتوثيق',
+            : `${Number(rep.goals || 0)} أهداف • ${Number(rep.assists || 0)} تمريرات — تأكيدك يعتمد التقرير في التقييم والتطور.`,
+      btnText: en ? 'Review & Verify' : 'مراجعة وتوثيق',
       targetTab: 'live',
       scrollTargetId: 'teamReportsFeed',
       recordType: 'report',
@@ -775,7 +775,7 @@ export function computeHomeActionPlan(
         : en
           ? 'Set your status in one tap to complete the 6v6 squad.'
           : 'حدّد موقفك بلمسة واحدة لتكتمل تشكيلة السداسي.',
-      btnText: en ? '✅ Confirm Attendance' : '✅ تأكيد الحضور',
+      btnText: en ? 'Confirm Attendance' : 'تأكيد الحضور',
       targetTab: 'team',
       scrollTargetId: 'teamQuickAttendRow',
       recordType: 'attendance',
@@ -795,7 +795,7 @@ export function computeHomeActionPlan(
       desc: en
         ? 'Enter sleep and muscle soreness scores to help the captain balance a safe squad split.'
         : 'أدخل مؤشر النوم والراحة العضلية لمساعدة الكابتن في تقسيمة متوازنة وآمنة.',
-      btnText: en ? '🚦 Log Readiness' : '🚦 سجّل جاهزيتك',
+      btnText: en ? 'Log Readiness' : 'سجّل جاهزيتك',
       targetTab: 'ready',
       scrollTargetId: 'readinessForm',
       recordType: 'readiness',
@@ -823,7 +823,7 @@ export function computeHomeActionPlan(
         desc: en
           ? `Match on ${latestRelevantSession.date || 'recent match'} is verified — log your stats linked to this session to unlock XP & evolution.`
           : `مباراة ${latestRelevantSession.date || ''} موثّقة — أرسل أرقامك مرتبطة بهذه الجلسة لاحتساب التقييم ونقاط التطور XP.`,
-        btnText: en ? '⚽ Submit Match Report' : '⚽ سجّل تقرير المباراة',
+        btnText: en ? 'Submit Match Report' : 'سجّل تقرير المباراة',
         targetTab: 'live',
         scrollTargetId: 'reportForm',
         recordType: 'matchSession',
@@ -848,7 +848,7 @@ export function computeHomeActionPlan(
         desc: en
           ? 'Record goals and assists in the 2-minute report to boost your rating and XP.'
           : 'سجّل أهدافك وتمريراتك في تقرير الدقيقتين لرفع تقييمك وXP.',
-        btnText: en ? '⚽ Open Match Report' : '⚽ افتح تقرير المباراة',
+        btnText: en ? 'Open Match Report' : 'افتح تقرير المباراة',
         targetTab: 'live',
         scrollTargetId: 'reportForm',
       });
@@ -861,8 +861,8 @@ export function computeHomeActionPlan(
     const rid = String(myPendingReport.id || '');
     const opp = String(myPendingReport.opponent || (en ? 'Opponent' : 'خصم'));
     const waText = en
-      ? `📰 ${teamLabel}: I logged my match report vs ${opp} — could one teammate confirm it in MAYDAN 6v6?`
-      : `📰 ${teamLabel}: أرسلت تقرير أدائي ضد ${opp} في ميدان 6v6 — أحتاج توثيق زميل واحد لاعتماده!`;
+      ? `${teamLabel}: I logged my match report vs ${opp} — could one teammate confirm it in MAYDAN 6v6?`
+      : `${teamLabel}: أرسلت تقرير أدائي ضد ${opp} في ميدان 6v6 — أحتاج توثيق زميل واحد لاعتماده!`;
     waiting.push({
       id: `waiting_report:${rid}`,
       key: 'waiting_report',
@@ -874,7 +874,7 @@ export function computeHomeActionPlan(
       desc: en
         ? 'Once one teammate confirms your report, it counts toward your career stats and XP evolution.'
         : 'فور تأكيد زميل واحد لتقريرك، يُعتمد تلقائياً في إحصائيات المسيرة ونقاط التطور.',
-      btnText: en ? '📰 View Report' : '📰 عرض التقرير',
+      btnText: en ? 'View Report' : 'عرض التقرير',
       targetTab: 'live',
       scrollTargetId: 'teamReportsFeed',
       recordType: 'report',
@@ -896,7 +896,7 @@ export function computeHomeActionPlan(
         desc: en
           ? 'Blend your photo into the Royal Gold Shield or set your personal season goal.'
           : 'ادمج صورتك داخل درع ميدان الذهبي أو اكتب هدفك الشخصي للموسم.',
-        btnText: en ? '🛡️ Customize My Card' : '🛡️ تخصيص بطاقتي',
+        btnText: en ? 'Customize My Card' : 'تخصيص بطاقتي',
         targetTab: 'fifa',
         scrollTargetId: 'pfGoal',
         recordType: 'profile',
@@ -915,7 +915,7 @@ export function computeHomeActionPlan(
     desc: en
       ? `Your next match RSVP: (${displayAtt || 'Confirmed'}) • Preview your 6v6 tactical role before kickoff.`
       : `حالتك للمباراة القادمة: (${displayAtt || 'مؤكّد'}) • استعرض تمركزك في تكتيك 6 ضد 6 قبل الصافرة.`,
-    btnText: en ? '📋 View Tactics' : '📋 استعراض التكتيك',
+    btnText: en ? 'View Tactics' : 'استعراض التكتيك',
     targetTab: 'tactics',
   };
 

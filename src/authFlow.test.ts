@@ -10,11 +10,14 @@ import {
   formatGoogleAuthError,
   isCaptainAuthorized,
   isFriendsModeEnabled,
+  isIosStandalonePwa,
   resolveEffectivePlayerName,
+  resolveInitialBootMode,
   resolveLivePlayerName,
   resolvePostAuthRoute,
   sanitizePersonalTeamInput,
   sanitizePlayerDisplayName,
+  shouldFallbackToRedirectAuth,
   switchTabGuard,
 } from './authFlow';
 import { validateCardCreationBudget } from './ratingEngine';
@@ -476,4 +479,51 @@ test('formatGoogleAuthError always includes real error.code and error.message in
   assert.equal(fallbackAr.rawMessage, 'unexpected crash');
   assert.match(fallbackAr.message, /auth\/unknown: unexpected crash/);
 });
+
+test('isIosStandalonePwa detects iPhone/iPad standalone mode accurately', () => {
+  assert.equal(
+    isIosStandalonePwa('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15', true, false),
+    true
+  );
+  assert.equal(
+    isIosStandalonePwa('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15', false, true),
+    true
+  );
+  assert.equal(
+    isIosStandalonePwa('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15', false, false),
+    false
+  );
+  assert.equal(
+    isIosStandalonePwa('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36', true, true),
+    false
+  );
+});
+
+test('shouldFallbackToRedirectAuth triggers on popup-blocked, unsupported env, or iOS standalone PWA, never on user cancel', () => {
+  assert.equal(shouldFallbackToRedirectAuth('auth/popup-blocked'), true);
+  assert.equal(shouldFallbackToRedirectAuth('auth/operation-not-supported-in-this-environment'), true);
+  assert.equal(shouldFallbackToRedirectAuth('auth/popup-closed-by-user'), false);
+  assert.equal(shouldFallbackToRedirectAuth('auth/cancelled-popup-request'), false);
+  assert.equal(shouldFallbackToRedirectAuth('auth/network-request-failed'), false);
+  assert.equal(shouldFallbackToRedirectAuth('auth/unknown', { isIosStandalone: true }), true);
+});
+
+test('resolveInitialBootMode always opens appShell immediately without blocking loader or forced login screen', () => {
+  const localGuest = resolveInitialBootMode({
+    hasCachedCloudSnapshot: false,
+    hasLastUid: false,
+  });
+  assert.equal(localGuest.openAppShellImmediately, true);
+  assert.equal(localGuest.blockOnLoginScreen, false);
+  assert.equal(localGuest.mode, 'local_workspace_shell');
+
+  const cloudCached = resolveInitialBootMode({
+    hasCachedCloudSnapshot: true,
+    hasLastUid: true,
+  });
+  assert.equal(cloudCached.openAppShellImmediately, true);
+  assert.equal(cloudCached.blockOnLoginScreen, false);
+  assert.equal(cloudCached.mode, 'cached_cloud_shell');
+});
+
 
