@@ -1,0 +1,25 @@
+name: OWASP ZAP Baseline Scan
+
+on:
+  schedule:
+    - cron: '0 3 * * 0' # يعمل تلقائياً كل أحد الساعة 3 الفجر
+  workflow_dispatch:    # يسمح لك بتشغيل الفحص يدوياً في أي وقت
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  zap_scan:
+    runs-on: ubuntu-latest
+    name: Scan Live Site with OWASP ZAP
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: 'https://step-0---firebase-setup.ammarfara210.workers.dev'
+          rules_file_name: '.zap/rules.tsv'
+          cmd_options: '-a'
