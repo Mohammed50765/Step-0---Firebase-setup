@@ -251,6 +251,8 @@ function applyFirebaseAuthLayer(layer: AuthPersistenceLayer): Promise<void> {
 
 let authPersistenceSettled = false;
 
+// Configure browserLocalPersistence ONCE at app startup (never inside click handlers)
+// so signInWithPopup remains synchronous in the user-gesture call stack across Desktop, Mobile, PWA, and Android APK.
 const initialAuthPersistencePromise: Promise<void> = bootAuthPersistence(applyFirebaseAuthLayer)
   .then((res) => {
     activeAuthPersistenceMode = res.mode;

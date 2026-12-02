@@ -4,6 +4,7 @@ import {
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signInWithRedirect,
   signOut,
   type User,
@@ -148,6 +149,7 @@ import {
 import {
   AUTH_PERSISTENCE_TIMEOUT_MS,
   AUTH_SUBMIT_TIMEOUT_MS,
+  executeGoogleSignInFlow,
   formatFirebaseAuthError,
   resolveEffectivePlayerName,
   sanitizePlayerDisplayName,
@@ -492,19 +494,12 @@ class MaydanBackendService {
     return this.activeIsCaptain || orgs.includes(uid);
   }
 
+  getCurrentAuthUser(): User | null {
+    return auth.currentUser ?? null;
+  }
+
   onAuthChange(cb: (fbUser: User | null) => void): Unsubscribe {
-    let innerUnsub: Unsubscribe | null = null;
-    let cancelled = false;
-    void withAuthTimeout(waitForAuthPersistence(), AUTH_PERSISTENCE_TIMEOUT_MS)
-      .catch(() => undefined)
-      .finally(() => {
-        if (cancelled) return;
-        innerUnsub = onAuthStateChanged(auth, cb);
-      });
-    return () => {
-      cancelled = true;
-      if (innerUnsub) innerUnsub();
-    };
+    return onAuthStateChanged(auth, cb);
   }
 
   getAuthDomain(): string {
@@ -564,15 +559,23 @@ class MaydanBackendService {
     return this.redirectResultPromise;
   }
 
-  async signInWithGoogle(): Promise<User | null> {
-    try {
-      await this.ensureAuthPersistenceReady();
-      // Strictly use signInWithRedirect to eliminate auth/popup-closed-by-user in PWA/APK/WebView
-      await withAuthTimeout(signInWithRedirect(auth, googleProvider), AUTH_SUBMIT_TIMEOUT_MS);
-      return null;
-    } catch (err: unknown) {
-      throw this.wrapFirebaseAuthError(err, 'Google Sign-In redirect error');
-    }
+  /**
+   * Popup-first Google Sign-In on ALL devices (Desktop, Mobile, PWA, Android APK/TWA).
+   * CRITICAL: Calls `signInWithPopup(auth, googleProvider)` synchronously on the very first line
+   * (zero `await` / `setPersistence` before it) so mobile browsers preserve the user-gesture
+   * activation and never block the popup. Falls back to `signInWithRedirect` ONLY when
+   * `signInWithPopup` throws `auth/popup-blocked` or `auth/operation-not-supported-in-this-environment`.
+   */
+  signInWithGoogle(options?: {
+    onBeforeRedirect?: () => void;
+  }): Promise<{ method: 'popup' | 'redirect'; user: User | null }> {
+    return executeGoogleSignInFlow<User>({
+      signInWithPopup: () => signInWithPopup(auth, googleProvider),
+      signInWithRedirect: () => signInWithRedirect(auth, googleProvider),
+      onBeforeRedirect: options?.onBeforeRedirect,
+    }).catch((err: unknown) => {
+      throw this.wrapFirebaseAuthError(err, 'Google Sign-In error');
+    });
   }
 
   async signInWithEmail(email: string, password: string): Promise<User> {

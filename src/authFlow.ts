@@ -777,6 +777,30 @@ export function formatGoogleAuthError(
             : 'يوجد حساب مرتبط بنفس البريد الإلكتروني بطريقة تسجيل دخول مختلفة'
         ),
       };
+    case 'auth/null-user':
+      return {
+        code,
+        rawMessage,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: withCode(
+          en
+            ? 'Google sign-in completed without returning an account. Please try again or use Email & Password.'
+            : 'انتهت عملية الدخول بحساب Google دون استلام بيانات الحساب، أعد المحاولة أو استخدم البريد وكلمة المرور'
+        ),
+      };
+    case 'auth/redirect-empty-result':
+      return {
+        code,
+        rawMessage,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: withCode(
+          en
+            ? 'Could not complete Google redirect sign-in in this browser (storage blocked). Tap Google Sign-In again or sign in with Email & Password.'
+            : 'تعذّر إكمال جلسة التحويل من Google في هذا المتصفح، اضغط المتابعة بحساب Google مجدداً أو استخدم البريد وكلمة المرور'
+        ),
+      };
     case 'auth/internal-error':
     case 'auth/web-storage-unsupported':
       return {
@@ -1000,19 +1024,143 @@ export function isIosStandalonePwa(
 }
 
 /**
- * Decides whether Google Sign-In should automatically fall back from signInWithPopup
+ * Decides whether Google Sign-In should fall back from signInWithPopup
  * to signInWithRedirect.
+ * NEVER forces redirect based on mobile/PWA/standalone environment because modern
+ * Android Chrome & PWABuilder TWAs partition third-party storage across domains.
+ * Only falls back when signInWithPopup explicitly throws auth/popup-blocked
+ * or auth/operation-not-supported-in-this-environment.
  */
 export function shouldFallbackToRedirectAuth(
   errorCode: string,
-  env?: { isIosStandalone?: boolean }
+  _env?: { isIosStandalone?: boolean; isMobile?: boolean; isStandalone?: boolean; isPwa?: boolean }
 ): boolean {
-  if (env?.isIosStandalone) return true;
   const code = String(errorCode || '').trim().toLowerCase();
   return (
     code === 'auth/popup-blocked' ||
     code === 'auth/operation-not-supported-in-this-environment'
   );
+}
+
+export interface GoogleSignInFlowDeps<TUser> {
+  signInWithPopup: () => Promise<{ user?: TUser | null } | null | undefined>;
+  signInWithRedirect: () => Promise<void>;
+  onBeforeRedirect?: () => void;
+}
+
+export interface GoogleSignInFlowResult<TUser> {
+  method: 'popup' | 'redirect';
+  user: TUser | null;
+}
+
+/**
+ * Popup-first Google Sign-In orchestrator for ALL platforms (Desktop, Mobile, PWA, APK).
+ * CRITICAL: Invokes `deps.signInWithPopup()` synchronously as the very first statement
+ * BEFORE any `await` so browsers preserve the trusted user-gesture stack and never block popups.
+ * Falls back to `signInWithRedirect` ONLY on `auth/popup-blocked` or
+ * `auth/operation-not-supported-in-this-environment`.
+ */
+export function executeGoogleSignInFlow<TUser>(
+  deps: GoogleSignInFlowDeps<TUser>
+): Promise<GoogleSignInFlowResult<TUser>> {
+  // MUST execute synchronously in the caller's click gesture turn (zero awaits before this line).
+  let popupPromise: Promise<{ user?: TUser | null } | null | undefined>;
+  try {
+    popupPromise = deps.signInWithPopup();
+  } catch (syncErr) {
+    popupPromise = Promise.reject(syncErr);
+  }
+
+  return popupPromise.then(
+    (cred) => {
+      const signedUser = cred && cred.user ? cred.user : null;
+      if (!signedUser) {
+        const nullErr = new Error('Google sign-in returned no user account.') as Error & {
+          code: string;
+        };
+        nullErr.code = 'auth/null-user';
+        throw nullErr;
+      }
+      return { method: 'popup', user: signedUser };
+    },
+    async (err: unknown) => {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: unknown }).code || '').trim()
+          : '';
+      if (shouldFallbackToRedirectAuth(code)) {
+        deps.onBeforeRedirect?.();
+        await deps.signInWithRedirect();
+        return { method: 'redirect', user: null };
+      }
+      throw err;
+    }
+  );
+}
+
+export interface PostAuthEntryDeps<TUser, TSession> {
+  user: TUser | null;
+  enterAppImmediately: (user: TUser) => void;
+  syncCloudSession: (user: TUser) => Promise<TSession>;
+  onSyncReady?: (session: TSession, user: TUser) => void | Promise<void>;
+  onSyncError?: (error: unknown, user: TUser) => void;
+  showLoginScreen?: (reason?: string) => void;
+  signOut?: () => Promise<void> | void;
+}
+
+export interface PostAuthEntryResult<TSession> {
+  enteredApp: boolean;
+  bouncedToLogin: boolean;
+  signedOut: boolean;
+  syncSucceeded: boolean;
+  session?: TSession;
+  syncError?: unknown;
+}
+
+/**
+ * Post-authentication entry guard:
+ * - Once `user` is non-null, IMMEDIATELY enters the app (hiding `#loginScreen`) BEFORE
+ *   awaiting Firestore profile/squad sync.
+ * - NEVER calls `signOut()` or `showLoginScreen()` if Firestore sync fails, times out,
+ *   or throws a network/permission error — keeps the user inside the app cleanly.
+ */
+export async function executePostAuthEntry<TUser, TSession>(
+  deps: PostAuthEntryDeps<TUser, TSession>
+): Promise<PostAuthEntryResult<TSession>> {
+  if (!deps.user) {
+    deps.showLoginScreen?.('signed_out');
+    return {
+      enteredApp: false,
+      bouncedToLogin: true,
+      signedOut: false,
+      syncSucceeded: false,
+    };
+  }
+
+  // Enter the app immediately before any async Firestore sync can stall or fail.
+  deps.enterAppImmediately(deps.user);
+
+  try {
+    const session = await deps.syncCloudSession(deps.user);
+    await deps.onSyncReady?.(session, deps.user);
+    return {
+      enteredApp: true,
+      bouncedToLogin: false,
+      signedOut: false,
+      syncSucceeded: true,
+      session,
+    };
+  } catch (syncError) {
+    // Log/fallback silently; NEVER sign out or bounce back to #loginScreen.
+    deps.onSyncError?.(syncError, deps.user);
+    return {
+      enteredApp: true,
+      bouncedToLogin: false,
+      signedOut: false,
+      syncSucceeded: false,
+      syncError,
+    };
+  }
 }
 
 export const EXPLICIT_TRIAL_MODE_KEY = 'maydan_explicit_trial_mode_v1';
@@ -1151,6 +1299,8 @@ declare global {
       evaluateWipeGuard: typeof evaluateWipeGuard;
       isIosStandalonePwa: typeof isIosStandalonePwa;
       shouldFallbackToRedirectAuth: typeof shouldFallbackToRedirectAuth;
+      executeGoogleSignInFlow: typeof executeGoogleSignInFlow;
+      executePostAuthEntry: typeof executePostAuthEntry;
       readExplicitTrialChoice: typeof readExplicitTrialChoice;
       writeExplicitTrialChoice: typeof writeExplicitTrialChoice;
       hasPersistedFirebaseAuthHint: typeof hasPersistedFirebaseAuthHint;
@@ -1191,6 +1341,8 @@ if (typeof window !== 'undefined') {
     evaluateWipeGuard,
     isIosStandalonePwa,
     shouldFallbackToRedirectAuth,
+    executeGoogleSignInFlow,
+    executePostAuthEntry,
     readExplicitTrialChoice,
     writeExplicitTrialChoice,
     hasPersistedFirebaseAuthHint,

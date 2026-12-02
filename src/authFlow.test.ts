@@ -8,7 +8,9 @@ import {
   createCleanSessionFlags,
   createInitialAuthTabState,
   evaluateWipeGuard,
+  executeGoogleSignInFlow,
   executeGuardedAuthSubmit,
+  executePostAuthEntry,
   EXPLICIT_TRIAL_MODE_KEY,
   FIREBASE_AUTH_DOMAIN,
   formatFirebaseAuthError,
@@ -529,13 +531,143 @@ test('isIosStandalonePwa detects iPhone/iPad standalone mode accurately', () => 
   );
 });
 
-test('shouldFallbackToRedirectAuth triggers on popup-blocked, unsupported env, or iOS standalone PWA, never on user cancel', () => {
+test('shouldFallbackToRedirectAuth triggers ONLY on auth/popup-blocked or auth/operation-not-supported-in-this-environment, never forced by mobile/PWA/standalone', () => {
   assert.equal(shouldFallbackToRedirectAuth('auth/popup-blocked'), true);
   assert.equal(shouldFallbackToRedirectAuth('auth/operation-not-supported-in-this-environment'), true);
   assert.equal(shouldFallbackToRedirectAuth('auth/popup-closed-by-user'), false);
   assert.equal(shouldFallbackToRedirectAuth('auth/cancelled-popup-request'), false);
   assert.equal(shouldFallbackToRedirectAuth('auth/network-request-failed'), false);
-  assert.equal(shouldFallbackToRedirectAuth('auth/unknown', { isIosStandalone: true }), true);
+  // Standalone/mobile/PWA must NEVER force redirect fallback unless popup explicitly fails with those two codes
+  assert.equal(
+    shouldFallbackToRedirectAuth('auth/unknown', {
+      isIosStandalone: true,
+      isMobile: true,
+      isStandalone: true,
+      isPwa: true,
+    }),
+    false
+  );
+  assert.equal(
+    shouldFallbackToRedirectAuth('auth/popup-closed-by-user', {
+      isIosStandalone: true,
+      isStandalone: true,
+    }),
+    false
+  );
+});
+
+test('executeGoogleSignInFlow calls signInWithPopup synchronously first (zero awaits before popup) and only falls back to redirect on popup-blocked/unsupported', async () => {
+  // 1) Synchronous invocation check: signInWithPopup MUST run before executeGoogleSignInFlow returns a Promise
+  let popupCalledSynchronously = false;
+  let redirectCalls = 0;
+  const popupUser = { uid: 'google_u1', email: 'player@gmail.com' };
+
+  const promise = executeGoogleSignInFlow({
+    signInWithPopup: () => {
+      popupCalledSynchronously = true;
+      return Promise.resolve({ user: popupUser });
+    },
+    signInWithRedirect: async () => {
+      redirectCalls++;
+    },
+  });
+  // Asserting synchronously immediately after calling (before any await/microtask)
+  assert.equal(popupCalledSynchronously, true);
+  const res = await promise;
+  assert.equal(res.method, 'popup');
+  assert.deepEqual(res.user, popupUser);
+  assert.equal(redirectCalls, 0);
+
+  // 2) Fallback triggers ONLY on auth/popup-blocked or auth/operation-not-supported-in-this-environment
+  let beforeRedirectCalled = false;
+  const fallbackRes = await executeGoogleSignInFlow({
+    signInWithPopup: () => Promise.reject({ code: 'auth/popup-blocked', message: 'Blocked' }),
+    signInWithRedirect: async () => {
+      redirectCalls++;
+    },
+    onBeforeRedirect: () => {
+      beforeRedirectCalled = true;
+    },
+  });
+  assert.equal(fallbackRes.method, 'redirect');
+  assert.equal(fallbackRes.user, null);
+  assert.equal(beforeRedirectCalled, true);
+  assert.equal(redirectCalls, 1);
+
+  // 3) User cancel / network error does NOT silently trigger redirect; rejects with exact code
+  let cancelRedirectCalls = 0;
+  await assert.rejects(
+    () =>
+      executeGoogleSignInFlow({
+        signInWithPopup: () => Promise.reject({ code: 'auth/popup-closed-by-user', message: 'Closed' }),
+        signInWithRedirect: async () => {
+          cancelRedirectCalls++;
+        },
+      }),
+    (err: unknown) => {
+      assert.equal((err as { code?: string })?.code, 'auth/popup-closed-by-user');
+      return true;
+    }
+  );
+  assert.equal(cancelRedirectCalls, 0);
+
+  // 4) Null user from popup rejects with explicit auth/null-user code (never silent bounce)
+  await assert.rejects(
+    () =>
+      executeGoogleSignInFlow({
+        signInWithPopup: () => Promise.resolve({ user: null }),
+        signInWithRedirect: async () => {},
+      }),
+    (err: unknown) => {
+      assert.equal((err as { code?: string })?.code, 'auth/null-user');
+      return true;
+    }
+  );
+});
+
+test('executePostAuthEntry enters app immediately on non-null user and NEVER bounces back to login or signs out when Firestore sync fails', async () => {
+  const events: string[] = [];
+  let showLoginCalls = 0;
+  let signOutCalls = 0;
+  let loggedSyncError: unknown = null;
+  const googleUser = { uid: 'uid_android_apk_1', email: 'captain@gmail.com' };
+
+  const outcome = await executePostAuthEntry({
+    user: googleUser,
+    enterAppImmediately: (u) => {
+      events.push(`enter_app:${u.uid}`);
+    },
+    syncCloudSession: async () => {
+      events.push('sync_start');
+      throw { code: 'permission-denied', message: 'Firestore profile sync failed' };
+    },
+    onSyncError: (err) => {
+      events.push('sync_fallback_logged');
+      loggedSyncError = err;
+    },
+    showLoginScreen: () => {
+      showLoginCalls++;
+    },
+    signOut: () => {
+      signOutCalls++;
+    },
+  });
+
+  // App entered BEFORE sync started, and failure NEVER bounced to #loginScreen or signed out
+  assert.deepEqual(events, ['enter_app:uid_android_apk_1', 'sync_start', 'sync_fallback_logged']);
+  assert.equal(outcome.enteredApp, true);
+  assert.equal(outcome.bouncedToLogin, false);
+  assert.equal(outcome.signedOut, false);
+  assert.equal(outcome.syncSucceeded, false);
+  assert.equal(showLoginCalls, 0);
+  assert.equal(signOutCalls, 0);
+  assert.equal((loggedSyncError as { code?: string })?.code, 'permission-denied');
+
+  // Verify auth/null-user and auth/redirect-empty-result format with explicit codes
+  const emptyRedirAr = formatFirebaseAuthError({ code: 'auth/redirect-empty-result' }, 'ar');
+  assert.ok(emptyRedirAr.message.endsWith('[auth/redirect-empty-result]'));
+  const nullUserAr = formatFirebaseAuthError({ code: 'auth/null-user' }, 'ar');
+  assert.ok(nullUserAr.message.endsWith('[auth/null-user]'));
 });
 
 test('resolveInitialBootMode shows explicit login screen on fresh launch and never auto-enters trial mode without explicit choice', () => {
