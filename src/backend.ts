@@ -1,7 +1,9 @@
 import {
+  createUserWithEmailAndPassword,
   getRedirectResult,
   onAuthStateChanged,
-  signInWithPopup,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithRedirect,
   signOut,
   type User,
@@ -70,10 +72,6 @@ import {
   type AuthPersistenceApplyResult,
   type AuthPersistenceMode,
 } from './localCachePrivacy';
-import {
-  isIosStandalonePwa,
-  shouldFallbackToRedirectAuth,
-} from './authFlow';
 import { pushNotificationsService } from './pushNotifications';
 import {
   confirmMatchSession as computeConfirmMatchSession,
@@ -147,7 +145,11 @@ import {
   QUOTA_EXCEEDED_EN_MSG,
   quotaMonitor,
 } from './quotaMonitor';
-import { formatGoogleAuthError, resolveEffectivePlayerName, sanitizePlayerDisplayName } from './authFlow';
+import {
+  formatFirebaseAuthError,
+  resolveEffectivePlayerName,
+  sanitizePlayerDisplayName,
+} from './authFlow';
 import {
   buildAttendanceMatchKey,
   buildDefaultTeamCreatePayload,
@@ -504,64 +506,101 @@ class MaydanBackendService {
     return auth.config.authDomain || FIREBASE_AUTH_DOMAIN;
   }
 
-  async consumeRedirectResult(): Promise<{ user: User | null; errorAr?: string }> {
-    try {
-      if (!isAuthPersistenceSettled()) {
-        try {
-          await waitForAuthPersistence();
-        } catch {
-          // ignore persistence wait failure
-        }
+  private redirectResultPromise: Promise<{
+    user: User | null;
+    errorAr?: string;
+    errorCode?: string;
+    rawMessage?: string;
+  }> | null = null;
+
+  private wrapFirebaseAuthError(err: unknown, contextLabel: string): Error & { code?: string; rawMessage?: string } {
+    const formatted = formatFirebaseAuthError(err, getLang());
+    console.error(`${contextLabel}:`, formatted.code, formatted.rawMessage, err);
+    const wrapped = new Error(formatted.message) as Error & { code?: string; rawMessage?: string };
+    wrapped.code = formatted.code;
+    wrapped.rawMessage = formatted.rawMessage;
+    return wrapped;
+  }
+
+  private async ensureAuthPersistenceReady(): Promise<void> {
+    if (!isAuthPersistenceSettled()) {
+      try {
+        await waitForAuthPersistence();
+      } catch (persistErr) {
+        console.warn('Auth persistence wait warning before auth action:', persistErr);
       }
-      const res = await getRedirectResult(auth);
-      return { user: res?.user ?? null };
-    } catch (err: unknown) {
-      const formatted = formatGoogleAuthError(err, getLang());
-      console.warn('Google Sign-In redirect result notice:', formatted.code, formatted.rawMessage);
-      return { user: null, errorAr: formatted.message };
     }
+  }
+
+  async consumeRedirectResult(): Promise<{
+    user: User | null;
+    errorAr?: string;
+    errorCode?: string;
+    rawMessage?: string;
+  }> {
+    if (!this.redirectResultPromise) {
+      this.redirectResultPromise = (async () => {
+        try {
+          await this.ensureAuthPersistenceReady();
+          const res = await getRedirectResult(auth);
+          return { user: res?.user ?? null };
+        } catch (err: unknown) {
+          const formatted = formatFirebaseAuthError(err, getLang());
+          console.warn('Google Sign-In redirect result error:', formatted.code, formatted.rawMessage, err);
+          return {
+            user: null,
+            errorAr: formatted.message,
+            errorCode: formatted.code,
+            rawMessage: formatted.rawMessage,
+          };
+        }
+      })();
+    }
+    return this.redirectResultPromise;
   }
 
   async signInWithGoogle(): Promise<User | null> {
     try {
-      if (!isAuthPersistenceSettled()) {
-        try {
-          await waitForAuthPersistence();
-        } catch (persistErr) {
-          console.warn('Auth persistence wait warning before sign-in:', persistErr);
-        }
-      }
+      await this.ensureAuthPersistenceReady();
+      // Strictly use signInWithRedirect to eliminate auth/popup-closed-by-user in PWA/APK/WebView
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    } catch (err: unknown) {
+      throw this.wrapFirebaseAuthError(err, 'Google Sign-In redirect error');
+    }
+  }
 
-      if (shouldFallbackToRedirectAuth('', { isIosStandalone: isIosStandalonePwa() })) {
-        await signInWithRedirect(auth, googleProvider);
-        return null;
-      }
-
-      const cred = await signInWithPopup(auth, googleProvider);
+  async signInWithEmail(email: string, password: string): Promise<User> {
+    try {
+      await this.ensureAuthPersistenceReady();
+      const cred = await signInWithEmailAndPassword(auth, String(email || '').trim(), String(password || ''));
       if (!cred || !cred.user) {
-        throw { code: 'auth/internal-error', message: 'Empty sign-in credential returned.' };
+        throw { code: 'auth/internal-error', message: 'Empty email sign-in credential returned.' };
       }
       return cred.user;
     } catch (err: unknown) {
-      const formatted = formatGoogleAuthError(err, getLang());
-      if (shouldFallbackToRedirectAuth(formatted.code)) {
-        try {
-          await signInWithRedirect(auth, googleProvider);
-          return null;
-        } catch (redirErr: unknown) {
-          const redirFmt = formatGoogleAuthError(redirErr, getLang());
-          console.error('Google Sign-In redirect fallback error:', redirFmt.code, redirFmt.rawMessage);
-          const wrapped = new Error(redirFmt.message) as Error & { code?: string; rawMessage?: string };
-          wrapped.code = redirFmt.code;
-          wrapped.rawMessage = redirFmt.rawMessage;
-          throw wrapped;
-        }
+      throw this.wrapFirebaseAuthError(err, 'Email Sign-In error');
+    }
+  }
+
+  async signUpWithEmail(email: string, password: string): Promise<User> {
+    try {
+      await this.ensureAuthPersistenceReady();
+      const cred = await createUserWithEmailAndPassword(auth, String(email || '').trim(), String(password || ''));
+      if (!cred || !cred.user) {
+        throw { code: 'auth/internal-error', message: 'Empty email sign-up credential returned.' };
       }
-      console.error('Google Sign-In popup error:', formatted.code, formatted.rawMessage, err);
-      const wrapped = new Error(formatted.message) as Error & { code?: string; rawMessage?: string };
-      wrapped.code = formatted.code;
-      wrapped.rawMessage = formatted.rawMessage;
-      throw wrapped;
+      return cred.user;
+    } catch (err: unknown) {
+      throw this.wrapFirebaseAuthError(err, 'Email Sign-Up error');
+    }
+  }
+
+  async resetPasswordWithEmail(email: string): Promise<void> {
+    try {
+      await sendPasswordResetEmail(auth, String(email || '').trim());
+    } catch (err: unknown) {
+      throw this.wrapFirebaseAuthError(err, 'Password reset error');
     }
   }
 

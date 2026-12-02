@@ -471,9 +471,108 @@ export interface GoogleAuthErrorResult {
   isUserCancelled: boolean;
 }
 
+export interface EmailValidationResult {
+  valid: boolean;
+  email: string;
+  error?: string;
+}
+
+export interface EmailAuthValidationResult {
+  valid: boolean;
+  email: string;
+  password: string;
+  error?: string;
+  field?: 'email' | 'password';
+}
+
+const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 /**
- * Translates Firebase Auth signInWithPopup errors into clear, user-facing Arabic/English messages
- * while always preserving and displaying the real error.code and error.message.
+ * Validates an email address for sign-in, sign-up, or password reset ("نسيت كلمة المرور").
+ */
+export function validateEmailAddress(
+  rawEmail: unknown,
+  lang: AppLang = 'ar'
+): EmailValidationResult {
+  const en = lang === 'en';
+  const email = String(rawEmail ?? '').trim();
+  if (!email) {
+    return {
+      valid: false,
+      email: '',
+      error: en
+        ? 'Please enter your email address first.'
+        : 'يرجى إدخال بريدك الإلكتروني أولاً.',
+    };
+  }
+  if (!SIMPLE_EMAIL_RE.test(email)) {
+    return {
+      valid: false,
+      email,
+      error: en
+        ? 'Please enter a valid email address (e.g. name@example.com).'
+        : 'يرجى إدخال بريد إلكتروني صحيح (مثل name@example.com).',
+    };
+  }
+  return { valid: true, email };
+}
+
+/**
+ * Validates Email/Password credentials for Sign-In and Sign-Up modes.
+ */
+export function validateEmailAuthInput(
+  input: {
+    email: unknown;
+    password: unknown;
+    mode: LoginTabMode;
+  },
+  lang: AppLang = 'ar'
+): EmailAuthValidationResult {
+  const en = lang === 'en';
+  const emailCheck = validateEmailAddress(input?.email, lang);
+  const password = String(input?.password ?? '');
+  if (!emailCheck.valid) {
+    return {
+      valid: false,
+      email: emailCheck.email,
+      password,
+      error: emailCheck.error,
+      field: 'email',
+    };
+  }
+  if (!password) {
+    return {
+      valid: false,
+      email: emailCheck.email,
+      password: '',
+      error: en
+        ? 'Please enter your password.'
+        : 'يرجى إدخال كلمة المرور.',
+      field: 'password',
+    };
+  }
+  if (input?.mode === 'signup' && password.length < 6) {
+    return {
+      valid: false,
+      email: emailCheck.email,
+      password,
+      error: en
+        ? 'Password must be at least 6 characters long.'
+        : 'يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.',
+      field: 'password',
+    };
+  }
+  return {
+    valid: true,
+    email: emailCheck.email,
+    password,
+  };
+}
+
+/**
+ * Translates Firebase Auth errors (Google Redirect, Email/Password, Password Reset)
+ * into clear Arabic/English messages while ALWAYS preserving and displaying
+ * the real error.code and error.message.
  */
 export function formatGoogleAuthError(
   error: unknown,
@@ -496,6 +595,81 @@ export function formatGoogleAuthError(
   const withDetails = (friendly: string): string => `${friendly}\n(${detailLine})`;
 
   switch (code) {
+    case 'auth/invalid-email':
+    case 'auth/missing-email':
+      return {
+        code,
+        rawMessage,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: withDetails(
+          en
+            ? 'Please enter a valid email address.'
+            : 'البريد الإلكتروني غير صالح. يرجى التحقق من كتابته بشكل صحيح.'
+        ),
+      };
+    case 'auth/missing-password':
+      return {
+        code,
+        rawMessage,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: withDetails(
+          en
+            ? 'Please enter your password.'
+            : 'يرجى إدخال كلمة المرور للمتابعة.'
+        ),
+      };
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return {
+        code,
+        rawMessage,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: withDetails(
+          en
+            ? 'Incorrect email or password. Check your details or use "Forgot password?".'
+            : 'البريد الإلكتروني أو كلمة المرور غير صحيحة. تأكد من البيانات أو استخدم «نسيت كلمة المرور؟».'
+        ),
+      };
+    case 'auth/email-already-in-use':
+      return {
+        code,
+        rawMessage,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: withDetails(
+          en
+            ? 'This email is already registered. Switch to "Sign In" or use "Forgot password?".'
+            : 'هذا البريد الإلكتروني مسجّل بالفعل. انتقل إلى «تسجيل الدخول» أو استخدم «نسيت كلمة المرور؟».'
+        ),
+      };
+    case 'auth/weak-password':
+      return {
+        code,
+        rawMessage,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: withDetails(
+          en
+            ? 'Password is too weak. Use at least 6 characters.'
+            : 'كلمة المرور ضعيفة جداً. يجب أن تتكون من 6 أحرف على الأقل.'
+        ),
+      };
+    case 'auth/operation-not-allowed':
+      return {
+        code,
+        rawMessage,
+        isPopupBlocked: false,
+        isUserCancelled: false,
+        message: withDetails(
+          en
+            ? 'This sign-in method is not enabled yet in Firebase Authentication settings. You can use Google Sign-In or Local Demo Mode.'
+            : 'طريقة الدخول هذه غير مفعّلة حالياً في إعدادات Firebase Authentication. يمكنك استخدام الدخول بحساب Google أو الوضع التجريبي المحلي.'
+        ),
+      };
     case 'auth/popup-blocked':
       return {
         code,
@@ -516,8 +690,8 @@ export function formatGoogleAuthError(
         isUserCancelled: true,
         message: withDetails(
           en
-            ? 'The Google sign-in window was closed before completion. Click Sign In again to continue.'
-            : 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. اضغط على زر الدخول مجدداً للمتابعة.'
+            ? 'The Google sign-in window was closed before completion. Try again or sign in with Email & Password.'
+            : 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. حاول مجدداً أو استخدم الدخول بالبريد وكلمة المرور.'
         ),
       };
     case 'auth/cancelled-popup-request':
@@ -528,8 +702,8 @@ export function formatGoogleAuthError(
         isUserCancelled: true,
         message: withDetails(
           en
-            ? 'Another sign-in popup was already open, so the previous request was cancelled. Wait a moment and try again.'
-            : 'تم إلغاء طلب تسجيل الدخول السابق لوجود نافذة أخرى مفتوحة. انتظر لحظة ثم حاول مجدداً.'
+            ? 'Another sign-in request was already in progress. Wait a moment and try again.'
+            : 'تم إلغاء طلب تسجيل الدخول السابق لوجود عملية أخرى قيد التنفيذ. انتظر لحظة ثم حاول مجدداً.'
         ),
       };
     case 'auth/unauthorized-domain':
@@ -540,8 +714,8 @@ export function formatGoogleAuthError(
         isUserCancelled: false,
         message: withDetails(
           en
-            ? `Sign-in failed: this domain is not authorized in Firebase Auth (Authorized domains). Add the current domain or open via ${FIREBASE_AUTH_DOMAIN}.`
-            : `تعذّر تسجيل الدخول: النطاق الحالي غير مصرّح به في إعدادات Firebase Auth (Authorized domains). أضف النطاق الحالي أو افتح التطبيق عبر ${FIREBASE_AUTH_DOMAIN}.`
+            ? `Sign-in failed: this domain is not authorized in Firebase Auth (Authorized domains). Add the current domain, open via ${FIREBASE_AUTH_DOMAIN}, or use Email & Password / Local Demo Mode.`
+            : `تعذّر تسجيل الدخول: النطاق الحالي غير مصرّح به في إعدادات Firebase Auth (Authorized domains). أضف النطاق الحالي أو افتح التطبيق عبر ${FIREBASE_AUTH_DOMAIN}، ويمكنك أيضاً استخدام البريد وكلمة المرور أو الوضع التجريبي المحلي.`
         ),
       };
     case 'auth/network-request-failed':
@@ -552,8 +726,8 @@ export function formatGoogleAuthError(
         isUserCancelled: false,
         message: withDetails(
           en
-            ? 'Could not reach Google services. Please check your internet connection and try again.'
-            : 'تعذّر الاتصال بخدمات Google. تحقّق من اتصال الإنترنت لديك وأعد المحاولة.'
+            ? 'Could not reach authentication servers on this network. You can retry, sign in with Email & Password, or continue in Local Demo Mode without VPN.'
+            : 'تعذّر الاتصال بخوادم المصادقة عبر شبكتك الحالية. يمكنك إعادة المحاولة، أو الدخول بالبريد وكلمة المرور، أو المتابعة في الوضع التجريبي المحلي بدون VPN.'
         ),
       };
     case 'auth/operation-not-supported-in-this-environment':
@@ -564,8 +738,8 @@ export function formatGoogleAuthError(
         isUserCancelled: false,
         message: withDetails(
           en
-            ? 'This browser does not support sign-in popups (for example, an in-app browser or restricted mode). Please open the app in Safari or Chrome and try again.'
-            : 'المتصفح الحالي لا يدعم النوافذ المنبثقة لتسجيل الدخول (مثل المتصفح المدمج داخل التطبيقات). افتح التطبيق في Safari أو Chrome وحاول مجدداً.'
+            ? 'This browser environment restricts redirect/popup sign-in. Open in Safari or Chrome, or use Email & Password / Local Demo Mode.'
+            : 'بيئة المتصفح الحالية تقيّد تسجيل الدخول عبر Google. افتح التطبيق في Safari أو Chrome، أو استخدم البريد وكلمة المرور أو الوضع التجريبي المحلي.'
         ),
       };
     case 'auth/user-disabled':
@@ -588,8 +762,8 @@ export function formatGoogleAuthError(
         isUserCancelled: false,
         message: withDetails(
           en
-            ? 'Too many sign-in attempts in a short time. Please wait a moment and try again.'
-            : 'محاولات تسجيل دخول كثيرة خلال وقت قصير. انتظر قليلاً ثم أعد المحاولة.'
+            ? 'Too many attempts in a short time. Please wait a moment and try again.'
+            : 'محاولات كثيرة خلال وقت قصير. انتظر قليلاً ثم أعد المحاولة.'
         ),
       };
     case 'auth/account-exists-with-different-credential':
@@ -613,8 +787,8 @@ export function formatGoogleAuthError(
         isUserCancelled: false,
         message: withDetails(
           en
-            ? 'Browser storage/cookies or an internal auth error blocked Google Sign-In. Enable cookies and pop-ups, then try again.'
-            : 'تعذّر إتمام تسجيل الدخول بسبب قيود ملفات تعريف الارتباط (Cookies) أو خطأ مؤقت. فعّل ملفات تعريف الارتباط والنوافذ المنبثقة ثم أعد المحاولة.'
+            ? 'Browser storage/cookies or an internal auth error interrupted sign-in. Enable cookies and retry, or use Local Demo Mode.'
+            : 'تعذّر إتمام تسجيل الدخول بسبب قيود ملفات تعريف الارتباط (Cookies) أو خطأ مؤقت. فعّل ملفات تعريف الارتباط وأعد المحاولة، أو استخدم الوضع التجريبي المحلي.'
         ),
       };
     default:
@@ -625,12 +799,14 @@ export function formatGoogleAuthError(
         isUserCancelled: false,
         message: withDetails(
           en
-            ? 'Could not complete Google Sign-In. Please check your connection, allow pop-ups, and try again.'
-            : 'تعذّر إتمام تسجيل الدخول بحساب Google. تأكد من اتصال الإنترنت والسماح بالنوافذ المنبثقة ثم حاول مجدداً.'
+            ? 'Could not complete authentication. Please check your details/connection or continue in Local Demo Mode.'
+            : 'تعذّر إتمام المصادقة. تأكد من بياناتك واتصال الإنترنت أو تابع عبر الوضع التجريبي المحلي.'
         ),
       };
   }
 }
+
+export const formatFirebaseAuthError = formatGoogleAuthError;
 
 /**
  * Detects whether the app is running inside an iOS Home Screen Standalone PWA,
@@ -683,31 +859,106 @@ export function shouldFallbackToRedirectAuth(
   );
 }
 
-export type InitialBootMode = 'cached_cloud_shell' | 'local_workspace_shell';
+export const EXPLICIT_TRIAL_MODE_KEY = 'maydan_explicit_trial_mode_v1';
+export const OAUTH_REDIRECT_PENDING_KEY = 'maydan_oauth_redirect_pending_v1';
+
+export type InitialBootMode =
+  | 'explicit_login_screen'
+  | 'await_authenticated_session'
+  | 'explicit_local_trial';
+
+export interface InitialBootDecision {
+  mode: InitialBootMode;
+  showLoginScreenImmediately: boolean;
+  enterTrialModeImmediately: boolean;
+  showBootLoaderWhileResolvingAuth: boolean;
+}
+
+export function readExplicitTrialChoice(storage?: Pick<Storage, 'getItem'> | null): boolean {
+  try {
+    const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (!store) return false;
+    return store.getItem(EXPLICIT_TRIAL_MODE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function writeExplicitTrialChoice(
+  enabled: boolean,
+  storage?: Pick<Storage, 'setItem' | 'removeItem'> | null
+): void {
+  try {
+    const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (!store) return;
+    if (enabled) {
+      store.setItem(EXPLICIT_TRIAL_MODE_KEY, '1');
+    } else {
+      store.removeItem(EXPLICIT_TRIAL_MODE_KEY);
+    }
+  } catch {
+    // Ignore storage quota/privacy mode errors
+  }
+}
+
+export function hasPersistedFirebaseAuthHint(
+  storage?: Pick<Storage, 'getItem' | 'key' | 'length'> | null
+): boolean {
+  try {
+    const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (!store) return false;
+    const lastUid = String(store.getItem('maydan_last_uid') || '').trim();
+    if (lastUid.length > 0) return true;
+    const len = Number(store.length || 0);
+    for (let i = 0; i < len; i++) {
+      const k = store.key(i);
+      if (k && k.startsWith('firebase:authUser:')) {
+        const val = String(store.getItem(k) || '').trim();
+        if (val && val !== 'null' && val !== '{}') {
+          return true;
+        }
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return false;
+}
 
 /**
- * Local-First boot decision: ALWAYS enters #appShell immediately (<300ms)
- * without blocking on #authBootLoader or forcing #loginScreen.
+ * Explicit startup entry decision:
+ * - Never silently auto-enters local trial mode on fresh launch when no authenticated session exists.
+ * - Shows #loginScreen immediately by default so the user explicitly chooses Email/Password, Google, or Local Trial.
+ * - Only enters local trial mode automatically when the user previously explicitly chose it (and no invite/auth redirect is pending).
+ * - Shows a brief boot loader while resolving a persisted Firebase session or an in-flight OAuth redirect.
  */
 export function resolveInitialBootMode(input: {
-  hasCachedCloudSnapshot: boolean;
-  hasLastUid: boolean;
-}): {
-  mode: InitialBootMode;
-  openAppShellImmediately: true;
-  blockOnLoginScreen: false;
-} {
-  if (input.hasCachedCloudSnapshot && input.hasLastUid) {
+  hasAuthenticatedSessionHint?: boolean;
+  hasExplicitTrialChoice?: boolean;
+  hasInviteCode?: boolean;
+  hasRedirectPending?: boolean;
+}): InitialBootDecision {
+  if (input.hasAuthenticatedSessionHint || input.hasRedirectPending) {
     return {
-      mode: 'cached_cloud_shell',
-      openAppShellImmediately: true,
-      blockOnLoginScreen: false,
+      mode: 'await_authenticated_session',
+      showLoginScreenImmediately: false,
+      enterTrialModeImmediately: false,
+      showBootLoaderWhileResolvingAuth: true,
+    };
+  }
+  if (input.hasExplicitTrialChoice && !input.hasInviteCode) {
+    return {
+      mode: 'explicit_local_trial',
+      showLoginScreenImmediately: false,
+      enterTrialModeImmediately: true,
+      showBootLoaderWhileResolvingAuth: false,
     };
   }
   return {
-    mode: 'local_workspace_shell',
-    openAppShellImmediately: true,
-    blockOnLoginScreen: false,
+    mode: 'explicit_login_screen',
+    showLoginScreenImmediately: true,
+    enterTrialModeImmediately: false,
+    showBootLoaderWhileResolvingAuth: false,
   };
 }
 
@@ -715,8 +966,13 @@ declare global {
   interface Window {
     MaydanAuthFlow?: {
       FIREBASE_AUTH_DOMAIN: string;
+      EXPLICIT_TRIAL_MODE_KEY: string;
+      OAUTH_REDIRECT_PENDING_KEY: string;
       buildFirebaseAppConfig: typeof buildFirebaseAppConfig;
       formatGoogleAuthError: typeof formatGoogleAuthError;
+      formatFirebaseAuthError: typeof formatFirebaseAuthError;
+      validateEmailAddress: typeof validateEmailAddress;
+      validateEmailAuthInput: typeof validateEmailAuthInput;
       resolvePostAuthRoute: typeof resolvePostAuthRoute;
       buildGoogleLocalStorageKey: typeof buildGoogleLocalStorageKey;
       buildDefaultGooglePlayerProfile: typeof buildDefaultGooglePlayerProfile;
@@ -731,6 +987,9 @@ declare global {
       evaluateWipeGuard: typeof evaluateWipeGuard;
       isIosStandalonePwa: typeof isIosStandalonePwa;
       shouldFallbackToRedirectAuth: typeof shouldFallbackToRedirectAuth;
+      readExplicitTrialChoice: typeof readExplicitTrialChoice;
+      writeExplicitTrialChoice: typeof writeExplicitTrialChoice;
+      hasPersistedFirebaseAuthHint: typeof hasPersistedFirebaseAuthHint;
       resolveInitialBootMode: typeof resolveInitialBootMode;
     };
   }
@@ -739,8 +998,13 @@ declare global {
 if (typeof window !== 'undefined') {
   window.MaydanAuthFlow = {
     FIREBASE_AUTH_DOMAIN,
+    EXPLICIT_TRIAL_MODE_KEY,
+    OAUTH_REDIRECT_PENDING_KEY,
     buildFirebaseAppConfig,
     formatGoogleAuthError,
+    formatFirebaseAuthError,
+    validateEmailAddress,
+    validateEmailAuthInput,
     resolvePostAuthRoute,
     buildGoogleLocalStorageKey,
     buildDefaultGooglePlayerProfile,
@@ -755,6 +1019,9 @@ if (typeof window !== 'undefined') {
     evaluateWipeGuard,
     isIosStandalonePwa,
     shouldFallbackToRedirectAuth,
+    readExplicitTrialChoice,
+    writeExplicitTrialChoice,
+    hasPersistedFirebaseAuthHint,
     resolveInitialBootMode,
   };
 }

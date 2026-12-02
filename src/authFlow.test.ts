@@ -6,11 +6,15 @@ import {
   buildGoogleLocalStorageKey,
   createCleanSessionFlags,
   evaluateWipeGuard,
+  EXPLICIT_TRIAL_MODE_KEY,
   FIREBASE_AUTH_DOMAIN,
+  formatFirebaseAuthError,
   formatGoogleAuthError,
+  hasPersistedFirebaseAuthHint,
   isCaptainAuthorized,
   isFriendsModeEnabled,
   isIosStandalonePwa,
+  readExplicitTrialChoice,
   resolveEffectivePlayerName,
   resolveInitialBootMode,
   resolveLivePlayerName,
@@ -19,6 +23,9 @@ import {
   sanitizePlayerDisplayName,
   shouldFallbackToRedirectAuth,
   switchTabGuard,
+  validateEmailAddress,
+  validateEmailAuthInput,
+  writeExplicitTrialChoice,
 } from './authFlow';
 import { validateCardCreationBudget } from './ratingEngine';
 
@@ -508,22 +515,160 @@ test('shouldFallbackToRedirectAuth triggers on popup-blocked, unsupported env, o
   assert.equal(shouldFallbackToRedirectAuth('auth/unknown', { isIosStandalone: true }), true);
 });
 
-test('resolveInitialBootMode always opens appShell immediately without blocking loader or forced login screen', () => {
-  const localGuest = resolveInitialBootMode({
-    hasCachedCloudSnapshot: false,
-    hasLastUid: false,
+test('resolveInitialBootMode shows explicit login screen on fresh launch and never auto-enters trial mode without explicit choice', () => {
+  const freshLaunch = resolveInitialBootMode({
+    hasAuthenticatedSessionHint: false,
+    hasExplicitTrialChoice: false,
+    hasInviteCode: false,
+    hasRedirectPending: false,
   });
-  assert.equal(localGuest.openAppShellImmediately, true);
-  assert.equal(localGuest.blockOnLoginScreen, false);
-  assert.equal(localGuest.mode, 'local_workspace_shell');
+  assert.equal(freshLaunch.mode, 'explicit_login_screen');
+  assert.equal(freshLaunch.showLoginScreenImmediately, true);
+  assert.equal(freshLaunch.enterTrialModeImmediately, false);
+  assert.equal(freshLaunch.showBootLoaderWhileResolvingAuth, false);
 
-  const cloudCached = resolveInitialBootMode({
-    hasCachedCloudSnapshot: true,
-    hasLastUid: true,
+  const explicitTrial = resolveInitialBootMode({
+    hasAuthenticatedSessionHint: false,
+    hasExplicitTrialChoice: true,
+    hasInviteCode: false,
+    hasRedirectPending: false,
   });
-  assert.equal(cloudCached.openAppShellImmediately, true);
-  assert.equal(cloudCached.blockOnLoginScreen, false);
-  assert.equal(cloudCached.mode, 'cached_cloud_shell');
+  assert.equal(explicitTrial.mode, 'explicit_local_trial');
+  assert.equal(explicitTrial.showLoginScreenImmediately, false);
+  assert.equal(explicitTrial.enterTrialModeImmediately, true);
+  assert.equal(explicitTrial.showBootLoaderWhileResolvingAuth, false);
+
+  const inviteOverridesTrial = resolveInitialBootMode({
+    hasAuthenticatedSessionHint: false,
+    hasExplicitTrialChoice: true,
+    hasInviteCode: true,
+    hasRedirectPending: false,
+  });
+  assert.equal(inviteOverridesTrial.mode, 'explicit_login_screen');
+  assert.equal(inviteOverridesTrial.showLoginScreenImmediately, true);
+  assert.equal(inviteOverridesTrial.enterTrialModeImmediately, false);
+
+  const authSessionHint = resolveInitialBootMode({
+    hasAuthenticatedSessionHint: true,
+    hasExplicitTrialChoice: false,
+  });
+  assert.equal(authSessionHint.mode, 'await_authenticated_session');
+  assert.equal(authSessionHint.showBootLoaderWhileResolvingAuth, true);
+  assert.equal(authSessionHint.enterTrialModeImmediately, false);
+
+  const pendingRedirect = resolveInitialBootMode({
+    hasAuthenticatedSessionHint: false,
+    hasExplicitTrialChoice: true,
+    hasRedirectPending: true,
+  });
+  assert.equal(pendingRedirect.mode, 'await_authenticated_session');
+  assert.equal(pendingRedirect.showBootLoaderWhileResolvingAuth, true);
+  assert.equal(pendingRedirect.enterTrialModeImmediately, false);
 });
 
+test('explicit trial choice and Firebase auth hint storage helpers read and write cleanly', () => {
+  const map = new Map<string, string>();
+  const mockStorage = {
+    get length() {
+      return map.size;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    getItem(key: string) {
+      return map.has(key) ? map.get(key)! : null;
+    },
+    setItem(key: string, value: string) {
+      map.set(key, String(value));
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+  };
 
+  assert.equal(readExplicitTrialChoice(mockStorage), false);
+  writeExplicitTrialChoice(true, mockStorage);
+  assert.equal(map.get(EXPLICIT_TRIAL_MODE_KEY), '1');
+  assert.equal(readExplicitTrialChoice(mockStorage), true);
+  writeExplicitTrialChoice(false, mockStorage);
+  assert.equal(readExplicitTrialChoice(mockStorage), false);
+
+  assert.equal(hasPersistedFirebaseAuthHint(mockStorage), false);
+  mockStorage.setItem('maydan_last_uid', 'uid_123');
+  assert.equal(hasPersistedFirebaseAuthHint(mockStorage), true);
+  mockStorage.removeItem('maydan_last_uid');
+  assert.equal(hasPersistedFirebaseAuthHint(mockStorage), false);
+  mockStorage.setItem('firebase:authUser:key:[DEFAULT]', '{"uid":"uid_abc"}');
+  assert.equal(hasPersistedFirebaseAuthHint(mockStorage), true);
+});
+
+test('validateEmailAddress validates empty, invalid, and valid email addresses for password reset and login', () => {
+  const emptyAr = validateEmailAddress('   ', 'ar');
+  assert.equal(emptyAr.valid, false);
+  assert.match(emptyAr.error || '', /بريدك الإلكتروني/);
+
+  const emptyEn = validateEmailAddress('', 'en');
+  assert.equal(emptyEn.valid, false);
+  assert.match(emptyEn.error || '', /email/i);
+
+  const badFormat = validateEmailAddress('not-an-email', 'ar');
+  assert.equal(badFormat.valid, false);
+  assert.match(badFormat.error || '', /بريد إلكتروني صحيح/);
+
+  const valid = validateEmailAddress('  player@maydan.app  ', 'ar');
+  assert.equal(valid.valid, true);
+  assert.equal(valid.email, 'player@maydan.app');
+});
+
+test('validateEmailAuthInput enforces required credentials and 6-char minimum password on signup', () => {
+  const missingEmail = validateEmailAuthInput({ email: '', password: 'secret', mode: 'signin' }, 'ar');
+  assert.equal(missingEmail.valid, false);
+  assert.equal(missingEmail.field, 'email');
+
+  const missingPwd = validateEmailAuthInput({ email: 'a@b.com', password: '', mode: 'signin' }, 'ar');
+  assert.equal(missingPwd.valid, false);
+  assert.equal(missingPwd.field, 'password');
+
+  const shortSignup = validateEmailAuthInput({ email: 'a@b.com', password: '12345', mode: 'signup' }, 'ar');
+  assert.equal(shortSignup.valid, false);
+  assert.equal(shortSignup.field, 'password');
+  assert.match(shortSignup.error || '', /6/);
+
+  const shortSigninAllowedToSubmit = validateEmailAuthInput({ email: 'a@b.com', password: '12345', mode: 'signin' }, 'ar');
+  assert.equal(shortSigninAllowedToSubmit.valid, true);
+
+  const okSignup = validateEmailAuthInput({ email: '  user@maydan.dev ', password: 'strongpassword', mode: 'signup' }, 'en');
+  assert.equal(okSignup.valid, true);
+  assert.equal(okSignup.email, 'user@maydan.dev');
+  assert.equal(okSignup.password, 'strongpassword');
+});
+
+test('formatFirebaseAuthError surfaces explicit error.code and error.message for email/password and reset errors', () => {
+  const invalidCred = formatFirebaseAuthError(
+    { code: 'auth/invalid-credential', message: 'Firebase: Error (auth/invalid-credential).' },
+    'ar'
+  );
+  assert.equal(invalidCred.code, 'auth/invalid-credential');
+  assert.match(invalidCred.message, /auth\/invalid-credential/);
+  assert.match(invalidCred.message, /Firebase: Error \(auth\/invalid-credential\)\./);
+
+  const inUse = formatFirebaseAuthError(
+    { code: 'auth/email-already-in-use', message: 'Email already registered' },
+    'ar'
+  );
+  assert.match(inUse.message, /مسجّل بالفعل/);
+  assert.match(inUse.message, /auth\/email-already-in-use: Email already registered/);
+
+  const weakPwd = formatFirebaseAuthError(
+    { code: 'auth/weak-password', message: 'Password should be at least 6 characters' },
+    'en'
+  );
+  assert.match(weakPwd.message, /6 characters/i);
+  assert.match(weakPwd.message, /auth\/weak-password: Password should be at least 6 characters/);
+
+  const notAllowed = formatFirebaseAuthError(
+    { code: 'auth/operation-not-allowed', message: 'Email/password accounts are not enabled' },
+    'ar'
+  );
+  assert.match(notAllowed.message, /auth\/operation-not-allowed: Email\/password accounts are not enabled/);
+});
